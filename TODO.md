@@ -5,7 +5,7 @@ output compared against native libjpeg-turbo 3.1.4 (`djpeg`/`cjpeg`) on the
 test corpus (synthetic images in gray/4:4:4/4:2:2/4:4:0/4:2:0, even and odd
 dimensions, plus 10 real-world progressive photos).
 
-## Verified working — decompression (48-case battery, bit-exact vs djpeg)
+## Verified working — decompression (94-case battery, bit-exact vs djpeg)
 
 - Baseline and progressive Huffman decoding, all common subsamplings
 - Arithmetic-coded decoding (sequential + progressive)
@@ -132,9 +132,29 @@ scratchpad `battery.sh`/`encbattery.sh`/`trancmp.sh` harnesses).
   nothing to byte-compare against yet.  Re-validate when a newer
   jpegtran is available.
 - Verification tools live in `tool/`: `dump_coefs.dart`,
-  `dump_coefs_trans.dart`, `dec_scale.dart`, `dec_quant.dart`, `dec16.dart`,
+  `dump_coefs_trans.dart`, `dec.dart` (plain decode to PNM),
+  `dec_all.dart` (manifest-driven batch decoder — one VM run for the
+  whole battery), `dec_scale.dart`, `dec_quant.dart`, `dec16.dart`,
   `dec_ns.dart`, `enc.dart` (cjpeg-equivalent driver), `tran.dart`
   (jpegtran-equivalent driver incl. -wipe/-drop/-icc), `icc_extract.dart`,
-  `bench.dart`.  Pair `enc.dart`/`tran.dart`
-  with cjpeg/jpegtran via byte comparison, and the decode tools with a C
-  dumper built against Homebrew jpeg-turbo headers.
+  `bench.dart` (optional 4th arg `u8` decodes into Uint8List rows).
+  Pair `enc.dart`/`tran.dart` with cjpeg/jpegtran via byte comparison,
+  and the decode tools with a C dumper built against Homebrew
+  jpeg-turbo headers.
+- Battery workflow (the shell wrappers live in session scratch space,
+  but are one-liners to recreate): generate djpeg references once —
+  for each corpus file run `djpeg [flags] -outfile r_<name>.pnm in.jpg`
+  and append `d_<name>.pnm <mode> in.jpg` to a manifest, where mode is
+  `plain`, `ns` (-nosmooth), or `s<N>` (-scale N/8); then per code
+  change run `dart run tool/dec_all.dart manifest.txt` and `cmp` each
+  `d_*` against its `r_*` (delete stale `d_*` first, and fail loudly if
+  the decoder log contains an unhandled exception).  The 94 cases
+  cover every corpus jpg (baseline/progressive/arithmetic/lossless
+  2..16-bit, DRI, truncated/corrupt, odd dims, all subsamplings, ICC),
+  two real photos, N=1..16 scaling on baseline+progressive, and three
+  -nosmooth cases; row buffers alternate Uint8List / List<int> to
+  exercise both converter paths.  Encoder side: `enc.dart` vs `cjpeg`
+  byte-compare across the mode matrix (qualities, subsamplings, gray,
+  odd dims, -optimize, -progressive, -arithmetic, -restart, lossless
+  psv/Pt); transforms: `tran.dart` vs `jpegtran` incl. non-aligned
+  -crop and -drop; quantization: `dec_quant.dart` vs `djpeg -colors`.
