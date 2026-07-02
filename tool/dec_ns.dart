@@ -1,0 +1,30 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
+import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
+
+void main(List<String> args) {
+  final jpeg = File(args[0]).readAsBytesSync();
+  final cinfo = JpegDecompress();
+  cinfo.err = jpegStdError();
+  jpegCreateDecompress(cinfo, jpegLibVersion, 0);
+  jpegMemSrc(cinfo, jpeg);
+  jpegReadHeader(cinfo, true);
+  cinfo.doFancyUpsampling = false;
+  jpegStartDecompress(cinfo);
+  final w = cinfo.outputWidth, h = cinfo.outputHeight, nc = cinfo.outputComponents;
+  final pixels = Uint8List(w * h * nc);
+  int row = 0;
+  while (cinfo.outputScanline < h) {
+    final r = List<int>.filled(w * nc, 0);
+    final got = jpegReadScanlines(cinfo, [r], 1);
+    if (got == 0) break;
+    for (int i = 0; i < w * nc; i++) { pixels[row * w * nc + i] = r[i]; }
+    row++;
+  }
+  final out = File(args[1]).openSync(mode: FileMode.write);
+  out.writeStringSync(nc == 3 ? 'P6\n$w $h\n255\n' : 'P5\n$w $h\n255\n');
+  out.writeFromSync(pixels);
+  out.closeSync();
+  jpegFinishDecompress(cinfo);
+}

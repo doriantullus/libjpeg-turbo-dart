@@ -1,0 +1,10 @@
+name: libjpeg_turbo_dart
+description: A pure Dart reimplementation of libjpeg-turbo JPEG compression/decompression library.
+version: 0.1.0
+homepage: https://github.com/dorian-tullus/libjpeg-turbo-dart
+
+environment:
+  sdk: ^3.12.2
+
+dev_dependencies:
+  test: ^1.25.0
