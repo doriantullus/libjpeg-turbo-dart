@@ -36,6 +36,10 @@ dimensions, plus 10 real-world progressive photos).
   split across three APP2 chunks), -copy all/icc pass-through identical,
   and jpegReadIccProfile extraction byte-identical to djpeg -icc and to
   the original profile (single- and multi-chunk reassembly)
+- -roll (shift with wraparound): byte-identical to jpegtran 3.2.0 (built
+  from the sibling libjpeg-turbo source tree) across positive/negative/
+  single-axis offsets on baseline, progressive, odd-dimension, and
+  grayscale inputs
 - Marker copying (-copy none/comments/all; COM and APPn saved via the real
   save_marker implementation)
 - latch_quant_tables is now ported (per-scan Q-table snapshots, needed by
@@ -143,10 +147,22 @@ the batteries (see `tool/dec_all.dart` and the battery workflow below).
 
 ### Other
 
-- **jpegtran -roll** — ported in transupp.dart, but the installed
-  reference binary (jpegtran 3.1.4) predates the option, so there is
-  nothing to byte-compare against yet.  Re-validate when a newer
-  jpegtran is available.
+- **The batteries run under `dart test`** (`test/battery_test.dart`):
+  a deterministic corpus is synthesized with cjpeg at setup, then the
+  decode battery (bit-exact vs djpeg incl. truncated/corrupt, scaling,
+  -nosmooth, quantization), the encoder battery (byte-identical vs
+  cjpeg across the option matrix), and the transform battery
+  (byte-identical vs jpegtran incl. drop and, on jpegtran >= 3.2,
+  -roll) execute on every test run.  All tests skip cleanly when the
+  native tools are not on PATH.  The test reuses the tool/ drivers via
+  direct imports, so manual battery runs and `dart test` share code.
+- **Version skew note**: the port tracks the libjpeg-turbo 3.2.0
+  sources.  djpeg 3.1.x renders one specific mid-scan progressive
+  truncation differently than 3.2.0; the port matches 3.2.0 bit-exactly
+  (verified against a locally built 3.2.0 djpeg), and the affected test
+  case skips itself on older djpeg.  Also, jpegtran 3.2.0 still crashes
+  on gray-into-color -drop ("Bogus virtual array access"), so that case
+  remains un-comparable (the Dart output djpeg-decodes bit-exactly).
 - Verification tools live in `tool/`: `dump_coefs.dart`,
   `dump_coefs_trans.dart`, `dec.dart` (plain decode to PNM),
   `dec_all.dart` (manifest-driven batch decoder — one VM run for the

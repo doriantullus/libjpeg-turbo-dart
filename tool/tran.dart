@@ -66,6 +66,15 @@ void main(List<String> args) {
         }
         info.transform = JXformCode.wipe;
         break;
+      case '-roll':
+        if (!jtransformParseCropSpec(info, args[++i]) ||
+            info.cropWidthSet != JCropCode.unset ||
+            info.cropHeightSet != JCropCode.unset) {
+          stderr.writeln('bad roll spec');
+          exit(2);
+        }
+        info.transform = JXformCode.roll;
+        break;
       case '-drop':
         if (!jtransformParseCropSpec(info, args[++i]) ||
             info.cropWidthSet != JCropCode.unset ||
