@@ -5,6 +5,8 @@
  * Copyright (C) 1991-1996, Thomas G. Lane.
  * libjpeg-turbo Modifications:
  * Copyright (C) 2015, 2020, 2022, D. R. Commander.
+ * Dart port:
+ * Copyright (C) 2026, Fredrik Smedberg.
  * For conditions of distribution and use, see the accompanying README.ijg
  * file.
  *

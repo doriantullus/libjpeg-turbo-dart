@@ -7,6 +7,8 @@
  *
  * Copyright (C) 2009-2026 D. R. Commander
  * Copyright (C) 2021 Alex Richardson
+ * Dart port:
+ * Copyright (C) 2026, Fredrik Smedberg.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:

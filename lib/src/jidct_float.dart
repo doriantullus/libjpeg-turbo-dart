@@ -6,6 +6,8 @@
  * Modified 2010 by Guido Vollbeding.
  * libjpeg-turbo Modifications:
  * Copyright (C) 2014, 2022, 2026, D. R. Commander.
+ * Dart port:
+ * Copyright (C) 2026, Fredrik Smedberg.
  * For conditions of distribution and use, see the accompanying README.ijg
  * file.
  *

@@ -9,6 +9,8 @@
  * libjpeg-turbo Modifications:
  * Copyright 2009 Pierre Ossman <ossman@cendio.se> for Cendio AB
  * Copyright (C) 2010, 2015, 2022, 2025-2026, D. R. Commander.
+ * Dart port:
+ * Copyright (C) 2026, Fredrik Smedberg.
  * For conditions of distribution and use, see the accompanying README.ijg
  * file.
  *

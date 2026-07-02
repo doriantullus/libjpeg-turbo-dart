@@ -6,6 +6,8 @@
  *
  * Copyright (C) 2009-2026 D. R. Commander
  * Copyright (C) 1991-2020 Thomas G. Lane, Guido Vollbeding
+ * Dart port:
+ * Copyright (C) 2026, Fredrik Smedberg.
  * For conditions of distribution and use, see the accompanying README.ijg file.
  */
 

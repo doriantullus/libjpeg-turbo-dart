@@ -8,6 +8,8 @@
  * Modified 1997-2009 by Guido Vollbeding
  * Lossless JPEG Modifications: Copyright (C) 1999 Ken Murchison
  * libjpeg-turbo Modifications: Copyright (C) 2009-2026 D. R. Commander
+ * Dart port:
+ * Copyright (C) 2026, Fredrik Smedberg.
  * For conditions of distribution and use, see the accompanying README.ijg file.
  */
 

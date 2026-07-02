@@ -10,6 +10,8 @@
  * Copyright (C) 2010, 2015-2016, 2022, 2024-2026, D. R. Commander.
  * Copyright (C) 2015, Google, Inc.
  * Copyright (C) 2019-2020, Arm Limited.
+ * Dart port:
+ * Copyright (C) 2026, Fredrik Smedberg.
  * For conditions of distribution and use, see the accompanying README.ijg
  * file.
  *

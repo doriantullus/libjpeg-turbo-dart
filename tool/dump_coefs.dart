@@ -1,3 +1,7 @@
+// Copyright (C) 2026, Fredrik Smedberg.
+// For conditions of distribution and use, see the accompanying README.ijg
+// and LICENSE.md files.
+
 // Decode a JPEG with the Dart port and dump the whole-image DCT coefficient
 // buffer in the same text format as dump_coefs.c. Also writes a PPM/PGM.
 import 'dart:io';

@@ -3,6 +3,8 @@
  *
  * Copyright (C) 1997-1998, Thomas G. Lane, Todd Newman.
  * Copyright (C) 2017, D. R. Commander.
+ * Dart port:
+ * Copyright (C) 2026, Fredrik Smedberg.
  * For conditions of distribution and use, see the accompanying README.ijg
  * file.
  *

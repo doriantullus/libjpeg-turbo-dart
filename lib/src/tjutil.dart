@@ -5,6 +5,8 @@
  * TurboJPEG utility helpers used by the TurboJPEG API wrapper.
  *
  * Copyright (C) 2011, 2019, 2022 D. R. Commander
+ * Dart port:
+ * Copyright (C) 2026, Fredrik Smedberg.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:

@@ -9,6 +9,8 @@
 // Copyright (C) 2010-2011, 2015-2016, 2021-2025, D. R. Commander.
 // Copyright (C) 2018, Matthias Räncker.
 // Copyright (C) 2022, Felix Hanau.
+// Dart port:
+// Copyright (C) 2026, Fredrik Smedberg.
 // For conditions of distribution and use, see the accompanying README.ijg
 // file.
 //

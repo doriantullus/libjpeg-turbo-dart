@@ -36,6 +36,23 @@ This software is covered by two compatible BSD-style open source licenses, ident
 
 See [LICENSE.md](LICENSE.md) and [README.ijg](README.ijg) for full license text.
 
+### Provenance
+
+This package is a derivative work: a translation of the
+[libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo) 3.2.0 C
+sources (themselves based on the Independent JPEG Group's libjpeg) into
+Dart.  Per the IJG license conditions, the original copyright notices are
+retained unaltered in every ported source file, the accompanying
+`README.ijg` file is included unaltered, and this section documents that
+the sources have been modified (translated from C to Dart, with
+Dart-specific restructuring and optimizations).  The Dart port itself is
+
+- Copyright (C) 2026, Fredrik Smedberg
+
+and that notice is layered on top of the original ones in each ported
+file, the same way libjpeg-turbo layers its notices over the IJG's.  The
+port is distributed under the same licenses as the code it derives from.
+
 ## Usage
 
 ```dart

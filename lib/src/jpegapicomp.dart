@@ -2,6 +2,8 @@
  * jpegapicomp.dart
  *
  * Copyright (C) 2010, 2020, D. R. Commander.
+ * Dart port:
+ * Copyright (C) 2026, Fredrik Smedberg.
  * For conditions of distribution and use, see the accompanying README.ijg
  * file.
  *

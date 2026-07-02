@@ -7,6 +7,8 @@
  * and verify the output matches the input within expected tolerance.
  *
  * Copyright (C) 2024-2026 D. R. Commander
+ * Dart port:
+ * Copyright (C) 2026, Fredrik Smedberg.
  * For conditions of distribution and use, see the accompanying README.ijg file.
  */
 

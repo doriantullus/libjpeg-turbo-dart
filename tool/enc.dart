@@ -1,3 +1,7 @@
+// Copyright (C) 2026, Fredrik Smedberg.
+// For conditions of distribution and use, see the accompanying README.ijg
+// and LICENSE.md files.
+
 // cjpeg-equivalent encoder driver for cross-validation.
 //
 // usage: dart run tool/enc.dart in.ppm out.jpg [options]

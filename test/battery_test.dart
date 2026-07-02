@@ -1,3 +1,7 @@
+// Copyright (C) 2026, Fredrik Smedberg.
+// For conditions of distribution and use, see the accompanying README.ijg
+// and LICENSE.md files.
+
 /*
  * battery_test.dart
  *

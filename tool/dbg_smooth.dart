@@ -1,3 +1,7 @@
+// Copyright (C) 2026, Fredrik Smedberg.
+// For conditions of distribution and use, see the accompanying README.ijg
+// and LICENSE.md files.
+
 import 'dart:io';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
 import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
