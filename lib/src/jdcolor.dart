@@ -313,30 +313,57 @@ void yccExtxrgbConvert(JpegDecompress cinfo, JSampImage inputBuf,
 void yccRgbConvert(JpegDecompress cinfo, JSampImage inputBuf,
     int inputRow, JSampArray outputBuf, int numRows) {
   final _MyColorDeconverter cconvert = _getDeconverter(cinfo);
-  final List<int> rangeLimit = cinfo.sampleRangeLimit!;
-  final List<int> crRTab = cconvert.crRTab!;
-  final List<int> cbBTab = cconvert.cbBTab!;
-  final List<int> crGTab = cconvert.crGTab!;
-  final List<int> cbGTab = cconvert.cbGTab!;
+  // Monomorphize the hot loop: decoded rows are Uint16List (jmemmgr) and
+  // the tables are Int32List.  The output row is the caller's buffer, so
+  // it gets a typed fast path per common runtime type.
+  final Int32List rangeLimit = cinfo.sampleRangeLimit! as Int32List;
+  final Int32List crRTab = cconvert.crRTab! as Int32List;
+  final Int32List cbBTab = cconvert.cbBTab! as Int32List;
+  final Int32List crGTab = cconvert.crGTab! as Int32List;
+  final Int32List cbGTab = cconvert.cbGTab! as Int32List;
   final int numCols = cinfo.outputWidth;
 
   for (int row = 0; row < numRows; row++) {
-    final JSampRow inptr0 = inputBuf[0][inputRow];
-    final JSampRow inptr1 = inputBuf[1][inputRow];
-    final JSampRow inptr2 = inputBuf[2][inputRow];
+    final Uint16List inptr0 = inputBuf[0][inputRow] as Uint16List;
+    final Uint16List inptr1 = inputBuf[1][inputRow] as Uint16List;
+    final Uint16List inptr2 = inputBuf[2][inputRow] as Uint16List;
     inputRow++;
     final JSampRow outptr = outputBuf[row];
     int op = 0;
-    for (int col = 0; col < numCols; col++) {
-      final int y = inptr0[col];
-      final int cb = inptr1[col];
-      final int cr = inptr2[col];
-      // Range-limiting is essential due to noise introduced by DCT losses.
-      outptr[op] = rangeLimit[y + crRTab[cr] + rangeLimitBase];
-      outptr[op + 1] = rangeLimit[
-          y + ((cbGTab[cb] + crGTab[cr]) >> dScaleBits) + rangeLimitBase];
-      outptr[op + 2] = rangeLimit[y + cbBTab[cb] + rangeLimitBase];
-      op += 3;
+    if (outptr is Uint8List) {
+      for (int col = 0; col < numCols; col++) {
+        final int y = inptr0[col];
+        final int cb = inptr1[col];
+        final int cr = inptr2[col];
+        // Range-limiting is essential due to noise introduced by DCT losses.
+        outptr[op] = rangeLimit[y + crRTab[cr] + rangeLimitBase];
+        outptr[op + 1] = rangeLimit[
+            y + ((cbGTab[cb] + crGTab[cr]) >> dScaleBits) + rangeLimitBase];
+        outptr[op + 2] = rangeLimit[y + cbBTab[cb] + rangeLimitBase];
+        op += 3;
+      }
+    } else if (outptr is Uint16List) {
+      for (int col = 0; col < numCols; col++) {
+        final int y = inptr0[col];
+        final int cb = inptr1[col];
+        final int cr = inptr2[col];
+        outptr[op] = rangeLimit[y + crRTab[cr] + rangeLimitBase];
+        outptr[op + 1] = rangeLimit[
+            y + ((cbGTab[cb] + crGTab[cr]) >> dScaleBits) + rangeLimitBase];
+        outptr[op + 2] = rangeLimit[y + cbBTab[cb] + rangeLimitBase];
+        op += 3;
+      }
+    } else {
+      for (int col = 0; col < numCols; col++) {
+        final int y = inptr0[col];
+        final int cb = inptr1[col];
+        final int cr = inptr2[col];
+        outptr[op] = rangeLimit[y + crRTab[cr] + rangeLimitBase];
+        outptr[op + 1] = rangeLimit[
+            y + ((cbGTab[cb] + crGTab[cr]) >> dScaleBits) + rangeLimitBase];
+        outptr[op + 2] = rangeLimit[y + cbBTab[cb] + rangeLimitBase];
+        op += 3;
+      }
     }
   }
 }

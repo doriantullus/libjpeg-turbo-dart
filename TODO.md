@@ -59,22 +59,41 @@ dimensions, plus 10 real-world progressive photos).
 
 ## Performance
 
-Sample rows are `Uint16List`, coefficient blocks `Int16List` (wrap
-semantics match C JCOEF casts), lookup tables `Int32List`; per-MCU
-bit-reader state and IDCT workspaces are reused rather than reallocated.
-AOT-compiled benchmark (Apple Silicon, single-threaded):
+Two optimization passes, both re-verified bit-exact after every step:
 
-| Case                              | before | after |
-|-----------------------------------|--------|-------|
-| decode 1632x1224 progressive 420  | 122 ms | 88 ms |
-| decode 768x1024 baseline 420 q90  | 36 ms  | 30 ms |
-| encode 768x1024 to q85 420        | 60 ms  | 53 ms |
+1. Typed-data pass: sample rows `Uint16List`, coefficient blocks
+   `Int16List` (wrap semantics match C JCOEF casts), lookup tables
+   `Int32List`; per-MCU bit-reader state and IDCT workspaces reused.
+2. Macro-style pass (mirrors the C macro discipline): the Huffman
+   decode inner loops (jdhuff decode_mcu, all four jdphuff MCU
+   routines) keep the bit-reader registers in locals with the
+   HUFF_DECODE lookahead fast path inlined; jpeg_fill_bit_buffer has a
+   Uint8List fast byte loop; the encoder emits through local put-buffer
+   registers with a stuffed 8-byte flush; the islow IDCT/FDCT,
+   quantization (Int64List reciprocal divisors — entries reach 2^32),
+   color conversion (both directions), upsampling, merged upsampling,
+   and downsampling all run monomorphic typed inner loops; range
+   limiting is a Uint8List table; JPEG_NBITS uses `int.bitLength`.
+   Converters have a `Uint8List` fast path for the caller's row buffer,
+   so passing `Uint8List` rows to jpegReadScanlines/jpegWriteScanlines
+   is noticeably faster than `List<int>` rows.
 
-Native djpeg does the baseline case in ~5 ms, so a ~6x gap remains.  The
-next wins would be macro-style rewrites of the Huffman decode inner loop
-(locals instead of `BitBufState` fields, as jdhuff.c does with registers)
-and of the IDCT column/row passes; both are mechanical but large, and
-every step must be re-verified against the bit-exact battery.
+AOT-compiled benchmark (Apple Silicon, single-threaded); "u8" = user
+row buffers are Uint8List (what an image-decoding app would pass):
+
+| Case                              | typed-list pass | now  | now (u8) |
+|-----------------------------------|-----------------|------|----------|
+| decode 1632x1224 progressive 420  | 88 ms           | 54 ms| 39 ms    |
+| decode 768x1024 baseline 420 q90  | 30 ms           | 18 ms| 13 ms    |
+| encode 768x1024 to q85 420        | 53 ms           | 20 ms|          |
+
+Native djpeg decodes the baseline case in ~4 ms of process wall time,
+so roughly a 3x gap remains (from ~6x).  Remaining ideas: fuse
+dequantize+IDCT column pass reads, specialize the h2v2 fancy upsample
+odd/even column pair, and a Uint8List fast path in the remaining
+grayscale/null converters.  Diminishing returns; each step must be
+re-verified against the batteries (see `tool/dec_all.dart` +
+scratchpad `battery.sh`/`encbattery.sh`/`trancmp.sh` harnesses).
 
 ## Known gaps / untested areas
 

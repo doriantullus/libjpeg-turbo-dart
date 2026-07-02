@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
 import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
 
-int decodeOnce(Uint8List jpeg) {
+int decodeOnce(Uint8List jpeg, bool u8Rows) {
   final cinfo = JpegDecompress();
   cinfo.err = jpegStdError();
   jpegCreateDecompress(cinfo, jpegLibVersion, 0);
@@ -13,7 +13,8 @@ int decodeOnce(Uint8List jpeg) {
   jpegReadHeader(cinfo, true);
   jpegStartDecompress(cinfo);
   final w = cinfo.outputWidth, h = cinfo.outputHeight, nc = cinfo.outputComponents;
-  final row = List<int>.filled(w * nc, 0);
+  final List<int> row =
+      u8Rows ? Uint8List(w * nc) : List<int>.filled(w * nc, 0);
   int checksum = 0;
   while (cinfo.outputScanline < h) {
     jpegReadScanlines(cinfo, [row], 1);
@@ -66,14 +67,16 @@ void main(List<String> args) {
   }
   final samples = ppm.sublist(hdr);
 
-  decodeOnce(jpeg); // warmup
+  final u8Rows = args.length > 3 && args[3] == 'u8';
+  decodeOnce(jpeg, u8Rows); // warmup
   var sw = Stopwatch()..start();
   int cs = 0;
   for (int i = 0; i < iters; i++) {
-    cs = decodeOnce(jpeg);
+    cs = decodeOnce(jpeg, u8Rows);
   }
   sw.stop();
-  print('decode: ${(sw.elapsedMilliseconds / iters).toStringAsFixed(1)} ms/iter (checksum $cs)');
+  final tag = u8Rows ? ' [u8 rows]' : '';
+  print('decode$tag: ${(sw.elapsedMilliseconds / iters).toStringAsFixed(1)} ms/iter (checksum $cs)');
 
   encodeOnce(w, h, samples); // warmup
   sw = Stopwatch()..start();

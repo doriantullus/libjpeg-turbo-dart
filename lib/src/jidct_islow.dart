@@ -32,6 +32,7 @@
 import 'dart:typed_data';
 
 import 'jdct.dart';
+import 'jmorecfg.dart';
 
 // ============================================================
 // Scaling constants
@@ -57,11 +58,6 @@ const int _fix2_053119869 = 16819;  // FIX(2.053119869)
 const int _fix2_562915447 = 20995;  // FIX(2.562915447)
 const int _fix3_072711026 = 25172;  // FIX(3.072711026)
 
-/// Dequantize a coefficient by multiplying it by the multiplier-table entry.
-int _dequantize(int coef, int quantval) {
-  return coef * quantval;
-}
-
 /// Perform dequantization and inverse DCT on one block of coefficients.
 ///
 /// [coefBlock] is the input coefficient block (List<int> of length 64).
@@ -73,6 +69,13 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
   int tmp0, tmp1, tmp2, tmp3;
   int tmp10, tmp11, tmp12, tmp13;
   int z1, z2, z3, z4, z5;
+
+  // Monomorphize the hot loops: coefficient blocks are always Int16List
+  // (jmemmgr), islow multiplier tables are Int32List (jddctmgr), and the
+  // range-limit table is a Uint8List.
+  final Int16List coef = coefBlock as Int16List;
+  final Int32List quant = quantTable as Int32List;
+  final Uint8List rl = rangeLimitTbl;
 
   // Reused across calls; safe because Dart isolates are single-threaded
   // and every entry read below is written first (C uses a stack array).
@@ -90,17 +93,16 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
      * DC coefficient (with scale factor as needed).
      */
 
-    if (coefBlock[ctr + dctSize * 1] == 0 &&
-        coefBlock[ctr + dctSize * 2] == 0 &&
-        coefBlock[ctr + dctSize * 3] == 0 &&
-        coefBlock[ctr + dctSize * 4] == 0 &&
-        coefBlock[ctr + dctSize * 5] == 0 &&
-        coefBlock[ctr + dctSize * 6] == 0 &&
-        coefBlock[ctr + dctSize * 7] == 0) {
+    if (coef[ctr + dctSize * 1] == 0 &&
+        coef[ctr + dctSize * 2] == 0 &&
+        coef[ctr + dctSize * 3] == 0 &&
+        coef[ctr + dctSize * 4] == 0 &&
+        coef[ctr + dctSize * 5] == 0 &&
+        coef[ctr + dctSize * 6] == 0 &&
+        coef[ctr + dctSize * 7] == 0) {
       /* AC terms all zero */
-      int dcval = _dequantize(
-          coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0]);
-      dcval = dcval << _pass1Bits;
+      final int dcval =
+          (coef[ctr + dctSize * 0] * quant[ctr + dctSize * 0]) << _pass1Bits;
 
       workspace[ctr + dctSize * 0] = dcval;
       workspace[ctr + dctSize * 1] = dcval;
@@ -116,15 +118,15 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
     /* Even part: reverse the even part of the forward DCT. */
     /* The rotator is sqrt(2)*c(-6). */
 
-    z2 = _dequantize(coefBlock[ctr + dctSize * 2], quantTable[ctr + dctSize * 2]);
-    z3 = _dequantize(coefBlock[ctr + dctSize * 6], quantTable[ctr + dctSize * 6]);
+    z2 = coef[ctr + dctSize * 2] * quant[ctr + dctSize * 2];
+    z3 = coef[ctr + dctSize * 6] * quant[ctr + dctSize * 6];
 
     z1 = (z2 + z3) * _fix0_541196100;
     tmp2 = z1 + z3 * (-_fix1_847759065);
     tmp3 = z1 + z2 * _fix0_765366865;
 
-    z2 = _dequantize(coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0]);
-    z3 = _dequantize(coefBlock[ctr + dctSize * 4], quantTable[ctr + dctSize * 4]);
+    z2 = coef[ctr + dctSize * 0] * quant[ctr + dctSize * 0];
+    z3 = coef[ctr + dctSize * 4] * quant[ctr + dctSize * 4];
 
     tmp0 = (z2 + z3) << _constBits;
     tmp1 = (z2 - z3) << _constBits;
@@ -138,10 +140,10 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
      * transpose is its inverse.  i0..i3 are y7,y5,y3,y1 respectively.
      */
 
-    tmp0 = _dequantize(coefBlock[ctr + dctSize * 7], quantTable[ctr + dctSize * 7]);
-    tmp1 = _dequantize(coefBlock[ctr + dctSize * 5], quantTable[ctr + dctSize * 5]);
-    tmp2 = _dequantize(coefBlock[ctr + dctSize * 3], quantTable[ctr + dctSize * 3]);
-    tmp3 = _dequantize(coefBlock[ctr + dctSize * 1], quantTable[ctr + dctSize * 1]);
+    tmp0 = coef[ctr + dctSize * 7] * quant[ctr + dctSize * 7];
+    tmp1 = coef[ctr + dctSize * 5] * quant[ctr + dctSize * 5];
+    tmp2 = coef[ctr + dctSize * 3] * quant[ctr + dctSize * 3];
+    tmp3 = coef[ctr + dctSize * 1] * quant[ctr + dctSize * 1];
 
     z1 = tmp0 + tmp3;
     z2 = tmp1 + tmp2;
@@ -168,14 +170,15 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage: inputs are tmp10..tmp13, tmp0..tmp3 */
 
-    workspace[ctr + dctSize * 0] = descale(tmp10 + tmp3, _constBits - _pass1Bits);
-    workspace[ctr + dctSize * 7] = descale(tmp10 - tmp3, _constBits - _pass1Bits);
-    workspace[ctr + dctSize * 1] = descale(tmp11 + tmp2, _constBits - _pass1Bits);
-    workspace[ctr + dctSize * 6] = descale(tmp11 - tmp2, _constBits - _pass1Bits);
-    workspace[ctr + dctSize * 2] = descale(tmp12 + tmp1, _constBits - _pass1Bits);
-    workspace[ctr + dctSize * 5] = descale(tmp12 - tmp1, _constBits - _pass1Bits);
-    workspace[ctr + dctSize * 3] = descale(tmp13 + tmp0, _constBits - _pass1Bits);
-    workspace[ctr + dctSize * 4] = descale(tmp13 - tmp0, _constBits - _pass1Bits);
+    // descale(x, CONST_BITS - PASS1_BITS) inlined: (x + 2^10) >> 11
+    workspace[ctr + dctSize * 0] = (tmp10 + tmp3 + 1024) >> 11;
+    workspace[ctr + dctSize * 7] = (tmp10 - tmp3 + 1024) >> 11;
+    workspace[ctr + dctSize * 1] = (tmp11 + tmp2 + 1024) >> 11;
+    workspace[ctr + dctSize * 6] = (tmp11 - tmp2 + 1024) >> 11;
+    workspace[ctr + dctSize * 2] = (tmp12 + tmp1 + 1024) >> 11;
+    workspace[ctr + dctSize * 5] = (tmp12 - tmp1 + 1024) >> 11;
+    workspace[ctr + dctSize * 3] = (tmp13 + tmp0 + 1024) >> 11;
+    workspace[ctr + dctSize * 4] = (tmp13 - tmp0 + 1024) >> 11;
   }
 
   /* Pass 2: process rows from work array, store into output array. */
@@ -184,7 +187,7 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
 
   for (int ctr = 0; ctr < dctSize; ctr++) {
     final int wsBase = ctr * dctSize;
-    final List<int> outptr = outputBuf[ctr];
+    final Uint16List outptr = outputBuf[ctr] as Uint16List;
 
     /* Rows of zeroes can be exploited in the same way as we did with columns. */
 
@@ -196,8 +199,8 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
         workspace[wsBase + 6] == 0 &&
         workspace[wsBase + 7] == 0) {
       /* AC terms all zero */
-      int dcval = rangeLimit(
-          descale(workspace[wsBase + 0], _pass1Bits + 3));
+      // rangeLimit(descale(x, PASS1_BITS + 3)) inlined
+      final int dcval = rl[((workspace[wsBase + 0] + 16) >> 5) & rangeMask];
 
       outptr[outputCol + 0] = dcval;
       outptr[outputCol + 1] = dcval;
@@ -262,22 +265,16 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage: inputs are tmp10..tmp13, tmp0..tmp3 */
 
-    outptr[outputCol + 0] = rangeLimit(
-        descale(tmp10 + tmp3, _constBits + _pass1Bits + 3));
-    outptr[outputCol + 7] = rangeLimit(
-        descale(tmp10 - tmp3, _constBits + _pass1Bits + 3));
-    outptr[outputCol + 1] = rangeLimit(
-        descale(tmp11 + tmp2, _constBits + _pass1Bits + 3));
-    outptr[outputCol + 6] = rangeLimit(
-        descale(tmp11 - tmp2, _constBits + _pass1Bits + 3));
-    outptr[outputCol + 2] = rangeLimit(
-        descale(tmp12 + tmp1, _constBits + _pass1Bits + 3));
-    outptr[outputCol + 5] = rangeLimit(
-        descale(tmp12 - tmp1, _constBits + _pass1Bits + 3));
-    outptr[outputCol + 3] = rangeLimit(
-        descale(tmp13 + tmp0, _constBits + _pass1Bits + 3));
-    outptr[outputCol + 4] = rangeLimit(
-        descale(tmp13 - tmp0, _constBits + _pass1Bits + 3));
+    // rangeLimit(descale(x, CONST_BITS + PASS1_BITS + 3)) inlined:
+    // ((x + 2^17) >> 18) & RANGE_MASK, then the range-limit table.
+    outptr[outputCol + 0] = rl[((tmp10 + tmp3 + 131072) >> 18) & rangeMask];
+    outptr[outputCol + 7] = rl[((tmp10 - tmp3 + 131072) >> 18) & rangeMask];
+    outptr[outputCol + 1] = rl[((tmp11 + tmp2 + 131072) >> 18) & rangeMask];
+    outptr[outputCol + 6] = rl[((tmp11 - tmp2 + 131072) >> 18) & rangeMask];
+    outptr[outputCol + 2] = rl[((tmp12 + tmp1 + 131072) >> 18) & rangeMask];
+    outptr[outputCol + 5] = rl[((tmp12 - tmp1 + 131072) >> 18) & rangeMask];
+    outptr[outputCol + 3] = rl[((tmp13 + tmp0 + 131072) >> 18) & rangeMask];
+    outptr[outputCol + 4] = rl[((tmp13 - tmp0 + 131072) >> 18) & rangeMask];
   }
 }
 // Module-level IDCT work arrays (see notes at each use site).

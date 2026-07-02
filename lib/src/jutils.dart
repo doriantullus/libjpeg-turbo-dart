@@ -10,11 +10,14 @@
  * For conditions of distribution and use, see the accompanying README.ijg file.
  */
 
+import 'dart:typed_data';
+
 import 'jpeglib.dart';
 
 /// jpeg_natural_order[i] is the natural-order position of the i'th element
 /// of zigzag order. Extra entries for safety in decoder.
-final List<int> jpegNaturalOrder = [
+/// Int32List so the entropy coders' inner loops get typed indexed loads.
+final Int32List jpegNaturalOrder = Int32List.fromList([
   0,  1,  8, 16,  9,  2,  3, 10,
   17, 24, 32, 25, 18, 11,  4,  5,
   12, 19, 26, 33, 40, 48, 41, 34,
@@ -25,7 +28,7 @@ final List<int> jpegNaturalOrder = [
   53, 60, 61, 54, 47, 55, 62, 63,
   63, 63, 63, 63, 63, 63, 63, 63, // extra entries for safety in decoder
   63, 63, 63, 63, 63, 63, 63, 63
-];
+]);
 
 /// Compute a/b rounded up to next integer, ie, ceil(a/b).
 /// Assumes a >= 0, b > 0.
@@ -49,8 +52,24 @@ void jcopySampleRows(JSampArray inputArray, int sourceRow,
   for (int row = 0; row < numRows; row++) {
     final src = inputArray[sourceRow + row];
     final dst = outputArray[destRow + row];
-    for (int i = 0; i < numCols && i < dst.length; i++) {
-      dst[i] = src[i];
+    final int n = numCols < dst.length ? numCols : dst.length;
+    // Typed fast paths for the common row representations (Uint16List
+    // internal rows, Uint8List user rows); same semantics as the generic
+    // element-copy loop.
+    if (dst is Uint16List && src is Uint16List) {
+      dst.setRange(0, n, src);
+    } else if (dst is Uint16List && src is Uint8List) {
+      for (int i = 0; i < n; i++) {
+        dst[i] = src[i];
+      }
+    } else if (dst is Uint8List && src is Uint16List) {
+      for (int i = 0; i < n; i++) {
+        dst[i] = src[i];
+      }
+    } else {
+      for (int i = 0; i < n; i++) {
+        dst[i] = src[i];
+      }
     }
   }
 }

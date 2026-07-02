@@ -15,6 +15,8 @@
  * machine-dependent tuning (e.g., assembly coding).
  */
 
+import 'dart:typed_data';
+
 import 'jmorecfg.dart';
 
 // ============================================================
@@ -82,24 +84,28 @@ int rightShift(int x, int n) => x >> n;
 ///   [CENTERJSAMPLE..2*MAXJSAMPLE+1] = MAXJSAMPLE (255, clamp high)
 ///   [2*MAXJSAMPLE+2..4*(MAXJSAMPLE+1)-CENTERJSAMPLE-1] = 0 (clamp low)
 ///   [4*(MAXJSAMPLE+1)-CENTERJSAMPLE..RANGE_MASK] = 0..CENTERJSAMPLE-1 (wrap-around)
-int rangeLimit(int x) {
-  final int idx = x & rangeMask;  // RANGE_MASK = 1023
+int rangeLimit(int x) => rangeLimitTbl[x & rangeMask];
 
-  if (idx < centerJsample) {
-    // [0..127] = 128..255 (identity upper half)
-    return idx + centerJsample;
+/// The post-IDCT range-limit table, built once (same layout as the C
+/// prepare_range_limit_table).  Exposed so IDCT kernels can hoist it into
+/// a local for their inner loops.
+final Uint8List rangeLimitTbl = _buildRangeLimitTbl();
+
+Uint8List _buildRangeLimitTbl() {
+  final tbl = Uint8List(rangeMask + 1);
+  const int wrapStart = 4 * (maxJsample + 1) - centerJsample; // 896
+  for (int idx = 0; idx <= rangeMask; idx++) {
+    if (idx < centerJsample) {
+      tbl[idx] = idx + centerJsample; // identity upper half
+    } else if (idx <= 2 * maxJsample + 1) {
+      tbl[idx] = maxJsample; // clamp high
+    } else if (idx < wrapStart) {
+      tbl[idx] = 0; // clamp low
+    } else {
+      tbl[idx] = idx - wrapStart; // wrap-around
+    }
   }
-  if (idx <= 2 * maxJsample + 1) {
-    // [128..511] = 255 (clamp high)
-    return maxJsample;
-  }
-  final int wrapStart = 4 * (maxJsample + 1) - centerJsample; // 896
-  if (idx < wrapStart) {
-    // [512..895] = 0 (clamp low)
-    return 0;
-  }
-  // [896..1023] = 0..127 (wrap-around, copied from sample_range_limit[0..127])
-  return idx - wrapStart;
+  return tbl;
 }
 
 // ============================================================

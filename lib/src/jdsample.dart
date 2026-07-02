@@ -26,6 +26,8 @@
  *   Pub. by IEEE Computer Society Press, Los Alamitos, CA. ISBN 0-8186-8944-7.
  */
 
+import 'dart:typed_data';
+
 import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jmorecfg.dart';
 import 'jerror.dart';
@@ -315,8 +317,8 @@ void h2v2Upsample(JpegDecompress cinfo, JpegComponentInfo compptr,
 void h2v1FancyUpsample(JpegDecompress cinfo, JpegComponentInfo compptr,
     JSampArray inputData, int inRow0, JSampArray outputData) {
   for (int inrow = 0; inrow < cinfo.maxVSampFactor; inrow++) {
-    final JSampRow inptr = inputData[inRow0 + inrow];
-    final JSampRow outptr = outputData[inrow];
+    final Uint16List inptr = inputData[inRow0 + inrow] as Uint16List;
+    final Uint16List outptr = outputData[inrow] as Uint16List;
 
     // Special case for first column
     int invalue = inptr[0];
@@ -357,19 +359,19 @@ void h1v2FancyUpsample(JpegDecompress cinfo, JpegComponentInfo compptr,
   while (outrow < cinfo.maxVSampFactor) {
     for (int v = 0; v < 2; v++) {
       // inptr0 points to nearest input row, inptr1 points to next nearest
-      final JSampRow inptr0 = inputData[inRow0 + inrow];
-      final JSampRow inptr1;
+      final Uint16List inptr0 = inputData[inRow0 + inrow] as Uint16List;
+      final Uint16List inptr1;
       final int bias;
       if (v == 0) {
         // next nearest is row above (context row provided by jdmainct)
-        inptr1 = inputData[inRow0 + inrow - 1];
+        inptr1 = inputData[inRow0 + inrow - 1] as Uint16List;
         bias = 1;
       } else {
         // next nearest is row below (context row provided by jdmainct)
-        inptr1 = inputData[inRow0 + inrow + 1];
+        inptr1 = inputData[inRow0 + inrow + 1] as Uint16List;
         bias = 2;
       }
-      final JSampRow outptr = outputData[outrow++];
+      final Uint16List outptr = outputData[outrow++] as Uint16List;
 
       for (int colctr = 0; colctr < downsampledWidth; colctr++) {
         final int thiscolsum = inptr0[colctr] * 3 + inptr1[colctr];
@@ -398,16 +400,16 @@ void h2v2FancyUpsample(JpegDecompress cinfo, JpegComponentInfo compptr,
   while (outrow < cinfo.maxVSampFactor) {
     for (int v = 0; v < 2; v++) {
       // inptr0 points to nearest input row, inptr1 points to next nearest
-      final JSampRow inptr0 = inputData[inRow0 + inrow];
-      final JSampRow inptr1;
+      final Uint16List inptr0 = inputData[inRow0 + inrow] as Uint16List;
+      final Uint16List inptr1;
       if (v == 0) {
         // next nearest is row above (context row provided by jdmainct)
-        inptr1 = inputData[inRow0 + inrow - 1];
+        inptr1 = inputData[inRow0 + inrow - 1] as Uint16List;
       } else {
         // next nearest is row below (context row provided by jdmainct)
-        inptr1 = inputData[inRow0 + inrow + 1];
+        inptr1 = inputData[inRow0 + inrow + 1] as Uint16List;
       }
-      final JSampRow outptr = outputData[outrow++];
+      final Uint16List outptr = outputData[outrow++] as Uint16List;
 
       // Special case for first column
       int thiscolsum = inptr0[0] * 3 + inptr1[0];
@@ -535,8 +537,10 @@ void jinitUpsampler(JpegDecompress cinfo) {
     if (needBuffer && !cinfo.master!.jinitUpsamplerNoAlloc) {
       final int samplesPerRow =
           jroundUp(cinfo.outputWidth, cinfo.maxHSampFactor);
+      // Uint16List rows, matching the jmemmgr sample-row representation
+      // that the typed upsample/color-convert loops rely on.
       upsample.colorBuf[ci] = List<JSampRow>.generate(
-          cinfo.maxVSampFactor, (_) => List<int>.filled(samplesPerRow, 0));
+          cinfo.maxVSampFactor, (_) => Uint16List(samplesPerRow));
     }
   }
 }

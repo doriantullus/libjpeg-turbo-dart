@@ -14,6 +14,8 @@
  * This file contains input colorspace conversion routines.
  */
 
+import 'dart:typed_data';
+
 import 'jpeglib.dart';
 import 'jmorecfg.dart';
 import 'jerror.dart';
@@ -72,8 +74,10 @@ _MyColorConverter _getConverter(JpegCompress cinfo) =>
 void rgbYccStart(JpegCompress cinfo) {
   final _MyColorConverter cconvert = _getConverter(cinfo);
 
-  // Allocate and fill in the conversion tables.
-  final List<int> rgbYccTab = List<int>.filled(tableSize, 0);
+  // Allocate and fill in the conversion tables.  Int32List: entries max
+  // out around FIX(0.5)*255 + CBCR_OFFSET + ONE_HALF, well inside 32 bits,
+  // and the typed table keeps the per-pixel loop monomorphic.
+  final Int32List rgbYccTab = Int32List(tableSize);
   cconvert.rgbYccTab = rgbYccTab;
 
   for (int i = 0; i <= maxJsample; i++) {
@@ -242,11 +246,53 @@ void extxrgbYccConvert(
     _rgbYccConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
         extXrgbRed, extXrgbGreen, extXrgbBlue, extXrgbPixelSize);
 
-void rgbYccConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbYccConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        rgbRed, rgbGreen, rgbBlue, rgbPixelSize);
+/// Specialized plain-RGB converter (the overwhelmingly common case), with
+/// typed inner loops.  The output rows are the prep controller's Uint16List
+/// buffers; the input row is the caller's buffer and gets a Uint8List fast
+/// path.  Mirrors the per-format loops the C library compiles from
+/// jccolext.c.
+void rgbYccConvert(JpegCompress cinfo, JSampArray inputBuf,
+    JSampImage outputBuf, int outputRow, int numRows) {
+  final _MyColorConverter cconvert = _getConverter(cinfo);
+  final Int32List ctab = cconvert.rgbYccTab! as Int32List;
+  final int numCols = cinfo.imageWidth;
+
+  for (int row = 0; row < numRows; row++) {
+    final JSampRow inptr = inputBuf[row];
+    final Uint16List outptr0 = outputBuf[0][outputRow] as Uint16List;
+    final Uint16List outptr1 = outputBuf[1][outputRow] as Uint16List;
+    final Uint16List outptr2 = outputBuf[2][outputRow] as Uint16List;
+    outputRow++;
+    int ip = 0;
+    if (inptr is Uint8List) {
+      for (int col = 0; col < numCols; col++) {
+        final int r = inptr[ip];
+        final int g = inptr[ip + 1];
+        final int b = inptr[ip + 2];
+        ip += 3;
+        outptr0[col] =
+            (ctab[r + rYOff] + ctab[g + gYOff] + ctab[b + bYOff]) >> scaleBits;
+        outptr1[col] = (ctab[r + rCbOff] + ctab[g + gCbOff] + ctab[b + bCbOff]) >>
+            scaleBits;
+        outptr2[col] = (ctab[r + rCrOff] + ctab[g + gCrOff] + ctab[b + bCrOff]) >>
+            scaleBits;
+      }
+    } else {
+      for (int col = 0; col < numCols; col++) {
+        final int r = inptr[ip];
+        final int g = inptr[ip + 1];
+        final int b = inptr[ip + 2];
+        ip += 3;
+        outptr0[col] =
+            (ctab[r + rYOff] + ctab[g + gYOff] + ctab[b + bYOff]) >> scaleBits;
+        outptr1[col] = (ctab[r + rCbOff] + ctab[g + gCbOff] + ctab[b + bCbOff]) >>
+            scaleBits;
+        outptr2[col] = (ctab[r + rCrOff] + ctab[g + gCrOff] + ctab[b + bCrOff]) >>
+            scaleBits;
+      }
+    }
+  }
+}
 
 // ============================================================
 // Per-colorspace wrapper functions for RGB -> grayscale

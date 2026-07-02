@@ -26,6 +26,8 @@
  * scaled fixed-point arithmetic, with a minimal number of shifts.
  */
 
+import 'dart:typed_data';
+
 import 'jdct.dart';
 
 // ============================================================
@@ -61,6 +63,12 @@ const int _fix3_072711026 = 25172; // FIX(3.072711026)
 /// The DCT is performed in-place.  Inputs are signed (range ±CENTERJSAMPLE).
 /// Outputs are scaled up by a factor of 8.
 void jpegFdctIslow(List<int> data) {
+  // The workspace is always an Int32List (allocated by jcdctmgr); dispatch
+  // through a typed body so the inner loops are monomorphic.
+  _fdctIslowTyped(data as Int32List);
+}
+
+void _fdctIslowTyped(Int32List data) {
   int tmp0, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7;
   int tmp10, tmp11, tmp12, tmp13;
   int z1, z2, z3, z4, z5;

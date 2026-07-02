@@ -53,6 +53,8 @@
  * Currently, smoothing is only supported for 2h2v sampling factors.
  */
 
+import 'dart:typed_data';
+
 import 'jpeglib.dart';
 import 'jmorecfg.dart';
 import 'jerror.dart';
@@ -221,8 +223,8 @@ void h2v1Downsample(JpegCompress cinfo, JpegComponentInfo compptr,
       outputCols * 2);
 
   for (int outrow = 0; outrow < compptr.vSampFactor; outrow++) {
-    final JSampRow outptr = outputData[outrow];
-    final JSampRow inptr = inputData[outrow];
+    final Uint16List outptr = outputData[outrow] as Uint16List;
+    final Uint16List inptr = inputData[outrow] as Uint16List;
     int bias = 0; // bias = 0,1,0,1,... for successive samples
     int ip = 0;
     for (int outcol = 0; outcol < outputCols; outcol++) {
@@ -254,9 +256,9 @@ void h2v2Downsample(JpegCompress cinfo, JpegComponentInfo compptr,
 
   int inrow = 0;
   for (int outrow = 0; outrow < compptr.vSampFactor; outrow++) {
-    final JSampRow outptr = outputData[outrow];
-    final JSampRow inptr0 = inputData[inrow];
-    final JSampRow inptr1 = inputData[inrow + 1];
+    final Uint16List outptr = outputData[outrow] as Uint16List;
+    final Uint16List inptr0 = inputData[inrow] as Uint16List;
+    final Uint16List inptr1 = inputData[inrow + 1] as Uint16List;
     int bias = 1; // bias = 1,2,1,2,... for successive samples
     int ip0 = 0;
     int ip1 = 0;

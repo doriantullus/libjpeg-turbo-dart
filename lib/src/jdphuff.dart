@@ -22,9 +22,12 @@
 // NOTE: All referenced figures are from
 // Recommendation ITU-T T.81 (1992) | ISO/IEC 10918-1:1994.
 
+import 'dart:typed_data';
+
 import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jutils.dart';
 import 'jdhuff.dart';
+import 'jhuff_common.dart';
 import 'jerror.dart';
 
 // ============================================================
@@ -89,21 +92,12 @@ class PhuffEntropyDecoder {
   final BitreadWorkingState workState = BitreadWorkingState();
   final BitBufState workBuf = BitBufState();
   bool workStateInit = false;
-}
 
-// ============================================================
-// HUFF_EXTEND — sign extension (from jdphuff.c)
-// ============================================================
+  /// Cached per-MCU working copy of [saved] (C keeps this on the stack).
+  final PhuffSavableState workSaved = PhuffSavableState();
 
-/// Extend the sign bit of a decoded value.
-/// `(x) < (1 << (s-1)) ? (x) + (((-1) << s) + 1) : (x)`
-int _huffExtend(int x, int s) {
-  if (s == 0) return x;
-  final half = 1 << (s - 1);
-  if (x < half) {
-    return x + ((-1 << s) + 1);
-  }
-  return x;
+  /// Cached suspension-undo position list for AC refinement (stack in C).
+  final List<int> newnzPos = List<int>.filled(dctSize2, 0);
 }
 
 // ============================================================
@@ -289,13 +283,13 @@ BitreadWorkingState _loadBitState(JpegDecompress cinfo, PhuffEntropyDecoder entr
 }
 
 /// Save bit reading state back to the entropy decoder and cinfo.
-/// Uses [buf] for getBuffer/bitsLeft since it has the latest values
-/// after getBits/dropBits operations (state is only updated by
+/// [getBuffer]/[bitsLeft] are the local register values, which have the
+/// latest bit positions (the state object is only updated by
 /// jpegFillBitBuffer).
 void _saveBitState(JpegDecompress cinfo, PhuffEntropyDecoder entropy,
-    BitreadWorkingState state, BitBufState buf) {
-  entropy.bitstate.getBuffer = buf.getBuffer;
-  entropy.bitstate.bitsLeft = buf.bitsLeft;
+    BitreadWorkingState state, int getBuffer, int bitsLeft) {
+  entropy.bitstate.getBuffer = getBuffer;
+  entropy.bitstate.bitsLeft = bitsLeft;
   entropy.insufficientData = state.insufficientData;
   // C has a single public insufficient_data flag; keep the public copy in
   // sync so the coefficient controller's last_good_iMCU_row tracking works.
@@ -322,45 +316,79 @@ bool decodeMcuDcFirst(JpegDecompress cinfo, List<JBlockRow> mcuData) {
   }
 
   if (!entropy.insufficientData) {
-    // Load up working state.
+    // Load up working state (bit-reader registers live in locals for the
+    // whole MCU, as jdphuff.c does with register variables).
     final brState = _loadBitState(cinfo, entropy);
-    final state = entropy.saved.copy();
-    final buf = entropy.workBuf
-      ..getBuffer = brState.getBuffer
-      ..bitsLeft = brState.bitsLeft;
+    int getBuffer = brState.getBuffer;
+    int bitsLeft = brState.bitsLeft;
+    final state = entropy.workSaved..setFrom(entropy.saved);
+    final lastDcVal = state.lastDcVal;
+    const int lookMask = (1 << huffLookahead) - 1;
 
     // Outer loop handles each block in the MCU.
     for (var blkn = 0; blkn < cinfo.blocksInMcu; blkn++) {
-      final block = mcuData[blkn][0];
+      final block = mcuData[blkn][0] as Int16List;
       final ci = cinfo.mcuMembership[blkn];
       final compptr = cinfo.curCompInfo[ci];
       final tbl = entropy.derivedTbls[compptr.dcTblNo]!;
 
       // Section F.2.2.1: decode the DC coefficient difference.
-      var s = huffDecode(brState, buf, tbl);
-      if (s < 0) return false;
-
-      if (s != 0) {
-        if (buf.bitsLeft < s) {
-          if (!jpegFillBitBuffer(brState, buf.getBuffer, buf.bitsLeft, s)) {
+      // HUFF_DECODE with the lookahead fast path inlined.
+      int s = 0;
+      {
+        int nb = 0;
+        bool slow = false;
+        if (bitsLeft < huffLookahead) {
+          if (!jpegFillBitBuffer(brState, getBuffer, bitsLeft, 0)) {
             return false;
           }
-          buf.getBuffer = brState.getBuffer;
-          buf.bitsLeft = brState.bitsLeft;
+          getBuffer = brState.getBuffer;
+          bitsLeft = brState.bitsLeft;
+          if (bitsLeft < huffLookahead) {
+            nb = 1;
+            slow = true;
+          }
         }
-        final r = ((buf.getBuffer >> (buf.bitsLeft -= s)) & ((1 << s) - 1));
-        s = _huffExtend(r, s);
+        if (!slow) {
+          final e =
+              tbl.lookup[(getBuffer >> (bitsLeft - huffLookahead)) & lookMask];
+          nb = e >> huffLookahead;
+          if (nb <= huffLookahead) {
+            bitsLeft -= nb;
+            s = e & lookMask;
+          } else {
+            slow = true;
+          }
+        }
+        if (slow) {
+          s = jpegHuffDecode(brState, getBuffer, bitsLeft, tbl, nb);
+          if (s < 0) return false;
+          getBuffer = brState.getBuffer;
+          bitsLeft = brState.bitsLeft;
+        }
+      }
+
+      if (s != 0) {
+        if (bitsLeft < s) {
+          if (!jpegFillBitBuffer(brState, getBuffer, bitsLeft, s)) {
+            return false;
+          }
+          getBuffer = brState.getBuffer;
+          bitsLeft = brState.bitsLeft;
+        }
+        final r = (getBuffer >> (bitsLeft -= s)) & ((1 << s) - 1);
+        s = r + (((r - (1 << (s - 1))) >> 63) & ((-1 << s) + 1));
       }
 
       // Convert DC difference to actual value, update last_dc_val.
-      s += state.lastDcVal[ci];
-      state.lastDcVal[ci] = s;
+      s += lastDcVal[ci];
+      lastDcVal[ci] = s;
       // Scale and output the coefficient (jpeg_natural_order[0] = 0).
       block[0] = s << al;
     }
 
     // Completed MCU, so update state.
-    _saveBitState(cinfo, entropy, brState, buf);
+    _saveBitState(cinfo, entropy, brState, getBuffer, bitsLeft);
     entropy.saved.setFrom(state);
   }
 
@@ -396,30 +424,64 @@ bool decodeMcuAcFirst(JpegDecompress cinfo, List<JBlockRow> mcuData) {
       eobRun--; // process it now (we do nothing)
     } else {
       final brState = _loadBitState(cinfo, entropy);
-      final buf = entropy.workBuf
-        ..getBuffer = brState.getBuffer
-        ..bitsLeft = brState.bitsLeft;
-      final block = mcuData[0][0];
+      int getBuffer = brState.getBuffer;
+      int bitsLeft = brState.bitsLeft;
+      final block = mcuData[0][0] as Int16List;
       final tbl = entropy.acDerivedTbl!;
+      final lookup = tbl.lookup;
+      const int lookMask = (1 << huffLookahead) - 1;
 
       var k = cinfo.ss;
       while (k <= se) {
-        final s = huffDecode(brState, buf, tbl);
-        if (s < 0) return false;
+        // HUFF_DECODE with the lookahead fast path inlined.
+        int s = 0;
+        {
+          int nb = 0;
+          bool slow = false;
+          if (bitsLeft < huffLookahead) {
+            if (!jpegFillBitBuffer(brState, getBuffer, bitsLeft, 0)) {
+              return false;
+            }
+            getBuffer = brState.getBuffer;
+            bitsLeft = brState.bitsLeft;
+            if (bitsLeft < huffLookahead) {
+              nb = 1;
+              slow = true;
+            }
+          }
+          if (!slow) {
+            final e =
+                lookup[(getBuffer >> (bitsLeft - huffLookahead)) & lookMask];
+            nb = e >> huffLookahead;
+            if (nb <= huffLookahead) {
+              bitsLeft -= nb;
+              s = e & lookMask;
+            } else {
+              slow = true;
+            }
+          }
+          if (slow) {
+            s = jpegHuffDecode(brState, getBuffer, bitsLeft, tbl, nb);
+            if (s < 0) return false;
+            getBuffer = brState.getBuffer;
+            bitsLeft = brState.bitsLeft;
+          }
+        }
 
         final r = s >> 4;
         final sv = s & 15;
         if (sv != 0) {
           k += r;
-          if (buf.bitsLeft < sv) {
-            if (!jpegFillBitBuffer(brState, buf.getBuffer, buf.bitsLeft, sv)) {
+          if (bitsLeft < sv) {
+            if (!jpegFillBitBuffer(brState, getBuffer, bitsLeft, sv)) {
               return false;
             }
-            buf.getBuffer = brState.getBuffer;
-            buf.bitsLeft = brState.bitsLeft;
+            getBuffer = brState.getBuffer;
+            bitsLeft = brState.bitsLeft;
           }
-          final v = ((buf.getBuffer >> (buf.bitsLeft -= sv)) & ((1 << sv) - 1));
-          final extended = _huffExtend(v, sv);
+          final v = (getBuffer >> (bitsLeft -= sv)) & ((1 << sv) - 1);
+          final extended =
+              v + (((v - (1 << (sv - 1))) >> 63) & ((-1 << sv) + 1));
           // Scale and output coefficient in natural (dezigzagged) order.
           block[jpegNaturalOrder[k]] = extended << al;
         } else {
@@ -429,14 +491,14 @@ bool decodeMcuAcFirst(JpegDecompress cinfo, List<JBlockRow> mcuData) {
             // EOBr, run length is 2^r + appended bits.
             eobRun = 1 << r;
             if (r != 0) {
-              if (buf.bitsLeft < r) {
-                if (!jpegFillBitBuffer(brState, buf.getBuffer, buf.bitsLeft, r)) {
+              if (bitsLeft < r) {
+                if (!jpegFillBitBuffer(brState, getBuffer, bitsLeft, r)) {
                   return false;
                 }
-                buf.getBuffer = brState.getBuffer;
-                buf.bitsLeft = brState.bitsLeft;
+                getBuffer = brState.getBuffer;
+                bitsLeft = brState.bitsLeft;
               }
-              final extra = ((buf.getBuffer >> (buf.bitsLeft -= r)) & ((1 << r) - 1));
+              final extra = (getBuffer >> (bitsLeft -= r)) & ((1 << r) - 1);
               eobRun += extra;
             }
             eobRun--; // this band is processed at this moment
@@ -446,7 +508,7 @@ bool decodeMcuAcFirst(JpegDecompress cinfo, List<JBlockRow> mcuData) {
         k++;
       }
 
-      _saveBitState(cinfo, entropy, brState, buf);
+      _saveBitState(cinfo, entropy, brState, getBuffer, bitsLeft);
     }
 
     // Completed MCU, so update state.
@@ -478,30 +540,29 @@ bool decodeMcuDcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
 
   // Load up working state.
   final brState = _loadBitState(cinfo, entropy);
-  final buf = entropy.workBuf
-    ..getBuffer = brState.getBuffer
-    ..bitsLeft = brState.bitsLeft;
+  int getBuffer = brState.getBuffer;
+  int bitsLeft = brState.bitsLeft;
 
   // Outer loop handles each block in the MCU.
   for (var blkn = 0; blkn < cinfo.blocksInMcu; blkn++) {
-    final block = mcuData[blkn][0];
+    final block = mcuData[blkn][0] as Int16List;
 
     // Encoded data is simply the next bit of the two's-complement DC value.
-    if (buf.bitsLeft < 1) {
-      if (!jpegFillBitBuffer(brState, buf.getBuffer, buf.bitsLeft, 1)) {
+    if (bitsLeft < 1) {
+      if (!jpegFillBitBuffer(brState, getBuffer, bitsLeft, 1)) {
         return false;
       }
-      buf.getBuffer = brState.getBuffer;
-      buf.bitsLeft = brState.bitsLeft;
+      getBuffer = brState.getBuffer;
+      bitsLeft = brState.bitsLeft;
     }
-    if (((buf.getBuffer >> (buf.bitsLeft -= 1)) & 1) != 0) {
+    if (((getBuffer >> (bitsLeft -= 1)) & 1) != 0) {
       block[0] |= p1;
     }
     // Note: since we use |=, repeating the assignment later is safe.
   }
 
   // Completed MCU, so update state.
-  _saveBitState(cinfo, entropy, brState, buf);
+  _saveBitState(cinfo, entropy, brState, getBuffer, bitsLeft);
 
   // Account for restart interval.
   if (cinfo.restartInterval != 0) entropy.restartsToGo--;
@@ -528,32 +589,67 @@ bool decodeMcuAcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
   if (!entropy.insufficientData) {
     // Load up working state.
     final brState = _loadBitState(cinfo, entropy);
-    final buf = entropy.workBuf
-      ..getBuffer = brState.getBuffer
-      ..bitsLeft = brState.bitsLeft;
+    int getBuffer = brState.getBuffer;
+    int bitsLeft = brState.bitsLeft;
     var eobRun = entropy.saved.eobRun;
 
     // There is always only one block per MCU.
-    final block = mcuData[0][0];
+    final block = mcuData[0][0] as Int16List;
     final tbl = entropy.acDerivedTbl!;
+    final lookup = tbl.lookup;
+    const int lookMask = (1 << huffLookahead) - 1;
 
     // If we are forced to suspend, we must undo the assignments to any newly
     // nonzero coefficients in the block.
     var numNewnz = 0;
-    final newnzPos = List<int>.filled(dctSize2, 0);
+    final newnzPos = entropy.newnzPos;
 
     // Initialize coefficient loop counter to start of band.
     var k = cinfo.ss;
 
     if (eobRun == 0) {
       for (; k <= se; k++) {
-        var s = huffDecode(brState, buf, tbl);
-        if (s < 0) {
-          // Re-zero any output coefficients that we made newly nonzero.
-          while (numNewnz > 0) {
-            block[newnzPos[--numNewnz]] = 0;
+        // HUFF_DECODE with the lookahead fast path inlined.
+        int s = 0;
+        {
+          int nb = 0;
+          bool slow = false;
+          if (bitsLeft < huffLookahead) {
+            if (!jpegFillBitBuffer(brState, getBuffer, bitsLeft, 0)) {
+              while (numNewnz > 0) {
+                block[newnzPos[--numNewnz]] = 0;
+              }
+              return false;
+            }
+            getBuffer = brState.getBuffer;
+            bitsLeft = brState.bitsLeft;
+            if (bitsLeft < huffLookahead) {
+              nb = 1;
+              slow = true;
+            }
           }
-          return false;
+          if (!slow) {
+            final e =
+                lookup[(getBuffer >> (bitsLeft - huffLookahead)) & lookMask];
+            nb = e >> huffLookahead;
+            if (nb <= huffLookahead) {
+              bitsLeft -= nb;
+              s = e & lookMask;
+            } else {
+              slow = true;
+            }
+          }
+          if (slow) {
+            s = jpegHuffDecode(brState, getBuffer, bitsLeft, tbl, nb);
+            if (s < 0) {
+              while (numNewnz > 0) {
+                block[newnzPos[--numNewnz]] = 0;
+              }
+              return false;
+            }
+            getBuffer = brState.getBuffer;
+            bitsLeft = brState.bitsLeft;
+          }
         }
 
         int r = s >> 4;
@@ -562,18 +658,18 @@ bool decodeMcuAcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
           if (s != 1) {
             // Size of new coef should always be 1 — warning
           }
-          if (buf.bitsLeft < 1) {
-            if (!jpegFillBitBuffer(brState, buf.getBuffer, buf.bitsLeft, 1)) {
+          if (bitsLeft < 1) {
+            if (!jpegFillBitBuffer(brState, getBuffer, bitsLeft, 1)) {
               // undo
               while (numNewnz > 0) {
                 block[newnzPos[--numNewnz]] = 0;
               }
               return false;
             }
-            buf.getBuffer = brState.getBuffer;
-            buf.bitsLeft = brState.bitsLeft;
+            getBuffer = brState.getBuffer;
+            bitsLeft = brState.bitsLeft;
           }
-          if (((buf.getBuffer >> (buf.bitsLeft -= 1)) & 1) != 0) {
+          if (((getBuffer >> (bitsLeft -= 1)) & 1) != 0) {
             s = p1; // newly nonzero coef is positive
           } else {
             s = m1; // newly nonzero coef is negative
@@ -583,17 +679,17 @@ bool decodeMcuAcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
             // EOBr, run length is 2^r + appended bits.
             eobRun = 1 << r;
             if (r != 0) {
-              if (buf.bitsLeft < r) {
-                if (!jpegFillBitBuffer(brState, buf.getBuffer, buf.bitsLeft, r)) {
+              if (bitsLeft < r) {
+                if (!jpegFillBitBuffer(brState, getBuffer, bitsLeft, r)) {
                   while (numNewnz > 0) {
                     block[newnzPos[--numNewnz]] = 0;
                   }
                   return false;
                 }
-                buf.getBuffer = brState.getBuffer;
-                buf.bitsLeft = brState.bitsLeft;
+                getBuffer = brState.getBuffer;
+                bitsLeft = brState.bitsLeft;
               }
-              final extra = ((buf.getBuffer >> (buf.bitsLeft -= r)) & ((1 << r) - 1));
+              final extra = (getBuffer >> (bitsLeft -= r)) & ((1 << r) - 1);
               eobRun += extra;
             }
             break; // rest of block is handled by EOB logic
@@ -607,17 +703,17 @@ bool decodeMcuAcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
           final pos = jpegNaturalOrder[k];
           final coef = block[pos];
           if (coef != 0) {
-            if (buf.bitsLeft < 1) {
-              if (!jpegFillBitBuffer(brState, buf.getBuffer, buf.bitsLeft, 1)) {
+            if (bitsLeft < 1) {
+              if (!jpegFillBitBuffer(brState, getBuffer, bitsLeft, 1)) {
                 while (numNewnz > 0) {
                   block[newnzPos[--numNewnz]] = 0;
                 }
                 return false;
               }
-              buf.getBuffer = brState.getBuffer;
-              buf.bitsLeft = brState.bitsLeft;
+              getBuffer = brState.getBuffer;
+              bitsLeft = brState.bitsLeft;
             }
-            if (((buf.getBuffer >> (buf.bitsLeft -= 1)) & 1) != 0) {
+            if (((getBuffer >> (bitsLeft -= 1)) & 1) != 0) {
               if ((coef & p1) == 0) {
                 // do nothing if already set it
                 if (coef >= 0) {
@@ -650,17 +746,17 @@ bool decodeMcuAcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
         final pos = jpegNaturalOrder[k];
         final coef = block[pos];
         if (coef != 0) {
-          if (buf.bitsLeft < 1) {
-            if (!jpegFillBitBuffer(brState, buf.getBuffer, buf.bitsLeft, 1)) {
+          if (bitsLeft < 1) {
+            if (!jpegFillBitBuffer(brState, getBuffer, bitsLeft, 1)) {
               while (numNewnz > 0) {
                 block[newnzPos[--numNewnz]] = 0;
               }
               return false;
             }
-            buf.getBuffer = brState.getBuffer;
-            buf.bitsLeft = brState.bitsLeft;
+            getBuffer = brState.getBuffer;
+            bitsLeft = brState.bitsLeft;
           }
-          if (((buf.getBuffer >> (buf.bitsLeft -= 1)) & 1) != 0) {
+          if (((getBuffer >> (bitsLeft -= 1)) & 1) != 0) {
             if ((coef & p1) == 0) {
               if (coef >= 0) {
                 block[pos] = coef + p1;
@@ -676,7 +772,7 @@ bool decodeMcuAcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
     }
 
     // Completed MCU, so update state.
-    _saveBitState(cinfo, entropy, brState, buf);
+    _saveBitState(cinfo, entropy, brState, getBuffer, bitsLeft);
     entropy.saved.eobRun = eobRun;
   }
 

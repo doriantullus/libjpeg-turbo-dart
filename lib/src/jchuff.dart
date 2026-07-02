@@ -355,6 +355,34 @@ bool emitBits(WorkingState state, int code, int size) {
 /// [state] — working state (updated in place).
 ///
 /// Returns `true` on success, `false` on suspension.
+/// Flush the full 64-bit put buffer to the output with 0xFF byte stuffing.
+/// Fast path writes through the Uint8List destination buffer directly;
+/// the generic path defers to [emitByteStuffed].
+bool _flushPutBuffer(WorkingState state, int putBuffer) {
+  final o = state.output;
+  if (o is Uint8List && state.freeInBuffer >= 16) {
+    var off = state.outputOffset;
+    final start = off;
+    for (int shift = 56; shift >= 0; shift -= 8) {
+      final b = (putBuffer >> shift) & 0xFF;
+      o[off++] = b;
+      if (b == 0xFF) o[off++] = 0;
+    }
+    state.freeInBuffer -= off - start;
+    state.outputOffset = off;
+    if (state.freeInBuffer == 0) {
+      if (state.dumpBuffer == null || !state.dumpBuffer!()) return false;
+    }
+    return true;
+  }
+  for (var i = 0; i < 8; i++) {
+    if (!emitByteStuffed(state, (putBuffer >> (56 - i * 8)) & 0xFF)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 bool encodeOneBlock(
   WorkingState state,
   List<int> block,
@@ -362,32 +390,50 @@ bool encodeOneBlock(
   CDerivedTbl dctbl,
   CDerivedTbl actbl,
 ) {
+  final Int16List blk = block as Int16List;
   final maxCoefBits = state.dataPrecision + 2;
+  final Int32List dcCo = dctbl.ehufco, dcSi = dctbl.ehufsi;
+  final Int32List acCo = actbl.ehufco, acSi = actbl.ehufsi;
+
+  // Bit-accumulator registers live in locals for the whole block, as
+  // jchuff.c does via the PUT_BITS/PUT_CODE macros.  Dart ints wrap at 64
+  // bits, which matches the C uint64_t put_buffer (bitBufMask is a no-op
+  // 64-bit mask); shifted-out bits are discarded by the explicit masks at
+  // extraction time.
+  var putBuffer = state.cur.putBuffer;
+  var freeBits = state.cur.freeBits;
 
   // --- DC coefficient difference (section F.1.2.1) ---
-  var temp = block[0] - lastDcVal;
+  var temp = blk[0] - lastDcVal;
 
   // Branch-less absolute value (two's complement trick).
   var nbits = temp >> 31; // sign mask: -1 if negative, 0 if non-negative
   temp += nbits; // add -1 if negative => effectively negate
   nbits ^= temp; // XOR gives |temp|
-  nbits = jpegNbits(nbits);
+  nbits = nbits.bitLength; // JPEG_NBITS
 
   if (nbits > maxCoefBits + 1) {
     throw ArgumentError('Invalid DCT coefficient (DC)');
   }
 
-  // Emit Huffman code for nbits, then the value bits.
-  // PUT_CODE(dctbl->ehufco[nbits], dctbl->ehufsi[nbits]):
-  //   temp &= ((1 << nbits) - 1);
-  //   temp |= code << nbits;
-  //   nbits += codeSize;
-  //   PUT_BITS(temp, nbits);
+  // PUT_CODE(dctbl->ehufco[nbits], dctbl->ehufsi[nbits]) + PUT_BITS inline.
   {
     var t = temp & ((1 << nbits) - 1);
-    t |= dctbl.ehufco[nbits] << nbits;
-    final totalNbits = nbits + dctbl.ehufsi[nbits];
-    if (!emitBits(state, t, totalNbits)) return false;
+    t |= dcCo[nbits] << nbits;
+    final size = nbits + dcSi[nbits];
+    freeBits -= size;
+    if (freeBits < 0) {
+      putBuffer = (putBuffer << (size + freeBits)) | (t >> -freeBits);
+      if (!_flushPutBuffer(state, putBuffer)) {
+        state.cur.putBuffer = putBuffer & bitBufMask;
+        state.cur.freeBits = freeBits + bitBufSize;
+        return false;
+      }
+      freeBits += bitBufSize;
+      putBuffer = t & ((1 << (bitBufSize - freeBits)) - 1);
+    } else {
+      putBuffer = (putBuffer << size) | t;
+    }
   }
 
   // --- AC coefficients (section F.1.2.2) ---
@@ -395,39 +441,61 @@ bool encodeOneBlock(
 
   // Iterate through zigzag scan order (k = 1..63).
   for (var k = 1; k < dctSize2; k++) {
-    final idx = jpegNaturalOrder[k];
-    temp = block[idx];
+    var temp2 = blk[jpegNaturalOrder[k]];
 
-    if (temp == 0) {
+    if (temp2 == 0) {
       r += 16;
     } else {
       // Branch-less absolute value.
-      nbits = temp >> 31;
-      temp += nbits;
-      nbits ^= temp;
-      nbits = jpegNbitsNonzero(nbits);
+      var nb = temp2 >> 31;
+      temp2 += nb;
+      nb ^= temp2;
+      final nbits2 = nb.bitLength; // JPEG_NBITS_NONZERO
 
-      if (nbits > maxCoefBits) {
+      if (nbits2 > maxCoefBits) {
         throw ArgumentError('Invalid DCT coefficient (AC)');
       }
 
       // Emit run-length-16 codes (0xF0) for runs > 255.
       while (r >= 16 * 16) {
         r -= 16 * 16;
-        // PUT_BITS(actbl->ehufco[0xf0], actbl->ehufsi[0xf0])
-        if (!emitBits(state, actbl.ehufco[0xf0], actbl.ehufsi[0xf0])) {
-          return false;
+        final size = acSi[0xf0];
+        final t = acCo[0xf0];
+        freeBits -= size;
+        if (freeBits < 0) {
+          putBuffer = (putBuffer << (size + freeBits)) | (t >> -freeBits);
+          if (!_flushPutBuffer(state, putBuffer)) {
+            state.cur.putBuffer = putBuffer & bitBufMask;
+            state.cur.freeBits = freeBits + bitBufSize;
+            return false;
+          }
+          freeBits += bitBufSize;
+          putBuffer = t & ((1 << (bitBufSize - freeBits)) - 1);
+        } else {
+          putBuffer = (putBuffer << size) | t;
         }
       }
 
       // Emit Huffman symbol for run length / number of bits.
-      r += nbits;
-      // PUT_CODE(actbl->ehufco[r], actbl->ehufsi[r])
+      r += nbits2;
+      // PUT_CODE(actbl->ehufco[r], actbl->ehufsi[r]) + PUT_BITS inline.
       {
-        var t = temp & ((1 << nbits) - 1);
-        t |= actbl.ehufco[r] << nbits;
-        final totalNbits = nbits + actbl.ehufsi[r];
-        if (!emitBits(state, t, totalNbits)) return false;
+        var t = temp2 & ((1 << nbits2) - 1);
+        t |= acCo[r] << nbits2;
+        final size = nbits2 + acSi[r];
+        freeBits -= size;
+        if (freeBits < 0) {
+          putBuffer = (putBuffer << (size + freeBits)) | (t >> -freeBits);
+          if (!_flushPutBuffer(state, putBuffer)) {
+            state.cur.putBuffer = putBuffer & bitBufMask;
+            state.cur.freeBits = freeBits + bitBufSize;
+            return false;
+          }
+          freeBits += bitBufSize;
+          putBuffer = t & ((1 << (bitBufSize - freeBits)) - 1);
+        } else {
+          putBuffer = (putBuffer << size) | t;
+        }
       }
       r = 0;
     }
@@ -435,9 +503,25 @@ bool encodeOneBlock(
 
   // If the last coef(s) were zero, emit an end-of-block code.
   if (r > 0) {
-    if (!emitBits(state, actbl.ehufco[0], actbl.ehufsi[0])) return false;
+    final size = acSi[0];
+    final t = acCo[0];
+    freeBits -= size;
+    if (freeBits < 0) {
+      putBuffer = (putBuffer << (size + freeBits)) | (t >> -freeBits);
+      if (!_flushPutBuffer(state, putBuffer)) {
+        state.cur.putBuffer = putBuffer & bitBufMask;
+        state.cur.freeBits = freeBits + bitBufSize;
+        return false;
+      }
+      freeBits += bitBufSize;
+      putBuffer = t & ((1 << (bitBufSize - freeBits)) - 1);
+    } else {
+      putBuffer = (putBuffer << size) | t;
+    }
   }
 
+  state.cur.putBuffer = putBuffer & bitBufMask;
+  state.cur.freeBits = freeBits;
   return true;
 }
 

@@ -51,19 +51,13 @@ const int bitBufMask = (1 << bitBufSize) - 1;
 /// Equivalent to the C macro `JPEG_NBITS(x)` which returns 0 for 0,
 /// and `floor(log2(|x|)) + 1` for nonzero values.
 int jpegNbits(int x) {
-  if (x == 0) return 0;
-  return jpegNbitsNonzero(x < 0 ? -x : x);
+  return (x < 0 ? -x : x).bitLength;
 }
 
 /// Number of bits needed to represent a nonzero positive value [x].
-/// Equivalent to `JPEG_NBITS_NONZERO(x)`.
+/// Equivalent to `JPEG_NBITS_NONZERO(x)`.  `int.bitLength` compiles to a
+/// count-leading-zeros instruction, replacing the shift loop.
 int jpegNbitsNonzero(int x) {
-  assert(x != 0);
-  assert(x >= 0);
-  var n = 0;
-  while (x != 0) {
-    n++;
-    x >>= 1;
-  }
-  return n;
+  assert(x > 0);
+  return x.bitLength;
 }

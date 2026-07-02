@@ -16,6 +16,8 @@
  * interfaces.
  */
 
+import 'dart:typed_data';
+
 import 'jpeglib.dart';
 import 'jerror.dart';
 import 'jutils.dart';
@@ -296,6 +298,18 @@ void _doDrop(JpegDecompress srcinfo, JpegCompress dstinfo,
   }
 }
 
+/// Copy one coefficient block's values into an existing destination block.
+/// Mirrors the C jcopy_block_row semantics: block objects in the virtual
+/// arrays are never replaced (they must remain Int16List for the typed
+/// entropy encoders); only their contents change.
+void _copyBlockInto(JBlock src, JBlock dst) {
+  final Int16List s = src as Int16List;
+  final Int16List d = dst as Int16List;
+  for (int k = 0; k < dctSize2; k++) {
+    d[k] = s[k];
+  }
+}
+
 // ============================================================
 // Crop operations
 // ============================================================
@@ -318,8 +332,7 @@ void _doCrop(JpegDecompress srcinfo, JpegCompress dstinfo,
           compptr.vSampFactor, false);
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
         for (int blkX = 0; blkX < compptr.widthInBlocks; blkX++) {
-          dstBuffer[offsetY][blkX] =
-              List<int>.from(srcBuffer[offsetY][blkX + xCropBlocks]);
+          _copyBlockInto(srcBuffer[offsetY][blkX + xCropBlocks], dstBuffer[offsetY][blkX]);
         }
       }
     }
@@ -381,8 +394,7 @@ void _doCropExtZero(JpegDecompress srcinfo, JpegCompress dstinfo,
               }
             }
             for (int blkX = 0; blkX < compWidth; blkX++) {
-              dstBuffer[offsetY][blkX + xCropBlocks] =
-                  List<int>.from(srcBuffer[offsetY][blkX]);
+              _copyBlockInto(srcBuffer[offsetY][blkX], dstBuffer[offsetY][blkX + xCropBlocks]);
             }
             if (compptr.widthInBlocks > xCropBlocks + compWidth) {
               for (int blkX = xCropBlocks + compWidth;
@@ -394,8 +406,7 @@ void _doCropExtZero(JpegDecompress srcinfo, JpegCompress dstinfo,
             }
           } else {
             for (int blkX = 0; blkX < compptr.widthInBlocks; blkX++) {
-              dstBuffer[offsetY][blkX] =
-                  List<int>.from(srcBuffer[offsetY][blkX + xCropBlocks]);
+              _copyBlockInto(srcBuffer[offsetY][blkX + xCropBlocks], dstBuffer[offsetY][blkX]);
             }
           }
         }
@@ -413,8 +424,7 @@ void _doCropExtZero(JpegDecompress srcinfo, JpegCompress dstinfo,
               }
             }
             for (int blkX = 0; blkX < compWidth; blkX++) {
-              dstBuffer[offsetY][blkX + xCropBlocks] =
-                  List<int>.from(srcBuffer[offsetY][blkX]);
+              _copyBlockInto(srcBuffer[offsetY][blkX], dstBuffer[offsetY][blkX + xCropBlocks]);
             }
             if (compptr.widthInBlocks > xCropBlocks + compWidth) {
               for (int blkX = xCropBlocks + compWidth;
@@ -426,8 +436,7 @@ void _doCropExtZero(JpegDecompress srcinfo, JpegCompress dstinfo,
             }
           } else {
             for (int blkX = 0; blkX < compptr.widthInBlocks; blkX++) {
-              dstBuffer[offsetY][blkX] =
-                  List<int>.from(srcBuffer[offsetY][blkX + xCropBlocks]);
+              _copyBlockInto(srcBuffer[offsetY][blkX + xCropBlocks], dstBuffer[offsetY][blkX]);
             }
           }
         }
@@ -504,8 +513,7 @@ void _doCropExtFlat(JpegDecompress srcinfo, JpegCompress dstinfo,
           }
         }
         for (int blkX = 0; blkX < compWidth; blkX++) {
-          dstBuffer[offsetY][blkX + xCropBlocks] =
-              List<int>.from(srcBuffer[offsetY][blkX]);
+          _copyBlockInto(srcBuffer[offsetY][blkX], dstBuffer[offsetY][blkX + xCropBlocks]);
         }
         if (compptr.widthInBlocks > xCropBlocks + compWidth) {
           for (int blkX = xCropBlocks + compWidth;
@@ -582,8 +590,7 @@ void _doCropExtReflect(JpegDecompress srcinfo, JpegCompress dstinfo,
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
         // Copy source region
         for (int blkX = 0; blkX < compWidth; blkX++) {
-          dstBuffer[offsetY][blkX + xCropBlocks] =
-              List<int>.from(srcBuffer[offsetY][blkX]);
+          _copyBlockInto(srcBuffer[offsetY][blkX], dstBuffer[offsetY][blkX + xCropBlocks]);
         }
         // Reflect to left
         if (xCropBlocks > 0) {
@@ -796,8 +803,7 @@ void _doFlipHNoCrop(JpegDecompress srcinfo, JpegCompress dstinfo,
         if (xCropBlocks > 0) {
           // Left-justify the portion of the data to be kept
           for (int blkX = 0; blkX < compptr.widthInBlocks; blkX++) {
-            buffer[offsetY][blkX] =
-                List<int>.from(buffer[offsetY][blkX + xCropBlocks]);
+            _copyBlockInto(buffer[offsetY][blkX + xCropBlocks], buffer[offsetY][blkX]);
           }
         }
       }
@@ -837,8 +843,7 @@ void _doFlipH(JpegDecompress srcinfo, JpegCompress dstinfo,
             }
           } else {
             // Copy last partial block(s) verbatim
-            dstBuffer[offsetY][dstBlkX] =
-                List<int>.from(srcBuffer[offsetY][dstBlkX + xCropBlocks]);
+            _copyBlockInto(srcBuffer[offsetY][dstBlkX + xCropBlocks], dstBuffer[offsetY][dstBlkX]);
           }
         }
       }
@@ -898,8 +903,7 @@ void _doFlipV(JpegDecompress srcinfo, JpegCompress dstinfo,
         } else {
           // Just copy row verbatim
           for (int dstBlkX = 0; dstBlkX < compptr.widthInBlocks; dstBlkX++) {
-            dstBuffer[offsetY][dstBlkX] =
-                List<int>.from(srcBuffer[offsetY][dstBlkX + xCropBlocks]);
+            _copyBlockInto(srcBuffer[offsetY][dstBlkX + xCropBlocks], dstBuffer[offsetY][dstBlkX]);
           }
         }
       }
@@ -1150,8 +1154,7 @@ void _doRot180(JpegDecompress srcinfo, JpegCompress dstinfo,
               }
             } else {
               // Any remaining right-edge blocks are only copied
-              dstBuffer[offsetY][dstBlkX] =
-                  List<int>.from(srcRow[dstBlkX + xCropBlocks]);
+              _copyBlockInto(srcRow[dstBlkX + xCropBlocks], dstBuffer[offsetY][dstBlkX]);
             }
           }
         }
@@ -1300,8 +1303,7 @@ void _doRoll(JpegDecompress srcinfo, JpegCompress dstinfo,
           final srcBuffer = srcinfo.mem!.accessVirtBarray!(
               srcinfo, srcCoefArrays[ci], srcBlkY,
               compptr.vSampFactor, false);
-          dstBuffer[offsetY][dstBlkX] =
-              List<int>.from(srcBuffer[offsetY][srcBlkX]);
+          _copyBlockInto(srcBuffer[offsetY][srcBlkX], dstBuffer[offsetY][dstBlkX]);
         }
       }
     }

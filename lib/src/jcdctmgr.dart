@@ -16,6 +16,8 @@
  * quantization.
  */
 
+import 'dart:typed_data';
+
 import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jmorecfg.dart';
 import 'jerror.dart';
@@ -150,11 +152,12 @@ int _computeReciprocal(int divisor, List<int> dtbl, int offset) {
 // ============================================================
 
 void _convsamp(JSampArray sampleData, int startCol, List<int> workspace) {
+  final Int32List ws = workspace as Int32List;
   int wp = 0; // workspace pointer
   for (int elemr = 0; elemr < dctSize; elemr++) {
-    final elemptr = sampleData[elemr];
+    final Uint16List elemptr = sampleData[elemr] as Uint16List;
     for (int elemc = 0; elemc < dctSize; elemc++) {
-      workspace[wp++] = elemptr[startCol + elemc] - centerJsample;
+      ws[wp++] = elemptr[startCol + elemc] - centerJsample;
     }
   }
 }
@@ -165,11 +168,16 @@ void _convsamp(JSampArray sampleData, int startCol, List<int> workspace) {
 
 void _quantize(List<int> coefBlock, List<int> divisors,
     List<int> workspace) {
+  // Int64List divisors: the reciprocal entries reach 2^32 (32-bit DCTELEM
+  // variant of compute_reciprocal), which does not fit a signed 32-bit lane.
+  final Int16List out = coefBlock as Int16List;
+  final Int64List div = divisors as Int64List;
+  final Int32List ws = workspace as Int32List;
   for (int i = 0; i < dctSize2; i++) {
-    int temp = workspace[i];
-    int recip = divisors[i + dctSize2 * 0];
-    int corr = divisors[i + dctSize2 * 1];
-    int shift = divisors[i + dctSize2 * 3];
+    int temp = ws[i];
+    final int recip = div[i + dctSize2 * 0];
+    final int corr = div[i + dctSize2 * 1];
+    final int shift = div[i + dctSize2 * 3];
 
     if (temp < 0) {
       temp = -temp;
@@ -182,7 +190,7 @@ void _quantize(List<int> coefBlock, List<int> divisors,
       product >>= shift + 32;
       temp = product;
     }
-    coefBlock[i] = temp;
+    out[i] = temp;
   }
 }
 
@@ -301,7 +309,7 @@ void _startPassFdctmgr(JpegCompress cinfo) {
         // For LL&M IDCT method, divisors are equal to raw quantization
         // coefficients multiplied by 8 (to counteract scaling).
         if (fdct.divisors[qtblno] == null) {
-          fdct.divisors[qtblno] = List<int>.filled(dctSize2 * 4, 0);
+          fdct.divisors[qtblno] = Int64List(dctSize2 * 4);
         }
         final dtbl = fdct.divisors[qtblno]!;
         for (int i = 0; i < dctSize2; i++) {
@@ -331,7 +339,7 @@ void _startPassFdctmgr(JpegCompress cinfo) {
           4520, 6270, 5906, 5315, 4520, 3552, 2446, 1247
         ];
         if (fdct.divisors[qtblno] == null) {
-          fdct.divisors[qtblno] = List<int>.filled(dctSize2 * 4, 0);
+          fdct.divisors[qtblno] = Int64List(dctSize2 * 4);
         }
         final dtbl = fdct.divisors[qtblno]!;
         for (int i = 0; i < dctSize2; i++) {
@@ -420,7 +428,7 @@ void jinitForwardDct(JpegCompress cinfo) {
   if (cinfo.dctMethod == JDctMethod.floatDct) {
     fdct.floatWorkspace = List<double>.filled(dctSize2, 0.0);
   } else {
-    fdct.workspace = List<int>.filled(dctSize2, 0);
+    fdct.workspace = Int32List(dctSize2);
   }
 
   // Mark divisor tables unallocated

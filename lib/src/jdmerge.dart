@@ -126,15 +126,15 @@ void _startPassMergedUpsample(JpegDecompress cinfo) {
 void _h2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
     int inRowGroupCtr, JSampArray outputBuf) {
   final upsample = cinfo.upsample as MyMergedUpsampler;
-  final rangeLimit = cinfo.sampleRangeLimit!;
-  final crRTab = upsample.crRTab!;
-  final cbBTab = upsample.cbBTab!;
-  final crGTab = upsample.crGTab!;
-  final cbGTab = upsample.cbGTab!;
+  final Int32List rangeLimit = cinfo.sampleRangeLimit! as Int32List;
+  final Int32List crRTab = upsample.crRTab! as Int32List;
+  final Int32List cbBTab = upsample.cbBTab! as Int32List;
+  final Int32List crGTab = upsample.crGTab! as Int32List;
+  final Int32List cbGTab = upsample.cbGTab! as Int32List;
 
-  final inptr0 = inputBuf[0][inRowGroupCtr];
-  final inptr1 = inputBuf[1][inRowGroupCtr];
-  final inptr2 = inputBuf[2][inRowGroupCtr];
+  final Uint16List inptr0 = inputBuf[0][inRowGroupCtr] as Uint16List;
+  final Uint16List inptr1 = inputBuf[1][inRowGroupCtr] as Uint16List;
+  final Uint16List inptr2 = inputBuf[2][inRowGroupCtr] as Uint16List;
   final outptr = outputBuf[0];
 
   // Loop for each pair of output pixels.
@@ -190,16 +190,16 @@ void _h2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
 void _h2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
     int inRowGroupCtr, JSampArray outputBuf) {
   final upsample = cinfo.upsample as MyMergedUpsampler;
-  final rangeLimit = cinfo.sampleRangeLimit!;
-  final crRTab = upsample.crRTab!;
-  final cbBTab = upsample.cbBTab!;
-  final crGTab = upsample.crGTab!;
-  final cbGTab = upsample.cbGTab!;
+  final Int32List rangeLimit = cinfo.sampleRangeLimit! as Int32List;
+  final Int32List crRTab = upsample.crRTab! as Int32List;
+  final Int32List cbBTab = upsample.cbBTab! as Int32List;
+  final Int32List crGTab = upsample.crGTab! as Int32List;
+  final Int32List cbGTab = upsample.cbGTab! as Int32List;
 
-  final inptr00 = inputBuf[0][inRowGroupCtr * 2];
-  final inptr01 = inputBuf[0][inRowGroupCtr * 2 + 1];
-  final inptr1 = inputBuf[1][inRowGroupCtr];
-  final inptr2 = inputBuf[2][inRowGroupCtr];
+  final Uint16List inptr00 = inputBuf[0][inRowGroupCtr * 2] as Uint16List;
+  final Uint16List inptr01 = inputBuf[0][inRowGroupCtr * 2 + 1] as Uint16List;
+  final Uint16List inptr1 = inputBuf[1][inRowGroupCtr] as Uint16List;
+  final Uint16List inptr2 = inputBuf[2][inRowGroupCtr] as Uint16List;
   final outptr0 = outputBuf[0];
   final outptr1 = outputBuf[1];
 
@@ -399,8 +399,9 @@ void jinitMergedUpsampler(JpegDecompress cinfo) {
         upsample.upmethod = _h2v2MergedUpsample;
     }
 
-    // Allocate a spare row buffer
-    upsample.spareRow = List<int>.filled(upsample.outRowWidth, 0);
+    // Allocate a spare row buffer (Uint16List so row copies take the
+    // typed fast path in jcopySampleRows)
+    upsample.spareRow = Uint16List(upsample.outRowWidth);
   } else {
     upsample.upsample = _merged1vUpsample;
 

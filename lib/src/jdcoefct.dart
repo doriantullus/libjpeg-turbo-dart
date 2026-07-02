@@ -909,5 +909,7 @@ void jinitDCoefController(JpegDecompress cinfo, bool needFullBuffer) {
   }
 
   // Allocate the workspace buffer
-  coef.workspace = List<int>.filled(dctSize2, 0);
+  // Int16List: matches JCOEF wrap semantics and lets the IDCT kernels
+  // treat all coefficient blocks monomorphically.
+  coef.workspace = Int16List(dctSize2);
 }
