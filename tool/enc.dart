@@ -14,6 +14,7 @@
 //   -restart N | NB  (rows, or blocks with B suffix)
 //   -optimize
 //   -precision N     (data precision, default 8)
+//   -smooth N        input smoothing factor 1..100
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
@@ -80,6 +81,7 @@ void main(List<String> args) {
   int restart = 0;
   bool restartInBlocks = false;
   int precision = 8;
+  int smooth = 0;
 
   for (int i = 2; i < args.length; i++) {
     switch (args[i]) {
@@ -122,6 +124,9 @@ void main(List<String> args) {
       case '-precision':
         precision = int.parse(args[++i]);
         break;
+      case '-smooth':
+        smooth = int.parse(args[++i]);
+        break;
       default:
         stderr.writeln('unknown option ${args[i]}');
         exit(2);
@@ -163,6 +168,7 @@ void main(List<String> args) {
       cinfo.compInfo[ci].vSampFactor = 1;
     }
   }
+  if (smooth > 0) cinfo.smoothingFactor = smooth;
   if (losslessPsv > 0) jpegEnableLossless(cinfo, losslessPsv, losslessPt);
   if (progressive) jpegSimpleProgression(cinfo);
   if (arithmetic) cinfo.arithCode = true;

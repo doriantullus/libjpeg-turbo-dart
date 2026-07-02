@@ -78,6 +78,12 @@ class _MyDownsampler extends JpegDownsampler {
   /// Downsampling method pointers, one per component
   List<Downsample1Ptr?> methods =
       List<Downsample1Ptr?>.filled(maxComponents, null);
+
+  /// True for methods that use context rows (the smooth downsamplers).
+  /// Those methods expect the row above the group at inputData[0] (the C
+  /// code reads input_data[-1] instead), so sepDownsample hands them a view
+  /// that starts one row earlier.
+  List<bool> methodNeedsContext = List<bool>.filled(maxComponents, false);
 }
 
 /// Convenience accessor
@@ -126,7 +132,11 @@ void sepDownsample(JpegCompress cinfo, JSampImage inputBuf, int inRowIndex,
 
   for (int ci = 0; ci < cinfo.numComponents; ci++) {
     final JpegComponentInfo compptr = cinfo.compInfo[ci];
-    final JSampArray inPtr = inputBuf[ci].sublist(inRowIndex);
+    // Smooth methods expect the context row above at index 0 (C reads
+    // input_data[-1]); plain methods expect the first group row at index 0.
+    final int start =
+        downsample.methodNeedsContext[ci] ? inRowIndex - 1 : inRowIndex;
+    final JSampArray inPtr = inputBuf[ci].sublist(start);
     final JSampArray outPtr =
         outputBuf[ci].sublist(outRowGroupIndex * compptr.vSampFactor);
     downsample.methods[ci]!(cinfo, compptr, inPtr, outPtr);
@@ -425,14 +435,18 @@ void fullsizeSmoothDownsample(JpegCompress cinfo, JpegComponentInfo compptr,
     int lastcolsum = colsum;
     colsum = nextcolsum;
 
+    // Columns are processed in ascending order; colctr is only a countdown
+    // (the C code advances pointers while colctr counts down).
+    int col = 1;
     for (int colctr = outputCols - 2; colctr > 0; colctr--) {
-      membersum = inptr[colctr];
-      nextcolsum = abovePtr[colctr + 1] + belowPtr[colctr + 1] + inptr[colctr + 1];
+      membersum = inptr[col];
+      nextcolsum = abovePtr[col + 1] + belowPtr[col + 1] + inptr[col + 1];
       neighsum = lastcolsum + (colsum - membersum) + nextcolsum;
       membersum = membersum * memberscale + neighsum * neighscale;
-      outptr[colctr] = ((membersum + 32768) >> 16);
+      outptr[col] = ((membersum + 32768) >> 16);
       lastcolsum = colsum;
       colsum = nextcolsum;
+      col++;
     }
 
     // Special case for last column
@@ -482,6 +496,7 @@ void jinitDownsampler(JpegCompress cinfo) {
         compptr.vSampFactor == cinfo.maxVSampFactor) {
       if (cinfo.smoothingFactor != 0 && inputSmoothingSupported) {
         downsample.methods[ci] = fullsizeSmoothDownsample;
+        downsample.methodNeedsContext[ci] = true;
         downsample.needContextRows = true;
       } else {
         downsample.methods[ci] = fullsizeDownsample;
@@ -494,6 +509,7 @@ void jinitDownsampler(JpegCompress cinfo) {
                compptr.vSampFactor * 2 == cinfo.maxVSampFactor) {
       if (cinfo.smoothingFactor != 0 && inputSmoothingSupported) {
         downsample.methods[ci] = h2v2SmoothDownsample;
+        downsample.methodNeedsContext[ci] = true;
         downsample.needContextRows = true;
       } else {
         downsample.methods[ci] = h2v2Downsample;

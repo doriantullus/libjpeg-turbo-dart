@@ -564,6 +564,11 @@ class HuffEntropyDecoder {
   /// Other state at start of MCU.
   final DecoderSavableState saved = DecoderSavableState();
 
+  /// Working copy of [saved] used while decoding an MCU (C keeps this on
+  /// the stack via ASSIGN_STATE); written back only when the MCU completes
+  /// so a suspended MCU re-decodes with unmodified DC predictors.
+  final DecoderSavableState workSaved = DecoderSavableState();
+
   /// MCUs left in this restart interval.
   int restartsToGo = 0;
 
@@ -761,6 +766,15 @@ bool _decodeMcu(JpegDecompress cinfo, List<JBlockRow> mcuData) {
   final entropy = cinfo.entropy!.impl as HuffEntropyDecoder;
   final src = cinfo.src!;
 
+  // Process restart marker if needed; may have to suspend.
+  // (This must happen before the insufficient-data check and before any
+  // bit-reader state is loaded, as in jdhuff.c.)
+  if (cinfo.restartInterval != 0) {
+    if (entropy.restartsToGo == 0) {
+      if (!_processRestart(cinfo)) return false;
+    }
+  }
+
   // Set up working bit-reading state from the permanent state.
   // The state object and fill callback are cached on the decoder and
   // reused across MCUs (C keeps this state on the stack).
@@ -794,6 +808,8 @@ bool _decodeMcu(JpegDecompress cinfo, List<JBlockRow> mcuData) {
         block[i] = 0;
       }
     }
+    // Account for restart interval (no-op if not using restarts)
+    if (cinfo.restartInterval != 0) entropy.restartsToGo--;
     return true;
   }
 
@@ -811,7 +827,10 @@ bool _decodeMcu(JpegDecompress cinfo, List<JBlockRow> mcuData) {
   final dcNeeded = entropy.dcNeeded;
   final acNeeded = entropy.acNeeded;
   final mcuMembership = cinfo.mcuMembership;
-  final lastDcVals = entropy.saved.lastDcVal;
+  // ASSIGN_STATE(state, entropy->saved): decode against a working copy of
+  // the DC predictors; copied back only after the MCU completes.
+  entropy.workSaved.setFrom(entropy.saved);
+  final lastDcVals = entropy.workSaved.lastDcVal;
   const int lookMask = (1 << huffLookahead) - 1;
 
   // Outer loop handles each block in the MCU.
@@ -1003,7 +1022,8 @@ bool _decodeMcu(JpegDecompress cinfo, List<JBlockRow> mcuData) {
     }
   }
 
-  // Save state back to permanent storage (BITREAD_SAVE_STATE).
+  // Save state back to permanent storage (BITREAD_SAVE_STATE +
+  // ASSIGN_STATE(entropy->saved, state)).
   entropy.bitstate.getBuffer = getBuffer;
   entropy.bitstate.bitsLeft = bitsLeft;
   src.nextInputByte = state.inputOffset;
@@ -1011,39 +1031,47 @@ bool _decodeMcu(JpegDecompress cinfo, List<JBlockRow> mcuData) {
   cinfo.unreadMarker = state.unreadMarker;
   entropy.insufficientData = state.insufficientData;
   cinfo.entropy!.insufficientData = state.insufficientData;
+  entropy.saved.setFrom(entropy.workSaved);
 
-  // Handle restart intervals.
-  if (cinfo.restartInterval > 0) {
-    entropy.restartsToGo--;
-    if (entropy.restartsToGo == 0) {
-      _processRestart(cinfo);
-    }
-  }
+  // Account for restart interval (no-op if not using restarts)
+  if (cinfo.restartInterval != 0) entropy.restartsToGo--;
 
   return true;
 }
 
-/// Process a restart marker.
+/// Check for a restart marker & resynchronize decoder.
+/// Returns `false` if must suspend.
 bool _processRestart(JpegDecompress cinfo) {
   final entropy = cinfo.entropy!.impl as HuffEntropyDecoder;
 
-  // Reset DC prediction values.
-  for (int i = 0; i < maxCompsInScan; i++) {
-    entropy.saved.lastDcVal[i] = 0;
-  }
-
-  // Reset bit reader state.
-  entropy.bitstate.getBuffer = 0;
+  // Throw away any unused bits remaining in bit buffer;
+  // include any full bytes in next_marker's count of discarded bytes.
+  cinfo.marker!.discardedBytes += entropy.bitstate.bitsLeft ~/ 8;
   entropy.bitstate.bitsLeft = 0;
 
-  // Advance past the restart marker in the input stream.
-  // The marker should already be in cinfo.unreadMarker.
-  if (cinfo.unreadMarker >= 0xD0 && cinfo.unreadMarker <= 0xD7) {
-    cinfo.unreadMarker = 0;
+  // Advance past the RSTn marker.
+  if (cinfo.marker!.readRestartMarker == null ||
+      !(cinfo.marker!.readRestartMarker as bool Function(JpegDecompress))(
+          cinfo)) {
+    return false;
+  }
+
+  // Re-initialize DC predictions to 0.
+  for (int ci = 0; ci < cinfo.compsInScan; ci++) {
+    entropy.saved.lastDcVal[ci] = 0;
   }
 
   // Reset restart counter.
   entropy.restartsToGo = cinfo.restartInterval;
+
+  // Reset out-of-data flag, unless read_restart_marker left us smack up
+  // against a marker.  In that case we will end up treating the next data
+  // segment as empty, and we can avoid producing bogus output pixels by
+  // leaving the flag set.
+  if (cinfo.unreadMarker == 0) {
+    entropy.insufficientData = false;
+    cinfo.entropy!.insufficientData = false;
+  }
 
   return true;
 }

@@ -21,6 +21,7 @@ export 'src/jutils.dart';
 export 'src/jmemmgr.dart';
 export 'src/jmem_dest.dart';
 export 'src/jmem_src.dart';
+export 'src/jstream_src.dart';
 export 'src/jcomapi.dart';
 export 'src/jpegapicomp.dart';
 

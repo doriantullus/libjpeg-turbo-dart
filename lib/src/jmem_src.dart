@@ -14,6 +14,7 @@
 import 'dart:typed_data';
 import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jerror.dart';
+import 'jdmarker.dart' show jpegResyncToRestart;
 
 /// Create a memory-based source manager for [cinfo].
 ///
@@ -52,7 +53,7 @@ void jpegMemSrc(JpegDecompress cinfo, Uint8List jpegBuf) {
     }
   };
 
-  src.resyncToRestart = null; // use default behavior
+  src.resyncToRestart = jpegResyncToRestart; // use default method
 
   src.termSource = (JpegDecompress c) {
     // Nothing to do for memory source.

@@ -47,6 +47,13 @@ class _MyPrepController extends JpegCPrepController {
 
   /// downsample when we reach this index
   int nextBufStop = 0;
+
+  /// Row index of true buffer row 0 within colorBuf.  In context mode the
+  /// colorBuf row-pointer arrays carry one wraparound row group above and
+  /// below the 3 real row groups (mirroring C's "fake buffer"), so all row
+  /// indices into colorBuf must be offset by this amount.  Zero in
+  /// non-context mode.
+  int colorBufBase = 0;
 }
 
 _MyPrepController _getPrep(JpegCompress cinfo) =>
@@ -164,6 +171,7 @@ void _preProcessContext(JpegCompress cinfo, JSampArray inputBuf,
     JSampImage outputBuf, List<int> outRowGroupCtr, int outRowGroupsAvail) {
   final prep = _getPrep(cinfo);
   int bufHeight = cinfo.maxVSampFactor * 3;
+  final int base = prep.colorBufBase;
 
   while (outRowGroupCtr[0] < outRowGroupsAvail) {
     if (inRowCtr[0] < inRowsAvail) {
@@ -175,15 +183,15 @@ void _preProcessContext(JpegCompress cinfo, JSampArray inputBuf,
       cinfo.cconvert!.colorConvert!(
           cinfo, inputBuf.sublist(inRowCtr[0]),
           prep.colorBuf,
-          prep.nextBufRow,
+          base + prep.nextBufRow,
           numrows);
 
       // Pad at top of image, if first time through
       if (prep.rowsToGo == cinfo.imageHeight) {
         for (int ci = 0; ci < cinfo.numComponents; ci++) {
           for (int row = 1; row <= cinfo.maxVSampFactor; row++) {
-            jcopySampleRows(prep.colorBuf[ci], 0, prep.colorBuf[ci],
-                -row, 1, cinfo.imageWidth);
+            jcopySampleRows(prep.colorBuf[ci], base, prep.colorBuf[ci],
+                base - row, 1, cinfo.imageWidth);
           }
         }
       }
@@ -198,7 +206,7 @@ void _preProcessContext(JpegCompress cinfo, JSampArray inputBuf,
       if (prep.nextBufRow < prep.nextBufStop) {
         for (int ci = 0; ci < cinfo.numComponents; ci++) {
           _expandBottomEdge(prep.colorBuf[ci], cinfo.imageWidth,
-              prep.nextBufRow, prep.nextBufStop);
+              base + prep.nextBufRow, base + prep.nextBufStop);
         }
         prep.nextBufRow = prep.nextBufStop;
       }
@@ -207,7 +215,7 @@ void _preProcessContext(JpegCompress cinfo, JSampArray inputBuf,
     // If we've gotten enough data, downsample a row group.
     if (prep.nextBufRow == prep.nextBufStop) {
       cinfo.downsample!.downsample!(
-          cinfo, prep.colorBuf, prep.thisRowGroup,
+          cinfo, prep.colorBuf, base + prep.thisRowGroup,
           outputBuf, outRowGroupCtr[0]);
       outRowGroupCtr[0]++;
       // Advance pointers with wraparound as necessary.
@@ -240,8 +248,18 @@ void _createContextBuffer(JpegCompress cinfo) {
         ((compptr.widthInBlocks * dataUnit * cinfo.maxHSampFactor) ~/
             compptr.hSampFactor),
         3 * rgroupHeight);
-    prep.colorBuf[ci] = trueBuffer;
+    // Mirror C's "fake buffer" of row pointers: one wraparound row group
+    // above (aliasing group 2) and one below (aliasing group 0), so the
+    // downsampler can read context rows across the circular-buffer wrap.
+    // True buffer row k lives at index colorBufBase + k; the row objects
+    // are shared references, not copies.
+    prep.colorBuf[ci] = List<JSampRow>.generate(5 * rgroupHeight, (i) {
+      if (i < rgroupHeight) return trueBuffer[2 * rgroupHeight + i];
+      if (i < 4 * rgroupHeight) return trueBuffer[i - rgroupHeight];
+      return trueBuffer[i - 4 * rgroupHeight];
+    });
   }
+  prep.colorBufBase = rgroupHeight;
 }
 
 // ============================================================

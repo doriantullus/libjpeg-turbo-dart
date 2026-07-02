@@ -661,6 +661,8 @@ void jinitInputController(JpegDecompress cinfo) {
   final inScanFlag = [false];
 
   ctl.consumeInput = (JpegDecompress cinfo) {
+    // After hitting EOI, read no further (consume_markers in jdinput.c).
+    if (ctl.eoiReached) return jpegReachedEoi;
     if (inScanFlag[0] && cinfo.coef != null && cinfo.coef!.consumeData != null) {
       // Inside a scan: call the coefficient controller to decode data.
       final retcode = cinfo.coef!.consumeData!(cinfo);
@@ -710,6 +712,11 @@ void jinitInputController(JpegDecompress cinfo) {
     }
   };
   ctl.finishInputPass = (JpegDecompress cinfo) {
+    // Route consume_input back to marker reading (C: consume_input =
+    // consume_markers).  The output side calls finishInputPass directly at
+    // end of image (jdcoefct decompress_onepass), so this must not rely on
+    // consumeInput's own scan-completed branch having run.
+    inScanFlag[0] = false;
     // Flush any remaining bits in the entropy decoder's bit buffer
     // so the source position advances to the next marker.
     final entropy = cinfo.entropy?.impl;

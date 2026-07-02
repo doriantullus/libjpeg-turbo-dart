@@ -846,6 +846,28 @@ bool _firstMarker(JpegDecompress cinfo) {
 // read_markers — the main marker reading loop
 // ============================================================
 
+/// Run a marker routine with the C INPUT_SYNC discipline emulated.
+///
+/// The C marker routines read through local pointer copies and only commit
+/// them to the source manager (INPUT_SYNC) on success, so a routine that
+/// suspends leaves the source positioned at the segment start and simply
+/// re-parses the whole segment when called again.  The Dart routines consume
+/// directly from the source instead, so we snapshot the source position here
+/// and rewind it when the routine suspends.  (The suspension contract
+/// already requires the application to retain data from the last committed
+/// position onward, so the rewound bytes are still available.)
+bool _withRewind(JpegDecompress cinfo, bool Function(JpegDecompress) fn) {
+  final src = cinfo.src!;
+  final savedBuffer = src.buffer;
+  final savedPos = src.nextInputByte;
+  final savedBytes = src.bytesInBuffer;
+  if (fn(cinfo)) return true;
+  src.buffer = savedBuffer;
+  src.nextInputByte = savedPos;
+  src.bytesInBuffer = savedBytes;
+  return false;
+}
+
 /// Read markers until SOS or EOI.
 /// Returns [jpegSuspended], [jpegReachedSos], or [jpegReachedEoi].
 int readMarkers(JpegDecompress cinfo) {
@@ -855,11 +877,11 @@ int readMarkers(JpegDecompress cinfo) {
     // Collect the marker proper, unless we already did.
     if (cinfo.unreadMarker == 0) {
       if (!cinfo.marker!.sawSoi) {
-        if (!_firstMarker(cinfo)) {
+        if (!_withRewind(cinfo, _firstMarker)) {
           return jpegSuspended;
         }
       } else {
-        if (!_nextMarker(cinfo)) {
+        if (!_withRewind(cinfo, _nextMarker)) {
           return jpegSuspended;
         }
       }
@@ -867,32 +889,44 @@ int readMarkers(JpegDecompress cinfo) {
 
     switch (cinfo.unreadMarker) {
       case mSoi:
-        if (!_getSoi(cinfo)) return jpegSuspended;
+        if (!_withRewind(cinfo, _getSoi)) return jpegSuspended;
         break;
 
       case mSof0:
       case mSof1:
-        if (!_getSof(cinfo, false, false, false)) return jpegSuspended;
+        if (!_withRewind(cinfo, (c) => _getSof(c, false, false, false))) {
+          return jpegSuspended;
+        }
         break;
 
       case mSof2:
-        if (!_getSof(cinfo, true, false, false)) return jpegSuspended;
+        if (!_withRewind(cinfo, (c) => _getSof(c, true, false, false))) {
+          return jpegSuspended;
+        }
         break;
 
       case mSof3:
-        if (!_getSof(cinfo, false, true, false)) return jpegSuspended;
+        if (!_withRewind(cinfo, (c) => _getSof(c, false, true, false))) {
+          return jpegSuspended;
+        }
         break;
 
       case mSof9:
-        if (!_getSof(cinfo, false, false, true)) return jpegSuspended;
+        if (!_withRewind(cinfo, (c) => _getSof(c, false, false, true))) {
+          return jpegSuspended;
+        }
         break;
 
       case mSof10:
-        if (!_getSof(cinfo, true, false, true)) return jpegSuspended;
+        if (!_withRewind(cinfo, (c) => _getSof(c, true, false, true))) {
+          return jpegSuspended;
+        }
         break;
 
       case mSof11:
-        if (!_getSof(cinfo, false, true, true)) return jpegSuspended;
+        if (!_withRewind(cinfo, (c) => _getSof(c, false, true, true))) {
+          return jpegSuspended;
+        }
         break;
 
       case mSof5:
@@ -905,7 +939,7 @@ int readMarkers(JpegDecompress cinfo) {
         errexit1(cinfo, JMessageCode.jerrSofUnsupported, cinfo.unreadMarker);
 
       case mSos:
-        if (!_getSos(cinfo)) return jpegSuspended;
+        if (!_withRewind(cinfo, _getSos)) return jpegSuspended;
         cinfo.unreadMarker = 0;
         return jpegReachedSos;
 
@@ -916,19 +950,19 @@ int readMarkers(JpegDecompress cinfo) {
         return jpegReachedEoi;
 
       case mDac:
-        if (!_getDac(cinfo)) return jpegSuspended;
+        if (!_withRewind(cinfo, _getDac)) return jpegSuspended;
         break;
 
       case mDht:
-        if (!_getDht(cinfo)) return jpegSuspended;
+        if (!_withRewind(cinfo, _getDht)) return jpegSuspended;
         break;
 
       case mDqt:
-        if (!_getDqt(cinfo)) return jpegSuspended;
+        if (!_withRewind(cinfo, _getDqt)) return jpegSuspended;
         break;
 
       case mDri:
-        if (!_getDri(cinfo)) return jpegSuspended;
+        if (!_withRewind(cinfo, _getDri)) return jpegSuspended;
         break;
 
       case mApp0:
@@ -948,11 +982,11 @@ int readMarkers(JpegDecompress cinfo) {
       case mApp14:
       case mApp15:
         final idx = cinfo.unreadMarker - mApp0;
-        if (!marker.processAppn[idx]!(cinfo)) return jpegSuspended;
+        if (!_withRewind(cinfo, marker.processAppn[idx]!)) return jpegSuspended;
         break;
 
       case mCom:
-        if (!marker.processCom!(cinfo)) return jpegSuspended;
+        if (!_withRewind(cinfo, marker.processCom!)) return jpegSuspended;
         break;
 
       case mRst0:
@@ -968,7 +1002,7 @@ int readMarkers(JpegDecompress cinfo) {
         break;
 
       case mDnl:
-        if (!_skipVariable(cinfo)) return jpegSuspended;
+        if (!_withRewind(cinfo, _skipVariable)) return jpegSuspended;
         break;
 
       default:
@@ -990,7 +1024,7 @@ bool readRestartMarker(JpegDecompress cinfo) {
 
   // Obtain a marker unless we already did.
   if (cinfo.unreadMarker == 0) {
-    if (!_nextMarker(cinfo)) {
+    if (!_withRewind(cinfo, _nextMarker)) {
       return false;
     }
   }
@@ -1051,7 +1085,7 @@ bool jpegResyncToRestart(JpegDecompress cinfo, int desired) {
         return true;
       case 2:
         // Scan to the next marker, and repeat
-        if (!_nextMarker(cinfo)) return false;
+        if (!_withRewind(cinfo, _nextMarker)) return false;
         marker = cinfo.unreadMarker;
         break;
       case 3:

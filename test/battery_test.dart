@@ -29,7 +29,9 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 
 import '../tool/dec_all.dart' as dec_all;
+import '../tool/dec_buf.dart' as dec_buf;
 import '../tool/dec_quant.dart' as dec_quant;
+import '../tool/dec_stream.dart' as dec_stream;
 import '../tool/enc.dart' as enc_tool;
 import '../tool/tran.dart' as tran_tool;
 
@@ -156,6 +158,13 @@ const List<(String, String, List<String>)> _corpus = [
   ('lldri', 'img.ppm', ['-lossless', '2', '-restart', '3']),
   ('ll12', 'img12.ppm', ['-lossless', '4', '-precision', '12']),
   ('ll16', 'img16.ppm', ['-lossless', '1', '-precision', '16']),
+  // Input smoothing (context-row downsamplers; 422 mixes a context-using
+  // luma method with the plain h2v1 chroma method).
+  ('smooth420', 'img.ppm', ['-smooth', '25']),
+  ('smooth444', 'img.ppm', ['-smooth', '10', '-sample', '1x1']),
+  ('smooth422odd', 'odd.ppm', ['-smooth', '50', '-sample', '2x1']),
+  ('smoothgray', 'gray.pgm', ['-smooth', '100']),
+  ('smoothprog', 'img.ppm', ['-smooth', '15', '-progressive']),
 ];
 
 // Decode battery cases: (case name, corpus jpg, dec_all mode, djpeg flags).
@@ -327,6 +336,103 @@ void main() {
       tran_tool.main(
           [_p('base420.jpg'), _p('dt_roll.jpg'), '-roll', '+24+9']);
       _expectFilesEqual(_p('jt_roll.jpg'), _p('dt_roll.jpg'));
+    });
+  });
+
+  group('buffered-image battery', () {
+    // Every output pass was verified byte-exact against a C driver built
+    // from the libjpeg-turbo 3.2.0 sources (see TODO.md); in-tree we check
+    // the invariants that need no extra native tooling.  The absorb-all
+    // schedule renders every pass from the final coefficients while the
+    // incremental schedule renders each scan as it arrives (matching C),
+    // so only the final passes are comparable across schedules — and both
+    // must equal djpeg's plain decode of the same file.
+    for (final (name, scans) in [
+      ('base420', 1),
+      ('prog', 10),
+      ('arithprog', 10),
+      ('driprog', 10),
+    ]) {
+      test(name, () {
+        dec_buf.main([_p('$name.jpg'), _p('buf_$name')]);
+        dec_buf.main([_p('$name.jpg'), _p('bufinc_$name'), '-inc']);
+        for (int p = 1; p <= scans; p++) {
+          final pp = p.toString().padLeft(2, '0');
+          expect(File(_p('buf_${name}_p$pp.pnm')).existsSync(), isTrue,
+              reason: 'missing output pass $p');
+          expect(File(_p('bufinc_${name}_p$pp.pnm')).existsSync(), isTrue,
+              reason: 'missing incremental output pass $p');
+        }
+        expect(File(_p('buf_${name}_p${(scans + 1).toString().padLeft(2, '0')}.pnm')).existsSync(),
+            isFalse, reason: 'unexpected extra output pass');
+        final last = scans.toString().padLeft(2, '0');
+        _expectFilesEqual(_p('ref_$name.pnm'), _p('buf_${name}_p$last.pnm'));
+        _expectFilesEqual(_p('ref_$name.pnm'), _p('bufinc_${name}_p$last.pnm'));
+      });
+    }
+  });
+
+  group('streaming source battery (suspension)', () {
+    // Chunk-fed suspending source: output must be byte-identical to the
+    // djpeg reference (equivalently, to the mem-src decode).
+    for (final (name, chunk) in [
+      ('base420', 1),
+      ('base420', 4096),
+      ('prog', 7),
+      ('gray', 1),
+      ('odd', 1),
+      ('dri', 1),
+      ('drib', 3),
+      ('driprog', 7),
+      ('ll1', 7),
+      ('lldri', 3),
+      ('ll16', 7),
+    ]) {
+      test('${name}_chunk$chunk', () {
+        final rc = dec_stream.runMain([
+          _p('$name.jpg'), _p('st_${name}_c$chunk.pnm'), '-chunk', '$chunk',
+        ]);
+        expect(rc, 0);
+        _expectFilesEqual(
+            _p('ref_$name.pnm'), _p('st_${name}_c$chunk.pnm'));
+      });
+    }
+
+    test('truncated stream (best-effort parity)', () {
+      // Feeding a prefix and signalling end-of-stream must decode exactly
+      // like a mem-src decode of a truncated file of the same prefix.
+      final half = File(_p('base420.jpg')).lengthSync() ~/ 2;
+      final rc = dec_stream.runMain([
+        _p('base420.jpg'), _p('st_trunc.pnm'),
+        '-chunk', '11', '-limit', '$half',
+      ]);
+      expect(rc, 0);
+      _expectFilesEqual(_p('ref_trunc_base.pnm'), _p('st_trunc.pnm'));
+    });
+
+    test('buffered-image over streaming source', () {
+      // Compare each schedule against its mem-src counterpart from the
+      // buffered-image battery (absorb-all and incremental render
+      // intermediate passes differently, so they are separate references).
+      final rc = dec_stream.runMain(
+          [_p('prog.jpg'), _p('st_buf'), '-bufimage', '-chunk', '17']);
+      expect(rc, 0);
+      final rc2 = dec_stream.runMain(
+          [_p('prog.jpg'), _p('st_bufinc'), '-bufinc', '-chunk', '17']);
+      expect(rc2, 0);
+      for (int p = 1; p <= 10; p++) {
+        final pp = p.toString().padLeft(2, '0');
+        _expectFilesEqual(_p('buf_prog_p$pp.pnm'), _p('st_buf_p$pp.pnm'));
+        _expectFilesEqual(
+            _p('bufinc_prog_p$pp.pnm'), _p('st_bufinc_p$pp.pnm'));
+      }
+    });
+
+    test('arithmetic cannot suspend (C parity)', () {
+      // jdarith.c has no suspension support: ERREXIT(JERR_CANT_SUSPEND).
+      final rc = dec_stream.runMain(
+          [_p('arith.jpg'), _p('st_arith.pnm'), '-chunk', '64']);
+      expect(rc, 3);
     });
   });
 }

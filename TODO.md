@@ -19,6 +19,34 @@ dimensions, plus 10 real-world progressive photos).
   dithering, color and grayscale
 - Merged (non-fancy) upsampling ("-nosmooth" path), h2v1 and h2v2
 - `jpegReadCoefficients` (transcoding read side)
+- Buffered-image mode (`jpegStartOutput`/`jpegFinishOutput`): every output
+  pass byte-compared against a C driver built from the libjpeg-turbo 3.2.0
+  sources (no SIMD), over progressive/arithmetic-progressive/DRI-progressive/
+  baseline/gray/odd-dim inputs, both the absorb-all schedule and the
+  incremental (decode-while-consuming) schedule, plus 1-pass and 2-pass
+  color quantization with dummy passes (20 cases, all passes identical).
+  The in-tree battery keeps the no-native-tooling invariants: final pass ==
+  djpeg plain decode, absorb-all == incremental.
+- Input suspension / streaming sources: new `jpegStreamSrc` push-style
+  suspending source (addBytes/end, compacting window, pending-skip
+  handling per libjpeg.txt).  Chunk-fed decode (chunk sizes down to 1
+  byte) is byte-identical to the mem-src/djpeg decode across baseline,
+  progressive, DRI (row/block/progressive), lossless (incl. 16-bit and
+  DRI), gray, odd dims; truncated streams (end() mid-file) match mem-src
+  truncated decode; buffered-image mode works over the streaming source;
+  arithmetic fails with jerrCantSuspend exactly like C.
+  Latent suspension bugs fixed along the way (all invisible to mem-src):
+  jdhuff processed restarts at the bottom of decode_mcu without calling
+  read_restart_marker and mutated the DC predictors in place (now: restart
+  at top via the real marker reader, working-copy predictors written back
+  on MCU completion, as in C); jdmarker consumed bytes directly from the
+  source, so a mid-marker suspension lost position (now: dispatch-level
+  rewind emulating C's commit-on-INPUT_SYNC discipline); the input
+  controller never routed consume_input back to marker reading after the
+  output side finished a scan, so jpegFinishDecompress never terminated
+  under suspension (every driver had been ignoring its return value);
+  jpegMemSrc now installs jpegResyncToRestart as the default resync
+  method (was null, which would crash corrupt-restart streams).
 
 ## Verified working — jpegtran transforms (byte-identical to jpegtran)
 
@@ -132,10 +160,11 @@ the batteries (see `tool/dec_all.dart` and the battery workflow below).
   routine, so byte orderings other than RGB are wrong in the merged path.
 - **External colormap quantization** (`enableExternalQuant`, djpeg `-map`)
   — wired but untested.
-- **Buffered-image mode** (`jpegStartOutput`/`jpegFinishOutput`) — untested.
-- **Input suspension / streaming sources** — only `jpegMemSrc` exists; the
-  suspension plumbing has never been exercised by a suspending source.
 - **`jpegSkipScanlines` / `jpegCropScanline`** — ported but untested.
+- **`saveMarkerReal` re-parses the whole marker after a suspension** (the C
+  version resumes incrementally via `bytes_read`).  Only matters for very
+  large saved APPn markers (e.g. multi-KB ICC profiles) fed in tiny chunks
+  through a suspending source — O(n^2) in that corner, correct output.
 
 ### Compression
 
@@ -143,7 +172,12 @@ the batteries (see `tool/dec_all.dart` and the battery workflow below).
 - **12-bit lossy encode** — same precision parameterization as decode.
 - **Custom scan scripts** (`scan_info` beyond `jpegSimpleProgression`) —
   validate_script is ported but only exercised via simple progression.
-- **Input smoothing** (`smoothingFactor`) — untested.
+
+(Input smoothing is now verified: byte-identical to `cjpeg -smooth` across
+factors 1..100, 420/444/422/440/411/gray, odd dims, progressive/optimize —
+56 cases.  Fixing it required porting C's context-row "fake buffer"
+wraparound in jcprepct and the ascending-column recurrence in
+fullsize_smooth_downsample; `tool/enc.dart` gained `-smooth N`.)
 
 ### Other
 
@@ -151,11 +185,15 @@ the batteries (see `tool/dec_all.dart` and the battery workflow below).
   a deterministic corpus is synthesized with cjpeg at setup, then the
   decode battery (bit-exact vs djpeg incl. truncated/corrupt, scaling,
   -nosmooth, quantization), the encoder battery (byte-identical vs
-  cjpeg across the option matrix), and the transform battery
-  (byte-identical vs jpegtran incl. drop and, on jpegtran >= 3.2,
-  -roll) execute on every test run.  All tests skip cleanly when the
-  native tools are not on PATH.  The test reuses the tool/ drivers via
-  direct imports, so manual battery runs and `dart test` share code.
+  cjpeg across the option matrix, incl. the -smooth cases), the
+  transform battery (byte-identical vs jpegtran incl. drop and, on
+  jpegtran >= 3.2, -roll), the buffered-image battery (both schedules;
+  final pass vs djpeg), and the streaming-source battery (chunk-fed
+  suspension incl. chunk=1, truncated streams, buffered-image over
+  streaming, arithmetic CantSuspend parity) execute on every test run.
+  All tests skip cleanly when the native tools are not on PATH.  The
+  test reuses the tool/ drivers via direct imports, so manual battery
+  runs and `dart test` share code.
 - **Version skew note**: the port tracks the libjpeg-turbo 3.2.0
   sources.  djpeg 3.1.x renders one specific mid-scan progressive
   truncation differently than 3.2.0; the port matches 3.2.0 bit-exactly
@@ -169,7 +207,14 @@ the batteries (see `tool/dec_all.dart` and the battery workflow below).
   whole battery), `dec_scale.dart`, `dec_quant.dart`, `dec16.dart`,
   `dec_ns.dart`, `enc.dart` (cjpeg-equivalent driver), `tran.dart`
   (jpegtran-equivalent driver incl. -wipe/-drop/-icc), `icc_extract.dart`,
-  `bench.dart` (optional 4th arg `u8` decodes into Uint8List rows).
+  `bench.dart` (optional 4th arg `u8` decodes into Uint8List rows),
+  `dec_buf.dart` (buffered-image driver; pairs with `cdec_buf.c`, the
+  C reference driver with identical logic — build it against a
+  no-SIMD static libjpeg 3.2.0: `cmake -S ../libjpeg-turbo -B <dir>
+  -DWITH_SIMD=0 -DENABLE_SHARED=0 && cmake --build <dir>`, then
+  `cc tool/cdec_buf.c -I../libjpeg-turbo/src -I<dir> <dir>/libjpeg.a`),
+  `dec_stream.dart` (chunk-fed suspending-source driver, also
+  -bufimage/-bufinc/-limit modes).
   Pair `enc.dart`/`tran.dart` with cjpeg/jpegtran via byte comparison,
   and the decode tools with a C dumper built against Homebrew
   jpeg-turbo headers.
