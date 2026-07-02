@@ -93,13 +93,18 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
      * DC coefficient (with scale factor as needed).
      */
 
-    if (coef[ctr + dctSize * 1] == 0 &&
-        coef[ctr + dctSize * 2] == 0 &&
-        coef[ctr + dctSize * 3] == 0 &&
-        coef[ctr + dctSize * 4] == 0 &&
-        coef[ctr + dctSize * 5] == 0 &&
-        coef[ctr + dctSize * 6] == 0 &&
-        coef[ctr + dctSize * 7] == 0) {
+    // Load the column's coefficients once; the zero test and the compute
+    // path below share these locals instead of re-reading the block.
+    final int c1 = coef[ctr + dctSize * 1];
+    final int c2 = coef[ctr + dctSize * 2];
+    final int c3 = coef[ctr + dctSize * 3];
+    final int c4 = coef[ctr + dctSize * 4];
+    final int c5 = coef[ctr + dctSize * 5];
+    final int c6 = coef[ctr + dctSize * 6];
+    final int c7 = coef[ctr + dctSize * 7];
+
+    if (c1 == 0 && c2 == 0 && c3 == 0 && c4 == 0 && c5 == 0 && c6 == 0 &&
+        c7 == 0) {
       /* AC terms all zero */
       final int dcval =
           (coef[ctr + dctSize * 0] * quant[ctr + dctSize * 0]) << _pass1Bits;
@@ -118,15 +123,15 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
     /* Even part: reverse the even part of the forward DCT. */
     /* The rotator is sqrt(2)*c(-6). */
 
-    z2 = coef[ctr + dctSize * 2] * quant[ctr + dctSize * 2];
-    z3 = coef[ctr + dctSize * 6] * quant[ctr + dctSize * 6];
+    z2 = c2 * quant[ctr + dctSize * 2];
+    z3 = c6 * quant[ctr + dctSize * 6];
 
     z1 = (z2 + z3) * _fix0_541196100;
     tmp2 = z1 + z3 * (-_fix1_847759065);
     tmp3 = z1 + z2 * _fix0_765366865;
 
     z2 = coef[ctr + dctSize * 0] * quant[ctr + dctSize * 0];
-    z3 = coef[ctr + dctSize * 4] * quant[ctr + dctSize * 4];
+    z3 = c4 * quant[ctr + dctSize * 4];
 
     tmp0 = (z2 + z3) << _constBits;
     tmp1 = (z2 - z3) << _constBits;
@@ -140,10 +145,10 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
      * transpose is its inverse.  i0..i3 are y7,y5,y3,y1 respectively.
      */
 
-    tmp0 = coef[ctr + dctSize * 7] * quant[ctr + dctSize * 7];
-    tmp1 = coef[ctr + dctSize * 5] * quant[ctr + dctSize * 5];
-    tmp2 = coef[ctr + dctSize * 3] * quant[ctr + dctSize * 3];
-    tmp3 = coef[ctr + dctSize * 1] * quant[ctr + dctSize * 1];
+    tmp0 = c7 * quant[ctr + dctSize * 7];
+    tmp1 = c5 * quant[ctr + dctSize * 5];
+    tmp2 = c3 * quant[ctr + dctSize * 3];
+    tmp3 = c1 * quant[ctr + dctSize * 1];
 
     z1 = tmp0 + tmp3;
     z2 = tmp1 + tmp2;
@@ -191,13 +196,17 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
 
     /* Rows of zeroes can be exploited in the same way as we did with columns. */
 
-    if (workspace[wsBase + 1] == 0 &&
-        workspace[wsBase + 2] == 0 &&
-        workspace[wsBase + 3] == 0 &&
-        workspace[wsBase + 4] == 0 &&
-        workspace[wsBase + 5] == 0 &&
-        workspace[wsBase + 6] == 0 &&
-        workspace[wsBase + 7] == 0) {
+    // Load the row once; shared by the zero test and the compute path.
+    final int w1 = workspace[wsBase + 1];
+    final int w2 = workspace[wsBase + 2];
+    final int w3 = workspace[wsBase + 3];
+    final int w4 = workspace[wsBase + 4];
+    final int w5 = workspace[wsBase + 5];
+    final int w6 = workspace[wsBase + 6];
+    final int w7 = workspace[wsBase + 7];
+
+    if (w1 == 0 && w2 == 0 && w3 == 0 && w4 == 0 && w5 == 0 && w6 == 0 &&
+        w7 == 0) {
       /* AC terms all zero */
       // rangeLimit(descale(x, PASS1_BITS + 3)) inlined
       final int dcval = rl[((workspace[wsBase + 0] + 16) >> 5) & rangeMask];
@@ -216,15 +225,16 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
     /* Even part: reverse the even part of the forward DCT. */
     /* The rotator is sqrt(2)*c(-6). */
 
-    z2 = workspace[wsBase + 2];
-    z3 = workspace[wsBase + 6];
+    z2 = w2;
+    z3 = w6;
 
     z1 = (z2 + z3) * _fix0_541196100;
     tmp2 = z1 + z3 * (-_fix1_847759065);
     tmp3 = z1 + z2 * _fix0_765366865;
 
-    tmp0 = (workspace[wsBase + 0] + workspace[wsBase + 4]) << _constBits;
-    tmp1 = (workspace[wsBase + 0] - workspace[wsBase + 4]) << _constBits;
+    final int w0 = workspace[wsBase + 0];
+    tmp0 = (w0 + w4) << _constBits;
+    tmp1 = (w0 - w4) << _constBits;
 
     tmp10 = tmp0 + tmp3;
     tmp13 = tmp0 - tmp3;
@@ -235,10 +245,10 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
      * transpose is its inverse.  i0..i3 are y7,y5,y3,y1 respectively.
      */
 
-    tmp0 = workspace[wsBase + 7];
-    tmp1 = workspace[wsBase + 5];
-    tmp2 = workspace[wsBase + 3];
-    tmp3 = workspace[wsBase + 1];
+    tmp0 = w7;
+    tmp1 = w5;
+    tmp2 = w3;
+    tmp3 = w1;
 
     z1 = tmp0 + tmp3;
     z2 = tmp1 + tmp2;

@@ -16,7 +16,7 @@
  * Recommendation ITU-T T.82 (1993) | ISO/IEC 11544:1993.
  */
 
-import 'jmorecfg.dart';
+import 'dart:typed_data';
 
 // The following packing formula specifies the layout of the four components
 // into the compact JLONG representation.
@@ -50,7 +50,7 @@ int _v(int qe, int nextLps, int nextMps, int switchMps) {
 ///
 /// Index 113 is used for fixed probability estimate of 0.5
 /// as recommended in Section 10.3 Table 5 of ITU-T Rec. T.851.
-final List<JLONG> jpegAritab = <JLONG>[
+final Int32List jpegAritab = Int32List.fromList(<int>[
   // Index, Qe_Value, Next_Index_LPS, Next_Index_MPS, Switch_MPS
   _v(0x5a1d, 1, 1, 1), // 0
   _v(0x2586, 14, 2, 0), // 1
@@ -168,7 +168,7 @@ final List<JLONG> jpegAritab = <JLONG>[
   // This last entry is used for fixed probability estimate of 0.5
   // as recommended in Section 10.3 Table 5 of ITU-T Rec. T.851.
   _v(0x5a1d, 113, 113, 0), // 113
-];
+]);
 
 /// Number of entries in [jpegAritab] (0..113 inclusive).
 const int jpegAritabLen = 114;

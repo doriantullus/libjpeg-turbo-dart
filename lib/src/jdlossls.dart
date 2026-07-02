@@ -16,6 +16,8 @@
  * sample scaling routines for the lossless JPEG decompressor.
  */
 
+import 'dart:typed_data';
+
 import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jerror.dart';
 import 'jcdiffct.dart' show JpegLosslessDecompressor;
@@ -38,14 +40,16 @@ import 'jcdiffct.dart' show JpegLosslessDecompressor;
 /// The reconstructed sample is calculated modulo 2^16.
 void jpegUndifferenceFirstRow(JpegDecompress cinfo, int compIndex,
     List<int> diffBuf, List<int> prevRow, List<int> undiffBuf, int width) {
+  final Int32List diff = diffBuf as Int32List;
+  final Int32List undiff = undiffBuf as Int32List;
   final losslessd = cinfo.idct as JpegLosslessDecompressor;
   final err = cinfo.err as JpegErrorMgr;
 
-  var ra = (diffBuf[0] + (1 << (cinfo.dataPrecision - cinfo.al - 1))) & 0xFFFF;
-  undiffBuf[0] = ra;
+  var ra = (diff[0] + (1 << (cinfo.dataPrecision - cinfo.al - 1))) & 0xFFFF;
+  undiff[0] = ra;
   for (var i = 1; i < width; i++) {
-    ra = (diffBuf[i] + ra) & 0xFFFF;
-    undiffBuf[i] = ra;
+    ra = (diff[i] + ra) & 0xFFFF;
+    undiff[i] = ra;
   }
 
   // Now that we have undifferenced the first row, use the undifferencer
@@ -81,11 +85,14 @@ void jpegUndifferenceFirstRow(JpegDecompress cinfo, int compIndex,
 /// The first sample in the row uses the vertical predictor (Rb).
 void jpegUndifference1(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
     List<int> prevRow, List<int> undiffBuf, int width) {
-  var ra = (diffBuf[0] + prevRow[0]) & 0xFFFF;
-  undiffBuf[0] = ra;
+  final Int32List diff = diffBuf as Int32List;
+  final Int32List prev = prevRow as Int32List;
+  final Int32List undiff = undiffBuf as Int32List;
+  var ra = (diff[0] + prev[0]) & 0xFFFF;
+  undiff[0] = ra;
   for (var i = 1; i < width; i++) {
-    ra = (diffBuf[i] + ra) & 0xFFFF;
-    undiffBuf[i] = ra;
+    ra = (diff[i] + ra) & 0xFFFF;
+    undiff[i] = ra;
   }
 }
 
@@ -96,82 +103,100 @@ void jpegUndifference1(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
 /// reconstructed sample.
 void jpegUndifference2(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
     List<int> prevRow, List<int> undiffBuf, int width) {
-  var rb = prevRow[0];
-  var ra = (diffBuf[0] + rb) & 0xFFFF;
-  undiffBuf[0] = ra;
+  final Int32List diff = diffBuf as Int32List;
+  final Int32List prev = prevRow as Int32List;
+  final Int32List undiff = undiffBuf as Int32List;
+  var rb = prev[0];
+  var ra = (diff[0] + rb) & 0xFFFF;
+  undiff[0] = ra;
   for (var i = 1; i < width; i++) {
-    rb = prevRow[i];
-    ra = (diffBuf[i] + rb) & 0xFFFF;
-    undiffBuf[i] = ra;
+    rb = prev[i];
+    ra = (diff[i] + rb) & 0xFFFF;
+    undiff[i] = ra;
   }
 }
 
 /// Predictor 3 (Rc).
 void jpegUndifference3(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
     List<int> prevRow, List<int> undiffBuf, int width) {
-  var rb = prevRow[0];
-  var ra = (diffBuf[0] + rb) & 0xFFFF;
-  undiffBuf[0] = ra;
+  final Int32List diff = diffBuf as Int32List;
+  final Int32List prev = prevRow as Int32List;
+  final Int32List undiff = undiffBuf as Int32List;
+  var rb = prev[0];
+  var ra = (diff[0] + rb) & 0xFFFF;
+  undiff[0] = ra;
   for (var i = 1; i < width; i++) {
     final rc = rb;
-    rb = prevRow[i];
-    ra = (diffBuf[i] + rc) & 0xFFFF;
-    undiffBuf[i] = ra;
+    rb = prev[i];
+    ra = (diff[i] + rc) & 0xFFFF;
+    undiff[i] = ra;
   }
 }
 
 /// Predictor 4 (Ra + Rb - Rc).
 void jpegUndifference4(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
     List<int> prevRow, List<int> undiffBuf, int width) {
-  var rb = prevRow[0];
-  var ra = (diffBuf[0] + rb) & 0xFFFF;
-  undiffBuf[0] = ra;
+  final Int32List diff = diffBuf as Int32List;
+  final Int32List prev = prevRow as Int32List;
+  final Int32List undiff = undiffBuf as Int32List;
+  var rb = prev[0];
+  var ra = (diff[0] + rb) & 0xFFFF;
+  undiff[0] = ra;
   for (var i = 1; i < width; i++) {
     final rc = rb;
-    rb = prevRow[i];
-    ra = (diffBuf[i] + (ra + rb - rc)) & 0xFFFF;
-    undiffBuf[i] = ra;
+    rb = prev[i];
+    ra = (diff[i] + (ra + rb - rc)) & 0xFFFF;
+    undiff[i] = ra;
   }
 }
 
 /// Predictor 5 (Ra + ((Rb - Rc) >> 1)).
 void jpegUndifference5(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
     List<int> prevRow, List<int> undiffBuf, int width) {
-  var rb = prevRow[0];
-  var ra = (diffBuf[0] + rb) & 0xFFFF;
-  undiffBuf[0] = ra;
+  final Int32List diff = diffBuf as Int32List;
+  final Int32List prev = prevRow as Int32List;
+  final Int32List undiff = undiffBuf as Int32List;
+  var rb = prev[0];
+  var ra = (diff[0] + rb) & 0xFFFF;
+  undiff[0] = ra;
   for (var i = 1; i < width; i++) {
     final rc = rb;
-    rb = prevRow[i];
-    ra = (diffBuf[i] + (ra + ((rb - rc) >> 1))) & 0xFFFF;
-    undiffBuf[i] = ra;
+    rb = prev[i];
+    ra = (diff[i] + (ra + ((rb - rc) >> 1))) & 0xFFFF;
+    undiff[i] = ra;
   }
 }
 
 /// Predictor 6 (Rb + ((Ra - Rc) >> 1)).
 void jpegUndifference6(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
     List<int> prevRow, List<int> undiffBuf, int width) {
-  var rb = prevRow[0];
-  var ra = (diffBuf[0] + rb) & 0xFFFF;
-  undiffBuf[0] = ra;
+  final Int32List diff = diffBuf as Int32List;
+  final Int32List prev = prevRow as Int32List;
+  final Int32List undiff = undiffBuf as Int32List;
+  var rb = prev[0];
+  var ra = (diff[0] + rb) & 0xFFFF;
+  undiff[0] = ra;
   for (var i = 1; i < width; i++) {
     final rc = rb;
-    rb = prevRow[i];
-    ra = (diffBuf[i] + (rb + ((ra - rc) >> 1))) & 0xFFFF;
-    undiffBuf[i] = ra;
+    rb = prev[i];
+    ra = (diff[i] + (rb + ((ra - rc) >> 1))) & 0xFFFF;
+    undiff[i] = ra;
   }
 }
 
 /// Predictor 7 ((Ra + Rb) >> 1).
 void jpegUndifference7(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
     List<int> prevRow, List<int> undiffBuf, int width) {
-  var rb = prevRow[0];
-  var ra = (diffBuf[0] + rb) & 0xFFFF;
-  undiffBuf[0] = ra;
+  final Int32List diff = diffBuf as Int32List;
+  final Int32List prev = prevRow as Int32List;
+  final Int32List undiff = undiffBuf as Int32List;
+  var rb = prev[0];
+  var ra = (diff[0] + rb) & 0xFFFF;
+  undiff[0] = ra;
   for (var i = 1; i < width; i++) {
-    rb = prevRow[i];
-    ra = (diffBuf[i] + ((ra + rb) >> 1)) & 0xFFFF;
-    undiffBuf[i] = ra;
+    rb = prev[i];
+    ra = (diff[i] + ((ra + rb) >> 1)) & 0xFFFF;
+    undiff[i] = ra;
   }
 }
 
@@ -181,15 +206,20 @@ void jpegUndifference7(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
 
 void _simpleUpscale(
     JpegDecompress cinfo, List<int> diffBuf, JSampRow outputBuf, int width) {
+  final Int32List diff = diffBuf as Int32List;
+  final Uint16List out = outputBuf as Uint16List;
+  final int al = cinfo.al;
   for (var i = 0; i < width; i++) {
-    outputBuf[i] = diffBuf[i] << cinfo.al;
+    out[i] = diff[i] << al;
   }
 }
 
 void _noscale(
     JpegDecompress cinfo, List<int> diffBuf, JSampRow outputBuf, int width) {
+  final Int32List diff = diffBuf as Int32List;
+  final Uint16List out = outputBuf as Uint16List;
   for (var i = 0; i < width; i++) {
-    outputBuf[i] = diffBuf[i];
+    out[i] = diff[i];
   }
 }
 

@@ -19,6 +19,8 @@
  * Recommendation ITU-T T.81 (1992) | ISO/IEC 10918-1:1994.
  */
 
+import 'dart:typed_data';
+
 import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jmorecfg.dart';
 import 'jutils.dart';
@@ -75,15 +77,15 @@ class ArithEntropyDecoder extends JpegEntropyDecoder {
   int restartsToGo = 0;
 
   /// Pointers to DC statistics areas (image lifespan, or null if unallocated)
-  final List<List<int>?> dcStats =
-      List<List<int>?>.filled(numArithTbls, null);
+  final List<Uint8List?> dcStats =
+      List<Uint8List?>.filled(numArithTbls, null);
 
   /// Pointers to AC statistics areas (image lifespan, or null if unallocated)
-  final List<List<int>?> acStats =
-      List<List<int>?>.filled(numArithTbls, null);
+  final List<Uint8List?> acStats =
+      List<Uint8List?>.filled(numArithTbls, null);
 
   /// Statistics bin for coding with fixed probability 0.5
-  final List<int> fixedBin = List<int>.filled(4, 0);
+  final Uint8List fixedBin = Uint8List(4);
 }
 
 // ============================================================
@@ -119,16 +121,22 @@ int _getByte(JpegDecompress cinfo) {
 /// counter CT.  This means only one (variable) shift is needed for the
 /// LPS/MPS decision, and no renormalization update of C is needed
 /// (except for new data insertion).
-int arithDecode(JpegDecompress cinfo, List<int> st, int stOffset) {
+int arithDecode(JpegDecompress cinfo, Uint8List st, int stOffset) {
   final e = cinfo.entropy as ArithEntropyDecoder;
   int nl, nm;
   JLONG qe, temp;
   int sv, data;
 
+  // Keep the A/C/CT registers in locals for the duration of the call
+  // (mirrors how the C compiler keeps the struct fields in registers).
+  int a = e.a;
+  int c = e.c;
+  int ct = e.ct;
+
   // Renormalization & data input per section D.2.6
-  while (e.a < 0x8000) {
-    e.ct--;
-    if (e.ct < 0) {
+  while (a < 0x8000) {
+    ct--;
+    if (ct < 0) {
       // Need to fetch next data byte
       if (cinfo.unreadMarker != 0) {
         data = 0; // stuff zero data
@@ -152,18 +160,18 @@ int arithDecode(JpegDecompress cinfo, List<int> st, int stOffset) {
           }
         }
       }
-      e.c = (e.c << 8) | data; // insert data into C register
-      e.ct += 8; // update bit shift counter
-      if (e.ct < 0) {
+      c = (c << 8) | data; // insert data into C register
+      ct += 8; // update bit shift counter
+      if (ct < 0) {
         // Need more initial bytes
-        e.ct++;
-        if (e.ct == 0) {
+        ct++;
+        if (ct == 0) {
           // Got 2 initial bytes -> re-init A and exit loop
-          e.a = 0x8000; // => e->a = 0x10000L after loop exit
+          a = 0x8000; // => a = 0x10000L after loop exit
         }
       }
     }
-    e.a <<= 1;
+    a <<= 1;
   }
 
   // Fetch values from our compact representation of Table D.2:
@@ -176,23 +184,23 @@ int arithDecode(JpegDecompress cinfo, List<int> st, int stOffset) {
   qe = qe >> 8;
 
   // Decode & estimation procedures per sections D.2.4 & D.2.5
-  temp = e.a - qe;
-  e.a = temp;
-  temp <<= e.ct;
-  if (e.c >= temp) {
-    e.c -= temp;
+  temp = a - qe;
+  a = temp;
+  temp <<= ct;
+  if (c >= temp) {
+    c -= temp;
     // Conditional LPS (less probable symbol) exchange
-    if (e.a < qe) {
-      e.a = qe;
+    if (a < qe) {
+      a = qe;
       st[stOffset] = (sv & 0x80) ^ nm; // Estimate_after_MPS
     } else {
-      e.a = qe;
+      a = qe;
       st[stOffset] = (sv & 0x80) ^ nl; // Estimate_after_LPS
       sv ^= 0x80; // Exchange LPS/MPS
     }
-  } else if (e.a < 0x8000) {
+  } else if (a < 0x8000) {
     // Conditional MPS (more probable symbol) exchange
-    if (e.a < qe) {
+    if (a < qe) {
       st[stOffset] = (sv & 0x80) ^ nl; // Estimate_after_LPS
       sv ^= 0x80; // Exchange LPS/MPS
     } else {
@@ -200,6 +208,9 @@ int arithDecode(JpegDecompress cinfo, List<int> st, int stOffset) {
     }
   }
 
+  e.a = a;
+  e.c = c;
+  e.ct = ct;
   return sv >> 7;
 }
 
@@ -255,7 +266,7 @@ void _processRestart(JpegDecompress cinfo) {
 bool decodeMcuDcFirst(JpegDecompress cinfo, List<JBlockRow> mcuData) {
   final entropy = cinfo.entropy as ArithEntropyDecoder;
   JBlockRow? block;
-  List<int> st;
+  Uint8List st;
   int stOffset;
   int tbl, sign;
 
@@ -346,7 +357,7 @@ bool decodeMcuDcFirst(JpegDecompress cinfo, List<JBlockRow> mcuData) {
 bool decodeMcuAcFirst(JpegDecompress cinfo, List<JBlockRow> mcuData) {
   final entropy = cinfo.entropy as ArithEntropyDecoder;
   JBlockRow block;
-  List<int> st;
+  Uint8List st;
   int stOffset;
   int tbl, sign;
 
@@ -427,7 +438,7 @@ bool decodeMcuAcFirst(JpegDecompress cinfo, List<JBlockRow> mcuData) {
 /// MCU decoding for DC successive approximation refinement scan.
 bool decodeMcuDcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
   final entropy = cinfo.entropy as ArithEntropyDecoder;
-  List<int> st;
+  Uint8List st;
 
   // Process restart marker if needed
   if (cinfo.restartInterval != 0) {
@@ -459,7 +470,7 @@ bool decodeMcuDcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
 bool decodeMcuAcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
   final entropy = cinfo.entropy as ArithEntropyDecoder;
   JBlockRow block;
-  List<int> st;
+  Uint8List st;
   int stOffset;
   int tbl, k, kex;
 
@@ -539,7 +550,7 @@ bool decodeMcuAcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
 bool decodeMcuArith(JpegDecompress cinfo, List<JBlockRow> mcuData) {
   final entropy = cinfo.entropy as ArithEntropyDecoder;
   JBlockRow block;
-  List<int> st;
+  Uint8List st;
   int stOffset;
   int tbl, sign;
 
@@ -780,7 +791,7 @@ void _startPass(JpegDecompress cinfo) {
             cinfo.err as JpegErrorMgr, JMessageCode.jerrNoArithTable, tbl);
       }
       if (entropy.dcStats[tbl] == null) {
-        entropy.dcStats[tbl] = List<int>.filled(_dcStatBins, 0);
+        entropy.dcStats[tbl] = Uint8List(_dcStatBins);
       }
       final stats = entropy.dcStats[tbl]!;
       for (int i = 0; i < _dcStatBins; i++) {
@@ -797,7 +808,7 @@ void _startPass(JpegDecompress cinfo) {
             cinfo.err as JpegErrorMgr, JMessageCode.jerrNoArithTable, tbl);
       }
       if (entropy.acStats[tbl] == null) {
-        entropy.acStats[tbl] = List<int>.filled(_acStatBins, 0);
+        entropy.acStats[tbl] = Uint8List(_acStatBins);
       }
       final stats = entropy.acStats[tbl]!;
       for (int i = 0; i < _acStatBins; i++) {

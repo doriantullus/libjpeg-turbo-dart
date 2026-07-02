@@ -16,6 +16,8 @@
 // The difference buffer lies between the prediction/differencing and entropy
 // encoding steps.
 
+import 'dart:typed_data';
+
 import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jutils.dart';
 import 'jmorecfg.dart';
@@ -407,8 +409,8 @@ void jinitCDiffController(JpegCompress cinfo, bool needFullBuffer) {
   for (var ci = 0; ci < cinfo.numComponents; ci++) {
     final compptr = cinfo.compInfo[ci];
     final width = jroundUp(compptr.widthInBlocks, compptr.hSampFactor);
-    diff.curRow[ci] = List<int>.filled(width, 0);
-    diff.prevRow[ci] = List<int>.filled(width, 0);
+    diff.curRow[ci] = Int32List(width);
+    diff.prevRow[ci] = Int32List(width);
   }
 
   // Create the difference buffer (prefill with zeros).
@@ -416,7 +418,7 @@ void jinitCDiffController(JpegCompress cinfo, bool needFullBuffer) {
     final compptr = cinfo.compInfo[ci];
     final width = jroundUp(compptr.widthInBlocks, compptr.hSampFactor);
     diff.diffBuf[ci] = List<List<int>>.generate(
-        compptr.vSampFactor, (_) => List<int>.filled(width, 0));
+        compptr.vSampFactor, (_) => Int32List(width));
   }
 
   // Create the sample buffer if needed.

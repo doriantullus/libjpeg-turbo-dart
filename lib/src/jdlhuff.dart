@@ -19,8 +19,11 @@
 // into local working storage, and update them back to the permanent
 // storage only upon successful completion of an MCU.
 
+import 'dart:typed_data';
+
 import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jdhuff.dart';
+import 'jhuff_common.dart';
 import 'jerror.dart';
 
 // ============================================================
@@ -54,10 +57,15 @@ class LhuffEntropyDecoder {
   final List<DDerivedTbl?> curTbls =
       List<DDerivedTbl?>.filled(dMaxBlocksInMcu, null);
 
-  /// Output difference row pointers for each group of data units within an MCU.
-  /// Each element is [rowIndex, offset] into diff_buf[ci].
-  final List<List<int>> outputPtr =
-      List<List<int>>.generate(dMaxBlocksInMcu, (_) => [0, 0]);
+  /// Output difference row/column positions for each group of data units
+  /// within an MCU (the row index and column offset into diff_buf[ci]).
+  final Int32List outputPtrRow = Int32List(dMaxBlocksInMcu);
+  final Int32List outputPtrCol = Int32List(dMaxBlocksInMcu);
+
+  /// Per-pointer resolved target rows for the current decode_mcus call
+  /// (each is diffBuf[ci][rowIdx], an Int32List).
+  final List<Int32List?> outputRows =
+      List<Int32List?>.filled(dMaxBlocksInMcu, null);
 
   /// Number of output pointers in use for the current MCU.
   int numOutputPtrs = 0;
@@ -67,25 +75,14 @@ class LhuffEntropyDecoder {
       List<LhdOutputPtrInfo>.generate(dMaxBlocksInMcu, (_) => LhdOutputPtrInfo());
 
   /// Index of the proper output pointer for each data unit within an MCU.
-  final List<int> outputPtrIndex = List<int>.filled(dMaxBlocksInMcu, 0);
+  final Int32List outputPtrIndex = Int32List(dMaxBlocksInMcu);
 
   /// Whether insufficient data has been reported.
   bool insufficientData = false;
-}
 
-// ============================================================
-// HUFF_EXTEND — sign extension (lossless variant)
-// ============================================================
-
-/// Extend the sign bit of a decoded value (lossless variant).
-/// `(x) + ((((x) - (1 << (s-1))) >> 31) & (((-1) << s) + 1)))`
-int _huffExtend(int x, int s) {
-  if (s == 0) return x;
-  final half = 1 << (s - 1);
-  if (x < half) {
-    return x + ((-1 << s) + 1);
-  }
-  return x;
+  /// Cached working state, reused across calls (C keeps this on the stack).
+  final BitreadWorkingState workState = BitreadWorkingState();
+  bool workStateInit = false;
 }
 
 // ============================================================
@@ -170,10 +167,12 @@ bool processRestartLhuff(JpegDecompress cinfo) {
 // _loadBitState — load bit reading state from cinfo
 // ============================================================
 
-/// Set up a [BitreadWorkingState] from the entropy decoder's permanent state.
+/// Set up the cached [BitreadWorkingState] from the entropy decoder's
+/// permanent state (the state object and fill callback are reused across
+/// calls; C keeps this on the stack).
 BitreadWorkingState _loadBitState(
     JpegDecompress cinfo, LhuffEntropyDecoder entropy) {
-  final state = BitreadWorkingState();
+  final state = entropy.workState;
   state.getBuffer = entropy.bitstate.getBuffer;
   state.bitsLeft = entropy.bitstate.bitsLeft;
   state.insufficientData = entropy.insufficientData;
@@ -182,26 +181,29 @@ BitreadWorkingState _loadBitState(
   state.inputBytes = src.buffer;
   state.inputOffset = src.nextInputByte;
   state.bytesInBuffer = src.bytesInBuffer;
-  state.fillInputBuffer = () {
-    if (src.fillInputBuffer == null || !src.fillInputBuffer!(cinfo)) {
-      return false;
-    }
-    state.inputBytes = src.buffer;
-    state.inputOffset = src.nextInputByte;
-    state.bytesInBuffer = src.bytesInBuffer;
-    return true;
-  };
+  if (!entropy.workStateInit) {
+    entropy.workStateInit = true;
+    state.fillInputBuffer = () {
+      if (src.fillInputBuffer == null || !src.fillInputBuffer!(cinfo)) {
+        return false;
+      }
+      state.inputBytes = src.buffer;
+      state.inputOffset = src.nextInputByte;
+      state.bytesInBuffer = src.bytesInBuffer;
+      return true;
+    };
+  }
   return state;
 }
 
 /// Save bit reading state back to the entropy decoder and cinfo.
-/// Uses [buf] for getBuffer/bitsLeft since it holds the latest values
-/// after getBits/dropBits operations (state is only updated by
+/// [getBuffer]/[bitsLeft] are the local register values, which hold the
+/// latest bit positions (the state object is only updated by
 /// jpegFillBitBuffer).
 void _saveBitState(JpegDecompress cinfo, LhuffEntropyDecoder entropy,
-    BitreadWorkingState state, BitBufState buf) {
-  entropy.bitstate.getBuffer = buf.getBuffer;
-  entropy.bitstate.bitsLeft = buf.bitsLeft;
+    BitreadWorkingState state, int getBuffer, int bitsLeft) {
+  entropy.bitstate.getBuffer = getBuffer;
+  entropy.bitstate.bitsLeft = bitsLeft;
   entropy.insufficientData = state.insufficientData;
   cinfo.unreadMarker = state.unreadMarker;
   final src = cinfo.src!;
@@ -231,25 +233,25 @@ int decodeMcus(
 ) {
   final entropy = cinfo.entropy!.impl as LhuffEntropyDecoder;
 
-  // Set output pointer locations based on MCU_col_num.
+  // Set output pointer locations based on MCU_col_num, and resolve the
+  // per-pointer target rows once (they are fixed for this call).
   for (var ptrn = 0; ptrn < entropy.numOutputPtrs; ptrn++) {
-    final _ = entropy.outputPtrInfo[ptrn].ci;
-    final yoffset = entropy.outputPtrInfo[ptrn].yoffset;
-    final mcuWidth = entropy.outputPtrInfo[ptrn].mcuWidth;
-    entropy.outputPtr[ptrn][0] = mcuRowNum + yoffset; // row index
-    entropy.outputPtr[ptrn][1] = mcuColNum * mcuWidth; // column offset
+    final info = entropy.outputPtrInfo[ptrn];
+    entropy.outputPtrRow[ptrn] = mcuRowNum + info.yoffset;
+    entropy.outputPtrCol[ptrn] = mcuColNum * info.mcuWidth;
+    entropy.outputRows[ptrn] =
+        diffBuf[info.ci][mcuRowNum + info.yoffset] as Int32List;
   }
 
   // If we've run out of data, zero out the buffers and return.
   if (entropy.insufficientData) {
     for (var ptrn = 0; ptrn < entropy.numOutputPtrs; ptrn++) {
       final mcuWidth = entropy.outputPtrInfo[ptrn].mcuWidth;
-      final ci = entropy.outputPtrInfo[ptrn].ci;
-      final rowIdx = entropy.outputPtr[ptrn][0];
-      final colOffset = entropy.outputPtr[ptrn][1];
+      final row = entropy.outputRows[ptrn]!;
+      final colOffset = entropy.outputPtrCol[ptrn];
       for (var mcu = 0; mcu < nMcu; mcu++) {
         for (var x = 0; x < mcuWidth; x++) {
-          diffBuf[ci][rowIdx][colOffset + mcu * mcuWidth + x] = 0;
+          row[colOffset + mcu * mcuWidth + x] = 0;
         }
       }
     }
@@ -258,21 +260,60 @@ int decodeMcus(
     return nMcu;
   }
 
-  // Load up working state.
+  // Load up working state (bit-reader registers live in locals, as
+  // jdlhuff.c does with register variables).
   final brState = _loadBitState(cinfo, entropy);
-  final buf = BitBufState()
-    ..getBuffer = brState.getBuffer
-    ..bitsLeft = brState.bitsLeft;
+  int getBuffer = brState.getBuffer;
+  int bitsLeft = brState.bitsLeft;
+
+  final blocksInMcu = cinfo.blocksInMcu;
+  final curTbls = entropy.curTbls;
+  final outputPtrIndex = entropy.outputPtrIndex;
+  final outputPtrCol = entropy.outputPtrCol;
+  final outputRows = entropy.outputRows;
+  const int lookMask = (1 << huffLookahead) - 1;
 
   // Outer loop handles the number of MCUs requested.
   for (var mcuNum = 0; mcuNum < nMcu; mcuNum++) {
     // Inner loop handles the samples in the MCU.
-    for (var sampn = 0; sampn < cinfo.blocksInMcu; sampn++) {
-      final dctbl = entropy.curTbls[sampn]!;
+    for (var sampn = 0; sampn < blocksInMcu; sampn++) {
+      final dctbl = curTbls[sampn]!;
 
       // Section H.2.2: decode the sample difference.
-      var s = huffDecode(brState, buf, dctbl);
-      if (s < 0) return mcuNum; // suspended
+      // HUFF_DECODE with the lookahead fast path inlined.
+      int s = 0;
+      {
+        int nb = 0;
+        bool slow = false;
+        if (bitsLeft < huffLookahead) {
+          if (!jpegFillBitBuffer(brState, getBuffer, bitsLeft, 0)) {
+            return mcuNum;
+          }
+          getBuffer = brState.getBuffer;
+          bitsLeft = brState.bitsLeft;
+          if (bitsLeft < huffLookahead) {
+            nb = 1;
+            slow = true;
+          }
+        }
+        if (!slow) {
+          final e =
+              dctbl.lookup[(getBuffer >> (bitsLeft - huffLookahead)) & lookMask];
+          nb = e >> huffLookahead;
+          if (nb <= huffLookahead) {
+            bitsLeft -= nb;
+            s = e & lookMask;
+          } else {
+            slow = true;
+          }
+        }
+        if (slow) {
+          s = jpegHuffDecode(brState, getBuffer, bitsLeft, dctbl, nb);
+          if (s < 0) return mcuNum;
+          getBuffer = brState.getBuffer;
+          bitsLeft = brState.bitsLeft;
+        }
+      }
 
       if (s != 0) {
         if (s == 16) {
@@ -280,29 +321,26 @@ int decodeMcus(
           s = 32768;
         } else {
           // Normal case: fetch subsequent bits.
-          if (buf.bitsLeft < s) {
-            if (!jpegFillBitBuffer(brState, buf.getBuffer, buf.bitsLeft, s)) {
+          if (bitsLeft < s) {
+            if (!jpegFillBitBuffer(brState, getBuffer, bitsLeft, s)) {
               return mcuNum;
             }
-            buf.getBuffer = brState.getBuffer;
-            buf.bitsLeft = brState.bitsLeft;
+            getBuffer = brState.getBuffer;
+            bitsLeft = brState.bitsLeft;
           }
-          final r = ((buf.getBuffer >> (buf.bitsLeft -= s)) & ((1 << s) - 1));
-          s = _huffExtend(r, s);
+          final r = (getBuffer >> (bitsLeft -= s)) & ((1 << s) - 1);
+          // HUFF_EXTEND (branchless form)
+          s = r + (((r - (1 << (s - 1))) >> 63) & ((-1 << s) + 1));
         }
       }
 
       // Output the sample difference.
-      final ptrIdx = entropy.outputPtrIndex[sampn];
-      final ci = entropy.outputPtrInfo[ptrIdx].ci;
-      final rowIdx = entropy.outputPtr[ptrIdx][0];
-      final colOffset = entropy.outputPtr[ptrIdx][1];
-      diffBuf[ci][rowIdx][colOffset] = s;
-      entropy.outputPtr[ptrIdx][1]++; // advance pointer
+      final ptrIdx = outputPtrIndex[sampn];
+      outputRows[ptrIdx]![outputPtrCol[ptrIdx]++] = s;
     }
 
     // Completed MCU, so update state.
-    _saveBitState(cinfo, entropy, brState, buf);
+    _saveBitState(cinfo, entropy, brState, getBuffer, bitsLeft);
   }
 
   return nMcu;

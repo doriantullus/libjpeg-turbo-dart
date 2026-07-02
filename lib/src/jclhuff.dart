@@ -19,6 +19,8 @@
 // variables into local working storage, and update them back to the
 // permanent JPEG objects only upon successful completion of an MCU.
 
+import 'dart:typed_data';
+
 import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jchuff.dart';
 import 'jerror.dart';
@@ -102,11 +104,15 @@ class LhuffEntropyEncoder extends JpegEntropyEncoder {
   final List<List<int>?> curCounts =
       List<List<int>?>.filled(cMaxBlocksInMcu, null);
 
-  /// Input difference row pointers for each group of data units within an MCU.
-  /// Each element is (row, offset) pair represented as a list of two ints:
-  /// [rowIndex, offset] into diff_buf[ci].
-  final List<List<int>> inputPtr =
-      List<List<int>>.generate(cMaxBlocksInMcu, (_) => [0, 0]);
+  /// Input difference row/column positions for each group of data units
+  /// within an MCU (the row index and column offset into diff_buf[ci]).
+  final Int32List inputPtrRow = Int32List(cMaxBlocksInMcu);
+  final Int32List inputPtrCol = Int32List(cMaxBlocksInMcu);
+
+  /// Per-pointer resolved source rows for the current encode_mcus call
+  /// (each is diffBuf[ci][rowIdx], an Int32List).
+  final List<Int32List?> inputRows =
+      List<Int32List?>.filled(cMaxBlocksInMcu, null);
 
   /// Number of input pointers in use for the current MCU.
   int numInputPtrs = 0;
@@ -116,7 +122,11 @@ class LhuffEntropyEncoder extends JpegEntropyEncoder {
       List<LheInputPtrInfo>.generate(cMaxBlocksInMcu, (_) => LheInputPtrInfo());
 
   /// Index of the proper input pointer for each data unit within an MCU.
-  final List<int> inputPtrIndex = List<int>.filled(cMaxBlocksInMcu, 0);
+  final Int32List inputPtrIndex = Int32List(cMaxBlocksInMcu);
+
+  /// Cached working state, reused across calls (C keeps this on the stack).
+  final LhuffWorkingState workState = LhuffWorkingState();
+  bool workStateInit = false;
 }
 
 // ============================================================
@@ -319,43 +329,55 @@ int encodeMcusHuff(
   int nMcu,
 ) {
   final entropy = cinfo.entropy as LhuffEntropyEncoder;
-  final state = LhuffWorkingState();
+  final state = entropy.workState;
 
-  // Load up working state.
+  // Load up working state (cached object; C keeps this on the stack).
   final dest = cinfo.dest!;
   state.output = dest.buffer;
   state.outputOffset = dest.nextOutputByte;
   state.freeInBuffer = dest.freeInBuffer;
   state.cur.setFrom(entropy.saved);
-  state.dumpBuffer = () => _dumpBuffer(state, cinfo);
+  if (!entropy.workStateInit) {
+    entropy.workStateInit = true;
+    state.dumpBuffer = () => _dumpBuffer(state, cinfo);
+  }
 
   // Emit restart marker if needed.
   if (cinfo.restartInterval != 0 && entropy.restartsToGo == 0) {
     if (!_emitRestart(state, entropy.nextRestartNum)) return 0;
   }
 
-  // Set input pointer locations based on MCU_col_num.
+  // Set input pointer locations based on MCU_col_num, and resolve the
+  // per-pointer source rows once (they are fixed for this call).
   for (var ptrn = 0; ptrn < entropy.numInputPtrs; ptrn++) {
-    final _ = entropy.inputPtrInfo[ptrn].ci;
-    final yoffset = entropy.inputPtrInfo[ptrn].yoffset;
-    final mcuWidth = entropy.inputPtrInfo[ptrn].mcuWidth;
-    entropy.inputPtr[ptrn][0] = mcuRowNum + yoffset; // row index
-    entropy.inputPtr[ptrn][1] = mcuColNum * mcuWidth; // column offset
+    final info = entropy.inputPtrInfo[ptrn];
+    entropy.inputPtrRow[ptrn] = mcuRowNum + info.yoffset;
+    entropy.inputPtrCol[ptrn] = mcuColNum * info.mcuWidth;
+    entropy.inputRows[ptrn] =
+        diffBuf[info.ci][mcuRowNum + info.yoffset] as Int32List;
   }
+
+  // Bit-accumulator registers live in locals for the whole call, as
+  // jclhuff.c does via the PUT_BITS macros (24-bit buffer scheme).
+  int putBuffer = state.cur.putBuffer;
+  int putBits = state.cur.putBits;
+
+  final blocksInMcu = cinfo.blocksInMcu;
+  final curTbls = entropy.curTbls;
+  final inputPtrIndex = entropy.inputPtrIndex;
+  final inputPtrCol = entropy.inputPtrCol;
+  final inputRows = entropy.inputRows;
 
   for (var mcuNum = 0; mcuNum < nMcu; mcuNum++) {
     // Inner loop handles the samples in the MCU.
-    for (var sampn = 0; sampn < cinfo.blocksInMcu; sampn++) {
-      final dctbl = entropy.curTbls[sampn]!;
+    for (var sampn = 0; sampn < blocksInMcu; sampn++) {
+      final dctbl = curTbls[sampn]!;
 
       // Encode the difference per section H.1.2.2.
 
       // Input the sample difference.
-      final ptrIdx = entropy.inputPtrIndex[sampn];
-      final rowIdx = entropy.inputPtr[ptrIdx][0];
-      final colOffset = entropy.inputPtr[ptrIdx][1];
-      var temp = diffBuf[entropy.inputPtrInfo[ptrIdx].ci][rowIdx][colOffset];
-      entropy.inputPtr[ptrIdx][1]++; // advance pointer
+      final ptrIdx = inputPtrIndex[sampn];
+      var temp = inputRows[ptrIdx]![inputPtrCol[ptrIdx]++];
 
       int temp2;
       if ((temp & 0x8000) != 0) {
@@ -372,34 +394,68 @@ int encodeMcusHuff(
       }
 
       // Find the number of bits needed for the magnitude of the difference.
-      var nbits = 0;
-      var t = temp;
-      while (t != 0) {
-        nbits++;
-        t >>= 1;
-      }
+      final nbits = temp.bitLength;
 
       // Check for out-of-range difference values.
       if (nbits > maxDiffBits) {
         throw JpegError('Invalid DCT coefficient', JMessageCode.jerrBadDctCoef);
       }
 
-      // Emit the Huffman-coded symbol for the number of bits.
-      if (!_emitBits(state, dctbl.ehufco[nbits], dctbl.ehufsi[nbits])) {
-        return mcuNum;
+      // Emit the Huffman-coded symbol for the number of bits, then that
+      // number of bits of the value (or the complement of its magnitude if
+      // negative).  emit_bits inlined twice (24-bit buffer, jclhuff.c
+      // scheme — each insertion is at most 16 bits, keeping putBits <= 23);
+      // nbits == 16 is the special case where no value bits are emitted.
+      final int size = dctbl.ehufsi[nbits];
+      if (size == 0) {
+        throw JpegError('Missing Huffman code table entry',
+            JMessageCode.jerrHuffMissingCode);
       }
-
-      // Emit that number of bits of the value, if positive, or the complement
-      // of its magnitude, if negative.
+      putBits += size;
+      putBuffer |= (dctbl.ehufco[nbits] & ((1 << size) - 1)) << (24 - putBits);
+      while (putBits >= 8) {
+        final b = (putBuffer >> 16) & 0xFF;
+        final o = state.output;
+        if (o is Uint8List && state.freeInBuffer > 2) {
+          o[state.outputOffset++] = b;
+          state.freeInBuffer--;
+          if (b == 0xFF) {
+            o[state.outputOffset++] = 0;
+            state.freeInBuffer--;
+          }
+        } else {
+          if (!_emitByte(state, b)) return mcuNum;
+          if (b == 0xFF && !_emitByte(state, 0)) return mcuNum;
+        }
+        putBuffer = (putBuffer << 8) & 0xFFFFFF;
+        putBits -= 8;
+      }
       if (nbits != 0 && nbits != 16) {
-        // special case: nbits == 16 means no bits should be emitted
-        if (!_emitBits(state, temp2, nbits)) {
-          return mcuNum;
+        putBits += nbits;
+        putBuffer |= (temp2 & ((1 << nbits) - 1)) << (24 - putBits);
+        while (putBits >= 8) {
+          final b = (putBuffer >> 16) & 0xFF;
+          final o = state.output;
+          if (o is Uint8List && state.freeInBuffer > 2) {
+            o[state.outputOffset++] = b;
+            state.freeInBuffer--;
+            if (b == 0xFF) {
+              o[state.outputOffset++] = 0;
+              state.freeInBuffer--;
+            }
+          } else {
+            if (!_emitByte(state, b)) return mcuNum;
+            if (b == 0xFF && !_emitByte(state, 0)) return mcuNum;
+          }
+          putBuffer = (putBuffer << 8) & 0xFFFFFF;
+          putBits -= 8;
         }
       }
     }
 
     // Completed MCU, so update state.
+    state.cur.putBuffer = putBuffer;
+    state.cur.putBits = putBits;
     dest.nextOutputByte = state.outputOffset;
     dest.freeInBuffer = state.freeInBuffer;
     entropy.saved.setFrom(state.cur);
@@ -468,13 +524,13 @@ int encodeMcusGather(
     entropy.restartsToGo--;
   }
 
-  // Set input pointer locations based on MCU_col_num.
+  // Set input pointer locations based on MCU_col_num, resolving the rows.
   for (var ptrn = 0; ptrn < entropy.numInputPtrs; ptrn++) {
-    final _ = entropy.inputPtrInfo[ptrn].ci;
-    final yoffset = entropy.inputPtrInfo[ptrn].yoffset;
-    final mcuWidth = entropy.inputPtrInfo[ptrn].mcuWidth;
-    entropy.inputPtr[ptrn][0] = mcuRowNum + yoffset;
-    entropy.inputPtr[ptrn][1] = mcuColNum * mcuWidth;
+    final info = entropy.inputPtrInfo[ptrn];
+    entropy.inputPtrRow[ptrn] = mcuRowNum + info.yoffset;
+    entropy.inputPtrCol[ptrn] = mcuColNum * info.mcuWidth;
+    entropy.inputRows[ptrn] =
+        diffBuf[info.ci][mcuRowNum + info.yoffset] as Int32List;
   }
 
   for (var mcuNum = 0; mcuNum < nMcu; mcuNum++) {
@@ -484,10 +540,7 @@ int encodeMcusGather(
 
       // Input the sample difference.
       final ptrIdx = entropy.inputPtrIndex[sampn];
-      final rowIdx = entropy.inputPtr[ptrIdx][0];
-      final colOffset = entropy.inputPtr[ptrIdx][1];
-      var temp = diffBuf[entropy.inputPtrInfo[ptrIdx].ci][rowIdx][colOffset];
-      entropy.inputPtr[ptrIdx][1]++;
+      var temp = entropy.inputRows[ptrIdx]![entropy.inputPtrCol[ptrIdx]++];
 
       if ((temp & 0x8000) != 0) {
         temp = (-temp) & 0x7FFF;
@@ -497,12 +550,7 @@ int encodeMcusGather(
       }
 
       // Find the number of bits needed for the magnitude of the difference.
-      var nbits = 0;
-      var t = temp;
-      while (t != 0) {
-        nbits++;
-        t >>= 1;
-      }
+      final nbits = temp.bitLength;
 
       if (nbits > maxDiffBits) {
         throw JpegError('Invalid DCT coefficient', JMessageCode.jerrBadDctCoef);

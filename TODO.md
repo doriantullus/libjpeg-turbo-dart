@@ -59,7 +59,7 @@ dimensions, plus 10 real-world progressive photos).
 
 ## Performance
 
-Two optimization passes, both re-verified bit-exact after every step:
+Three optimization passes, all re-verified bit-exact after every step:
 
 1. Typed-data pass: sample rows `Uint16List`, coefficient blocks
    `Int16List` (wrap semantics match C JCOEF casts), lookup tables
@@ -78,6 +78,18 @@ Two optimization passes, both re-verified bit-exact after every step:
    so passing `Uint8List` rows to jpegReadScanlines/jpegWriteScanlines
    is noticeably faster than `List<int>` rows.
 
+3. Arithmetic + lossless coder pass: the lossless Huffman coders
+   (jdlhuff/jclhuff) got the same macro treatment (locals-in-registers
+   bit I/O, inlined lookahead, flattened Int32List row/column pointers,
+   cached working state); the diff/undiff buffers and the encode-side
+   prediction rows are Int32List and the predictor/undifference and
+   point-transform loops are typed; the arithmetic coders
+   (jdarith/jcarith) keep their A/C/CT registers in locals per call,
+   the probability state bins are Uint8List, and jpegAritab is an
+   Int32List.  The IDCT passes also now load each column/row once
+   (shared by the zero test and the compute path), and the null
+   converter got the same typed/Uint8List treatment as the RGB one.
+
 AOT-compiled benchmark (Apple Silicon, single-threaded); "u8" = user
 row buffers are Uint8List (what an image-decoding app would pass):
 
@@ -85,15 +97,19 @@ row buffers are Uint8List (what an image-decoding app would pass):
 |-----------------------------------|-----------------|------|----------|
 | decode 1632x1224 progressive 420  | 88 ms           | 54 ms| 39 ms    |
 | decode 768x1024 baseline 420 q90  | 30 ms           | 18 ms| 13 ms    |
+| decode 768x1024 arithmetic 420    | 33 ms*          | 30 ms|          |
+| decode 768x1024 lossless psv1 RGB | 72 ms*          | 30 ms|          |
 | encode 768x1024 to q85 420        | 53 ms           | 20 ms|          |
 
+(* measured after pass 2; passes 1-2 did not touch these coders.)
+
 Native djpeg decodes the baseline case in ~4 ms of process wall time,
-so roughly a 3x gap remains (from ~6x).  Remaining ideas: fuse
-dequantize+IDCT column pass reads, specialize the h2v2 fancy upsample
-odd/even column pair, and a Uint8List fast path in the remaining
-grayscale/null converters.  Diminishing returns; each step must be
-re-verified against the batteries (see `tool/dec_all.dart` +
-scratchpad `battery.sh`/`encbattery.sh`/`trancmp.sh` harnesses).
+so roughly a 3x gap remains (from ~6x).  The arithmetic decoder's
+remaining cost is the out-of-line per-bit arith_decode call — the C
+library structures it the same way, so further gains there would mean
+inlining it into the five MCU routines (large, low value).  Anything
+further is diminishing returns; each step must be re-verified against
+the batteries (see `tool/dec_all.dart` and the battery workflow below).
 
 ## Known gaps / untested areas
 

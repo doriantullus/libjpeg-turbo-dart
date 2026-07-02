@@ -487,16 +487,24 @@ void nullConvert(JpegDecompress cinfo, JSampImage inputBuf,
 
   if (numComponents == 3) {
     for (int row = 0; row < numRows; row++) {
-      final JSampRow inptr0 = inputBuf[0][inputRow];
-      final JSampRow inptr1 = inputBuf[1][inputRow];
-      final JSampRow inptr2 = inputBuf[2][inputRow];
+      final Uint16List inptr0 = inputBuf[0][inputRow] as Uint16List;
+      final Uint16List inptr1 = inputBuf[1][inputRow] as Uint16List;
+      final Uint16List inptr2 = inputBuf[2][inputRow] as Uint16List;
       inputRow++;
       final JSampRow outptr = outputBuf[row];
       int op = 0;
-      for (int col = 0; col < numCols; col++) {
-        outptr[op++] = inptr0[col];
-        outptr[op++] = inptr1[col];
-        outptr[op++] = inptr2[col];
+      if (outptr is Uint8List) {
+        for (int col = 0; col < numCols; col++) {
+          outptr[op++] = inptr0[col];
+          outptr[op++] = inptr1[col];
+          outptr[op++] = inptr2[col];
+        }
+      } else {
+        for (int col = 0; col < numCols; col++) {
+          outptr[op++] = inptr0[col];
+          outptr[op++] = inptr1[col];
+          outptr[op++] = inptr2[col];
+        }
       }
     }
   } else if (numComponents == 4) {

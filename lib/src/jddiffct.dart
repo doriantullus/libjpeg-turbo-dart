@@ -20,6 +20,8 @@
 // In buffered-image mode, this controller is the interface between
 // input-oriented processing and output-oriented processing.
 
+import 'dart:typed_data';
+
 import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jutils.dart';
 import 'jmorecfg.dart';
@@ -346,9 +348,9 @@ void jinitDDiffController(JpegDecompress cinfo, bool needFullBuffer) {
     final compptr = cinfo.compInfo[ci];
     final width = jroundUp(compptr.widthInBlocks, compptr.hSampFactor);
     diff.diffBuf[ci] =
-        List<List<int>>.generate(compptr.vSampFactor, (_) => List<int>.filled(width, 0));
+        List<List<int>>.generate(compptr.vSampFactor, (_) => Int32List(width));
     diff.undiffBuf[ci] =
-        List<List<int>>.generate(compptr.vSampFactor, (_) => List<int>.filled(width, 0));
+        List<List<int>>.generate(compptr.vSampFactor, (_) => Int32List(width));
   }
 
   if (needFullBuffer) {

@@ -19,6 +19,8 @@
  * Recommendation ITU-T T.81 (1992) | ISO/IEC 10918-1:1994.
  */
 
+import 'dart:typed_data';
+
 import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jmorecfg.dart';
 import 'jutils.dart';
@@ -87,15 +89,15 @@ class ArithEntropyEncoder extends JpegEntropyEncoder {
   int nextRestartNum = 0;
 
   /// Pointers to DC statistics areas (image lifespan, or null if unallocated)
-  final List<List<int>?> dcStats =
-      List<List<int>?>.filled(numArithTbls, null);
+  final List<Uint8List?> dcStats =
+      List<Uint8List?>.filled(numArithTbls, null);
 
   /// Pointers to AC statistics areas (image lifespan, or null if unallocated)
-  final List<List<int>?> acStats =
-      List<List<int>?>.filled(numArithTbls, null);
+  final List<Uint8List?> acStats =
+      List<Uint8List?>.filled(numArithTbls, null);
 
   /// Statistics bin for coding with fixed probability 0.5
-  final List<int> fixedBin = List<int>.filled(4, 0);
+  final Uint8List fixedBin = Uint8List(4);
 }
 
 // ============================================================
@@ -211,7 +213,7 @@ void finishPassArith(JpegCompress cinfo) {
 ///
 /// Implements full "Pacman" termination support for shortest possible
 /// output stream compliant to the spec.
-void arithEncode(JpegCompress cinfo, List<int> st, int stOffset, int val) {
+void arithEncode(JpegCompress cinfo, Uint8List st, int stOffset, int val) {
   final e = cinfo.entropy as ArithEntropyEncoder;
   int nl, nm;
   JLONG qe, temp;
@@ -226,42 +228,50 @@ void arithEncode(JpegCompress cinfo, List<int> st, int stOffset, int val) {
   nm = qe & 0xFF; // Next_Index_MPS
   qe = qe >> 8;
 
+  // Keep the A/C/CT registers in locals (mirrors the C compiler keeping
+  // the struct fields in registers); buffer/sc/zc are only touched once
+  // per output byte and stay as fields.
+  int a = e.a;
+  int c = e.c;
+  int ct = e.ct;
+
   // Encode & estimation procedures per sections D.1.4 & D.1.5
-  e.a -= qe;
+  a -= qe;
   if (val != (sv >> 7)) {
     // Encode the less probable symbol
-    if (e.a >= qe) {
+    if (a >= qe) {
       // If the interval size (qe) for the less probable symbol (LPS)
       // is larger than the interval size for the MPS, then exchange
       // the two symbols for coding efficiency, otherwise code the LPS
       // as usual:
-      e.c += e.a;
-      e.a = qe;
+      c += a;
+      a = qe;
     }
     st[stOffset] = (sv & 0x80) ^ nl; // Estimate_after_LPS
   } else {
     // Encode the more probable symbol
-    if (e.a >= 0x8000) {
-      return; // A >= 0x8000 -> ready, no renormalization required
+    if (a >= 0x8000) {
+      e.a = a; // A >= 0x8000 -> ready, no renormalization required
+      return;
     }
-    if (e.a < qe) {
+    if (a < qe) {
       // If the interval size (qe) for the less probable symbol (LPS)
       // is larger than the interval size for the MPS, then exchange
       // the two symbols for coding efficiency:
-      e.c += e.a;
-      e.a = qe;
+      c += a;
+      a = qe;
     }
     st[stOffset] = (sv & 0x80) ^ nm; // Estimate_after_MPS
   }
 
   // Renormalization & data output per section D.1.6
   do {
-    e.a <<= 1;
-    e.c <<= 1;
-    e.ct--;
-    if (e.ct == 0) {
+    a <<= 1;
+    c <<= 1;
+    ct--;
+    if (ct == 0) {
       // Another byte is ready for output
-      temp = e.c >> 19;
+      temp = c >> 19;
       if (temp > 0xFF) {
         // Handle overflow over all stacked 0xFF bytes
         if (e.buffer >= 0) {
@@ -308,10 +318,14 @@ void arithEncode(JpegCompress cinfo, List<int> st, int stOffset, int val) {
         }
         e.buffer = temp & 0xFF; // new output byte (can still overflow)
       }
-      e.c &= 0x7FFFF;
-      e.ct += 8;
+      c &= 0x7FFFF;
+      ct += 8;
     }
-  } while (e.a < 0x8000);
+  } while (a < 0x8000);
+
+  e.a = a;
+  e.c = c;
+  e.ct = ct;
 }
 
 // ============================================================
@@ -367,7 +381,7 @@ void _emitRestart(JpegCompress cinfo, int restartNum) {
 bool encodeMcuDcFirst(JpegCompress cinfo, List<JBlockRow> mcuData) {
   final entropy = cinfo.entropy as ArithEntropyEncoder;
   JBlockRow block;
-  List<int> st;
+  Uint8List st;
   int stOffset;
   int tbl;
 
@@ -464,7 +478,7 @@ bool encodeMcuDcFirst(JpegCompress cinfo, List<JBlockRow> mcuData) {
 bool encodeMcuAcFirst(JpegCompress cinfo, List<JBlockRow> mcuData) {
   final entropy = cinfo.entropy as ArithEntropyEncoder;
   JBlockRow block;
-  List<int> st;
+  Uint8List st;
   int stOffset;
   int tbl;
 
@@ -613,7 +627,7 @@ bool encodeMcuDcRefine(JpegCompress cinfo, List<JBlockRow> mcuData) {
 bool encodeMcuAcRefine(JpegCompress cinfo, List<JBlockRow> mcuData) {
   final entropy = cinfo.entropy as ArithEntropyEncoder;
   JBlockRow block;
-  List<int> st;
+  Uint8List st;
   int stOffset;
   int tbl;
 
@@ -726,7 +740,7 @@ bool encodeMcuAcRefine(JpegCompress cinfo, List<JBlockRow> mcuData) {
 bool encodeMcuArith(JpegCompress cinfo, List<JBlockRow> mcuData) {
   final entropy = cinfo.entropy as ArithEntropyEncoder;
   JBlockRow block;
-  List<int> st;
+  Uint8List st;
   int stOffset;
   int tbl;
 
@@ -929,7 +943,7 @@ void _startPass(JpegCompress cinfo, bool gatherStatistics) {
             cinfo.err as JpegErrorMgr, JMessageCode.jerrNoArithTable, tbl);
       }
       if (entropy.dcStats[tbl] == null) {
-        entropy.dcStats[tbl] = List<int>.filled(_dcStatBins, 0);
+        entropy.dcStats[tbl] = Uint8List(_dcStatBins);
       }
       // memset to 0 — already zeroed on allocation, but reset for reuse
       final stats = entropy.dcStats[tbl]!;
@@ -948,7 +962,7 @@ void _startPass(JpegCompress cinfo, bool gatherStatistics) {
             cinfo.err as JpegErrorMgr, JMessageCode.jerrNoArithTable, tbl);
       }
       if (entropy.acStats[tbl] == null) {
-        entropy.acStats[tbl] = List<int>.filled(_acStatBins, 0);
+        entropy.acStats[tbl] = Uint8List(_acStatBins);
       }
       // memset to 0 — reset for reuse
       final stats = entropy.acStats[tbl]!;
