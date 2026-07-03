@@ -109,6 +109,13 @@ class MyMarkerReader extends JpegMarkerReader {
   // Status of COM/APPn marker saving
   JpegSavedMarker? curMarker;
   int bytesRead = 0;
+
+  // Committed restart point for [_withRewind] (emulates the C INPUT_SYNC
+  // discipline).  Routines that make partial progress durable across a
+  // suspension (saveMarkerReal) advance it mid-call.
+  List<int> syncBuffer = const [];
+  int syncNextInputByte = 0;
+  int syncBytesInBuffer = 0;
 }
 
 // ============================================================
@@ -688,41 +695,65 @@ bool _getInterestingAppn(JpegDecompress cinfo) {
 /// Save an APPn or COM marker into the marker list.
 bool saveMarkerReal(JpegDecompress cinfo) {
   final marker = cinfo.marker as MyMarkerReader;
+  final src = cinfo.src!;
+  var curMarker = marker.curMarker;
+  int bytesRead, dataLength;
+  List<int> data;
+  var length = 0;
 
-  // Begin reading the marker (the memory source never suspends, so the
-  // C code's resume path is not needed).
-  var length = _input2Bytes(cinfo);
-  if (length < 0) return false;
-  length -= 2;
+  if (curMarker == null) {
+    // Begin reading a marker.
+    length = _input2Bytes(cinfo);
+    if (length < 0) return false;
+    length -= 2;
 
-  JpegSavedMarker? curMarker;
-  var dataLength = 0;
-  List<int> data = const [];
-
-  if (length >= 0) {
-    // Figure out how much we want to save.
-    int limit;
-    if (cinfo.unreadMarker == mCom) {
-      limit = marker.lengthLimitCom;
-    } else {
-      limit = marker.lengthLimitAppn[cinfo.unreadMarker - mApp0];
+    dataLength = 0;
+    data = const [];
+    if (length >= 0) {
+      // Figure out how much we want to save.
+      int limit;
+      if (cinfo.unreadMarker == mCom) {
+        limit = marker.lengthLimitCom;
+      } else {
+        limit = marker.lengthLimitAppn[cinfo.unreadMarker - mApp0];
+      }
+      if (length < limit) limit = length;
+      // Allocate and initialize the marker item.
+      curMarker = JpegSavedMarker();
+      curMarker.next = null;
+      curMarker.marker = cinfo.unreadMarker;
+      curMarker.originalLength = length;
+      curMarker.dataLength = limit;
+      curMarker.data = List<int>.filled(limit, 0);
+      data = curMarker.data;
+      dataLength = limit;
+      marker.curMarker = curMarker;
+      marker.bytesRead = 0;
     }
-    if (length < limit) limit = length;
-    // Allocate and initialize the marker item.
-    curMarker = JpegSavedMarker();
-    curMarker.next = null;
-    curMarker.marker = cinfo.unreadMarker;
-    curMarker.originalLength = length;
-    curMarker.dataLength = limit;
-    curMarker.data = List<int>.filled(limit, 0);
+    bytesRead = 0;
+  } else {
+    // Resume reading a marker.
+    bytesRead = marker.bytesRead;
+    dataLength = curMarker.dataLength;
     data = curMarker.data;
-    dataLength = limit;
   }
 
-  for (int bytesRead = 0; bytesRead < dataLength; bytesRead++) {
-    final v = _inputByte(cinfo);
-    if (v < 0) return false;
-    data[bytesRead] = v;
+  while (bytesRead < dataLength) {
+    // Move the restart point to here (C INPUT_SYNC): bytes already copied
+    // out stay consumed if we suspend below.
+    marker.syncBuffer = src.buffer;
+    marker.syncNextInputByte = src.nextInputByte;
+    marker.syncBytesInBuffer = src.bytesInBuffer;
+    marker.bytesRead = bytesRead;
+    // If there's not at least one byte in buffer, suspend.
+    if (src.bytesInBuffer == 0) {
+      if (!src.fillInputBuffer!(cinfo)) return false;
+    }
+    // Copy bytes with reasonable rapidity.
+    while (bytesRead < dataLength && src.bytesInBuffer > 0) {
+      data[bytesRead++] = src.buffer[src.nextInputByte++];
+      src.bytesInBuffer--;
+    }
   }
 
   // Done reading what we want to read.
@@ -738,6 +769,8 @@ bool saveMarkerReal(JpegDecompress cinfo) {
     // Calc remaining data length.
     length = curMarker.originalLength - dataLength;
   }
+  // Reset to initial state for next marker.
+  marker.curMarker = null;
 
   // Process the marker if interesting; else just make a generic trace msg.
   switch (cinfo.unreadMarker) {
@@ -852,19 +885,23 @@ bool _firstMarker(JpegDecompress cinfo) {
 /// them to the source manager (INPUT_SYNC) on success, so a routine that
 /// suspends leaves the source positioned at the segment start and simply
 /// re-parses the whole segment when called again.  The Dart routines consume
-/// directly from the source instead, so we snapshot the source position here
-/// and rewind it when the routine suspends.  (The suspension contract
-/// already requires the application to retain data from the last committed
-/// position onward, so the rewound bytes are still available.)
+/// directly from the source instead, so we snapshot the source position into
+/// the marker reader's sync fields and rewind to them when the routine
+/// suspends.  (The suspension contract already requires the application to
+/// retain data from the last committed position onward, so the rewound bytes
+/// are still available.)  A routine that commits partial progress itself
+/// (saveMarkerReal, mirroring C's mid-loop INPUT_SYNC) advances the sync
+/// fields, so its consumed bytes survive the rewind.
 bool _withRewind(JpegDecompress cinfo, bool Function(JpegDecompress) fn) {
+  final marker = cinfo.marker as MyMarkerReader;
   final src = cinfo.src!;
-  final savedBuffer = src.buffer;
-  final savedPos = src.nextInputByte;
-  final savedBytes = src.bytesInBuffer;
+  marker.syncBuffer = src.buffer;
+  marker.syncNextInputByte = src.nextInputByte;
+  marker.syncBytesInBuffer = src.bytesInBuffer;
   if (fn(cinfo)) return true;
-  src.buffer = savedBuffer;
-  src.nextInputByte = savedPos;
-  src.bytesInBuffer = savedBytes;
+  src.buffer = marker.syncBuffer;
+  src.nextInputByte = marker.syncNextInputByte;
+  src.bytesInBuffer = marker.syncBytesInBuffer;
   return false;
 }
 

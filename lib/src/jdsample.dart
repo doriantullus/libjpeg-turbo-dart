@@ -89,6 +89,21 @@ class _MyUpsampler extends JpegUpsampler {
 _MyUpsampler _getUpsampler(JpegDecompress cinfo) =>
     cinfo.upsample as _MyUpsampler;
 
+/// jpeg_skip_scanlines() (jdapistd.c) pokes the separate upsampler's state
+/// directly; these expose the two fields it touches.  Only valid when the
+/// merged upsampler is not in use.
+void skipResetUpsampler(JpegDecompress cinfo) {
+  final upsample = _getUpsampler(cinfo);
+  upsample.nextRowOut = cinfo.maxVSampFactor;
+  upsample.rowsToGo = cinfo.outputHeight - cinfo.outputScanline;
+}
+
+/// See [skipResetUpsampler]; sets only rows_to_go.
+void skipSetRowsToGo(JpegDecompress cinfo) {
+  _getUpsampler(cinfo).rowsToGo =
+      cinfo.outputHeight - cinfo.outputScanline;
+}
+
 // ============================================================
 // start_pass_upsample
 // ============================================================

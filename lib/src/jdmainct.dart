@@ -170,6 +170,11 @@ void _setWraparoundPointers(JpegDecompress cinfo) {
   }
 }
 
+/// Public wrapper for [_setWraparoundPointers]: jpeg_skip_scanlines()
+/// (jdapistd.c) adjusts the context-mode buffer pointers directly.
+void setWraparoundPointers(JpegDecompress cinfo) =>
+    _setWraparoundPointers(cinfo);
+
 // ============================================================
 // set_bottom_pointers
 // ============================================================

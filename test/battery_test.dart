@@ -26,13 +26,17 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
+import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
 import 'package:test/test.dart';
 
 import '../tool/dec_all.dart' as dec_all;
 import '../tool/dec_buf.dart' as dec_buf;
+import '../tool/dec_partial.dart' as dec_partial;
 import '../tool/dec_quant.dart' as dec_quant;
 import '../tool/dec_stream.dart' as dec_stream;
 import '../tool/enc.dart' as enc_tool;
+import '../tool/icc_extract.dart' as icc_tool;
 import '../tool/tran.dart' as tran_tool;
 
 // ============================================================
@@ -256,6 +260,37 @@ void main() {
     File(_p('manifest.txt')).writeAsStringSync(manifest.toString());
     dec_all.main([_p('manifest.txt')]);
 
+    // External colormap files (djpeg -map): 30 unique colors plus two
+    // duplicates (dedup must match rdcolmap.c), and a full 256-color map.
+    final cmap = BytesBuilder()..add(ascii.encode('P6\n32 1\n255\n'));
+    int crng = 99;
+    final cmapColors = <List<int>>[];
+    for (int i = 0; i < 30; i++) {
+      crng = (crng * 1103515245 + 12345) & 0x7FFFFFFF;
+      cmapColors.add([(crng >> 16) & 255, (crng >> 8) & 255, crng & 255]);
+    }
+    cmapColors.add(cmapColors[0]);
+    cmapColors.add(cmapColors[5]);
+    cmapColors.forEach(cmap.add);
+    File(_p('cmap32.ppm')).writeAsBytesSync(cmap.toBytes());
+    final cmap2 = BytesBuilder()..add(ascii.encode('P6\n256 1\n255\n'));
+    for (int i = 0; i < 256; i++) {
+      cmap2.add([(i * 7) & 255, (i * 13) & 255, (i * 29) & 255]);
+    }
+    File(_p('cmap256.ppm')).writeAsBytesSync(cmap2.toBytes());
+
+    // ICC-embedded variant: a 150 KB deterministic profile spans three
+    // APP2 chunks (65519-byte payload each).
+    final icc = Uint8List(150000);
+    int rng = 42;
+    for (int i = 0; i < icc.length; i++) {
+      rng = (rng * 1103515245 + 12345) & 0x7FFFFFFF;
+      icc[i] = (rng >> 16) & 0xFF;
+    }
+    File(_p('icc.bin')).writeAsBytesSync(icc);
+    _run('jpegtran',
+        ['-icc', _p('icc.bin'), '-outfile', _p('icc.jpg'), _p('base420.jpg')]);
+
     final probe = Process.runSync('jpegtran',
         ['-roll', '+1+1', '-outfile', _p('rollprobe.jpg'), _p('base420.jpg')]);
     haveRoll = probe.exitCode == 0;
@@ -290,6 +325,88 @@ void main() {
         _run('djpeg', [...flags, '-outfile', _p('ref_$name.ppm'), _p('base420.jpg')]);
         dec_quant.main([_p('base420.jpg'), _p('out_$name.ppm'), ...quantArgs]);
         _expectFilesEqual(_p('ref_$name.ppm'), _p('out_$name.ppm'));
+      });
+    }
+
+    // External colormap quantization (djpeg -map): the PPM's unique pixels
+    // become the colormap; mapping runs through the 2-pass quantizer's
+    // second pass.  The gray case exercises the fallback where jdmaster
+    // discards the external map (out_color_components != 3) and quantizes
+    // with the 1-pass gray quantizer instead.
+    for (final (name, jpg, map, extra) in [
+      ('extmap_fs', 'base420.jpg', 'cmap32.ppm', <String>[]),
+      ('extmap_none', 'base420.jpg', 'cmap32.ppm', ['none']),
+      ('extmap_ordered', 'base420.jpg', 'cmap32.ppm', ['ordered']),
+      ('extmap_256', 'base420.jpg', 'cmap256.ppm', <String>[]),
+      ('extmap_prog', 'prog.jpg', 'cmap32.ppm', <String>[]),
+      ('extmap_odd', 'odd.jpg', 'cmap32.ppm', <String>[]),
+      ('extmap_gray', 'gray.jpg', 'cmap32.ppm', <String>[]),
+    ]) {
+      test(name, () {
+        final dflags =
+            extra.isEmpty ? <String>[] : ['-dither', extra.first];
+        _run('djpeg', [
+          '-map', _p(map), ...dflags,
+          '-outfile', _p('ref_$name.pnm'), _p(jpg),
+        ]);
+        dec_quant.main([_p(jpg), _p('out_$name.pnm'), 'map', _p(map), ...extra]);
+        _expectFilesEqual(_p('ref_$name.pnm'), _p('out_$name.pnm'));
+      });
+    }
+  });
+
+  group('partial decompression battery (skip/crop, bit-exact vs djpeg)', () {
+    // jpegSkipScanlines (-skip Y0,Y1) and jpegCropScanline (-crop WxH+X+Y),
+    // driven exactly as djpeg drives them (tool/dec_partial.dart).  Covers
+    // iMCU-aligned and unaligned regions, the context-row (fancy h2v2),
+    // plain, and merged upsamplers, single-scan entropy-discard (baseline,
+    // arithmetic, DRI) and the buffered multi-scan path (progressive),
+    // scaled decoding, 1-pass quantization, and the narrow-crop upsampler
+    // re-init.  Note: merged h2v2 skips (-nosmooth 420) are only compared
+    // for even pre-skip row counts — djpeg itself (3.1.4 and 3.2.0)
+    // produces corrupt output ("premature end of data segment") when the
+    // rows read before the skip leave the merged upsampler's spare row
+    // full; the port reproduces C's row-shifted output in that case except
+    // for the final garbage row.
+    for (final (name, jpg, flags) in [
+      ('skip420_na', 'base420.jpg', ['-skip', '5,59']),
+      ('skip420_al', 'base420.jpg', ['-skip', '16,79']),
+      ('skip420_tiny', 'base420.jpg', ['-skip', '9,11']),
+      ('skip420_bot', 'base420.jpg', ['-skip', '40,111']),
+      ('skip444', 'base444.jpg', ['-skip', '3,61']),
+      ('skip422', 'base422.jpg', ['-skip', '5,50']),
+      ('skip440', 'base440.jpg', ['-skip', '5,59']),
+      ('skipgray', 'gray.jpg', ['-skip', '7,33']),
+      ('skipprog', 'prog.jpg', ['-skip', '5,59']),
+      ('skiparith', 'arith.jpg', ['-skip', '5,59']),
+      ('skipdri', 'dri.jpg', ['-skip', '5,59']),
+      ('skipns422', 'base422.jpg', ['-nosmooth', '-skip', '5,50']),
+      ('skipns420even', 'base420.jpg', ['-nosmooth', '-skip', '4,59']),
+      ('skipodd', 'odd.jpg', ['-skip', '5,27']),
+      ('skipscale', 'base420.jpg', ['-scale', '4/8', '-skip', '3,10']),
+      ('skipquant', 'base420.jpg',
+          ['-colors', '32', '-onepass', '-skip', '5,59']),
+      ('crop420_al', 'base420.jpg', ['-crop', '32x32+16+16']),
+      ('crop420_na', 'base420.jpg', ['-crop', '30x30+7+9']),
+      ('crop420_y0', 'base420.jpg', ['-crop', '40x20+5+0']),
+      ('crop420_narrow', 'base420.jpg', ['-crop', '2x8+31+8']),
+      ('crop444', 'base444.jpg', ['-crop', '30x30+7+9']),
+      ('crop422', 'base422.jpg', ['-crop', '30x30+7+9']),
+      ('cropgray', 'gray.jpg', ['-crop', '30x30+7+9']),
+      ('cropprog', 'prog.jpg', ['-crop', '30x30+7+9']),
+      ('croparith', 'arith.jpg', ['-crop', '30x30+7+9']),
+      ('cropdri', 'dri.jpg', ['-crop', '30x30+7+9']),
+      ('cropns', 'base420.jpg', ['-nosmooth', '-crop', '32x16+16+16']),
+      ('cropodd', 'odd.jpg', ['-crop', '23x19+11+6']),
+      ('cropscale', 'base420.jpg', ['-scale', '4/8', '-crop', '20x20+3+2']),
+      ('cropquant', 'base420.jpg',
+          ['-colors', '32', '-onepass', '-crop', '30x30+7+9']),
+    ]) {
+      test(name, () {
+        _run('djpeg',
+            [...flags, '-outfile', _p('ref_$name.pnm'), _p(jpg)]);
+        dec_partial.main([_p(jpg), _p('out_$name.pnm'), ...flags]);
+        _expectFilesEqual(_p('ref_$name.pnm'), _p('out_$name.pnm'));
       });
     }
   });
@@ -370,6 +487,76 @@ void main() {
         _expectFilesEqual(_p('ref_$name.pnm'), _p('bufinc_${name}_p$last.pnm'));
       });
     }
+
+    test('external colormap switch (jpegNewColormap)', () {
+      // No native driver reaches this path (djpeg has no buffered mode),
+      // so verify the invariant: on a single-scan file each buffered
+      // output pass renders from the same final coefficients, so a pass
+      // mapped through an external colormap must equal the plain
+      // external-quant decode with that map — including after swapping
+      // maps between passes with jpegNewColormap (which must reset the
+      // quantizer's cached inverse colormap).
+      dec_quant.main(
+          [_p('base420.jpg'), _p('nc_plain32.ppm'), 'map', _p('cmap32.ppm')]);
+      dec_quant.main([
+        _p('base420.jpg'), _p('nc_plain256.ppm'), 'map', _p('cmap256.ppm'),
+      ]);
+
+      final jpeg = File(_p('base420.jpg')).readAsBytesSync();
+      final cinfo = JpegDecompress();
+      cinfo.err = jpegStdError();
+      jpegCreateDecompress(cinfo, jpegLibVersion, 0);
+      jpegMemSrc(cinfo, jpeg);
+      jpegReadHeader(cinfo, true);
+      cinfo.bufferedImage = true;
+      cinfo.quantizeColors = true;
+      dec_quant.readColorMap(
+          cinfo, File(_p('cmap32.ppm')).readAsBytesSync());
+      expect(jpegStartDecompress(cinfo), isTrue);
+
+      Uint8List renderPass() {
+        final w = cinfo.outputWidth, h = cinfo.outputHeight;
+        final pixels = Uint8List(w * h * 3);
+        final r = List<int>.filled(w, 0);
+        int row = 0;
+        while (cinfo.outputScanline < h) {
+          jpegReadScanlines(cinfo, [r], 1);
+          final cmap = cinfo.colormap!;
+          for (int i = 0; i < w; i++) {
+            for (int c = 0; c < 3; c++) {
+              pixels[(row * w + i) * 3 + c] = cmap[c][r[i]];
+            }
+          }
+          row++;
+        }
+        return pixels;
+      }
+
+      expect(jpegStartOutput(cinfo, 1), isTrue);
+      final pass1 = renderPass();
+      expect(jpegFinishOutput(cinfo), isTrue);
+
+      dec_quant.readColorMap(
+          cinfo, File(_p('cmap256.ppm')).readAsBytesSync());
+      jpegNewColormap(cinfo);
+      expect(jpegStartOutput(cinfo, 1), isTrue);
+      final pass2 = renderPass();
+      expect(jpegFinishOutput(cinfo), isTrue);
+      expect(jpegFinishDecompress(cinfo), isTrue);
+      jpegDestroyDecompress(cinfo);
+
+      Uint8List pnmBody(String path) {
+        final b = File(path).readAsBytesSync();
+        int nl = 0, i = 0;
+        while (nl < 3) {
+          if (b[i++] == 0x0A) nl++;
+        }
+        return Uint8List.sublistView(b, i);
+      }
+
+      expect(pass1, equals(pnmBody(_p('nc_plain32.ppm'))));
+      expect(pass2, equals(pnmBody(_p('nc_plain256.ppm'))));
+    });
   });
 
   group('streaming source battery (suspension)', () {
@@ -433,6 +620,19 @@ void main() {
       final rc = dec_stream.runMain(
           [_p('arith.jpg'), _p('st_arith.pnm'), '-chunk', '64']);
       expect(rc, 3);
+    });
+
+    test('saved markers resume incrementally (ICC over 1-byte chunks)', () {
+      // The 150 KB profile spans three APP2 chunks; chunk=1 suspends
+      // saveMarkerReal on nearly every byte, exercising the C bytes_read
+      // resume path (mem-src extraction of the same file is the control).
+      final rcMem = icc_tool.runMain([_p('icc.jpg'), _p('icc_mem.bin')]);
+      expect(rcMem, 0);
+      _expectFilesEqual(_p('icc.bin'), _p('icc_mem.bin'));
+      final rcSt =
+          icc_tool.runMain([_p('icc.jpg'), _p('icc_st.bin'), '-chunk', '1']);
+      expect(rcSt, 0);
+      _expectFilesEqual(_p('icc.bin'), _p('icc_st.bin'));
     });
   });
 }

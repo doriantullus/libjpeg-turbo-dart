@@ -5,15 +5,110 @@
 // Decode a JPEG with color quantization and write a PPM/PGM expanded
 // through the colormap, matching djpeg's quantized output.
 // usage: dart run tool/dec_quant.dart in.jpg out.ppm colors [onepass] [dither]
+//    or: dart run tool/dec_quant.dart in.jpg out.ppm map <file.ppm> [dither]
+// The map form mirrors djpeg -map: the PPM's unique pixel values become an
+// external colormap (quantization via the 2-pass quantizer's mapping pass).
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
 import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
 
+// ============================================================
+// External colormap reading (ports djpeg's rdcolmap.c, PPM part)
+// ============================================================
+
+class _MapReader {
+  _MapReader(this.bytes);
+  final Uint8List bytes;
+  int pos = 0;
+
+  int getc() => pos < bytes.length ? bytes[pos++] : -1;
+
+  /// Read next char, skipping over any comments.
+  int pbmGetc() {
+    int ch = getc();
+    if (ch == 0x23 /* # */) {
+      do {
+        ch = getc();
+      } while (ch != 0x0A && ch != -1);
+    }
+    return ch;
+  }
+
+  /// Read an unsigned decimal integer, swallowing one trailing character.
+  int readPbmInteger(int maxval) {
+    int ch;
+    do {
+      ch = pbmGetc();
+      if (ch == -1) throw const FormatException('bad colormap file');
+    } while (ch == 0x20 || ch == 0x09 || ch == 0x0A || ch == 0x0D);
+    if (ch < 0x30 || ch > 0x39) {
+      throw const FormatException('bad colormap file');
+    }
+    int val = ch - 0x30;
+    while ((ch = pbmGetc()) >= 0x30 && ch <= 0x39) {
+      val = val * 10 + (ch - 0x30);
+      if (val > maxval) throw const FormatException('value out of range');
+    }
+    return val;
+  }
+}
+
+void _addMapEntry(JpegDecompress cinfo, int r, int g, int b) {
+  final cmap = cinfo.colormap!;
+  final ncolors = cinfo.actualNumberOfColors;
+  // Check for duplicate color.
+  for (int i = 0; i < ncolors; i++) {
+    if (cmap[0][i] == r && cmap[1][i] == g && cmap[2][i] == b) return;
+  }
+  // Check for map overflow.
+  if (ncolors >= 256) throw const FormatException('too many colors');
+  cmap[0][ncolors] = r;
+  cmap[1][ncolors] = g;
+  cmap[2][ncolors] = b;
+  cinfo.actualNumberOfColors++;
+}
+
+/// Set cinfo.colormap/actualNumberOfColors from a PPM file (djpeg -map).
+void readColorMap(JpegDecompress cinfo, Uint8List mapBytes) {
+  cinfo.colormap = List.generate(3, (_) => List<int>.filled(256, 0));
+  cinfo.actualNumberOfColors = 0;
+
+  final f = _MapReader(mapBytes);
+  if (f.getc() != 0x50 /* P */) {
+    throw const FormatException('bad colormap file (PPM only)');
+  }
+  final c = f.getc(); // format discriminator
+  final w = f.readPbmInteger(65535);
+  final h = f.readPbmInteger(65535);
+  final maxval = f.readPbmInteger(65535);
+  if (w <= 0 || h <= 0 || maxval != 255) {
+    throw const FormatException('bad colormap file');
+  }
+  for (int row = 0; row < h; row++) {
+    for (int col = 0; col < w; col++) {
+      int r, g, b;
+      if (c == 0x33 /* 3 */) {
+        r = f.readPbmInteger(maxval);
+        g = f.readPbmInteger(maxval);
+        b = f.readPbmInteger(maxval);
+      } else if (c == 0x36 /* 6 */) {
+        r = f.getc();
+        g = f.getc();
+        b = f.getc();
+        if (r == -1 || g == -1 || b == -1) {
+          throw const FormatException('bad colormap file');
+        }
+      } else {
+        throw const FormatException('bad colormap file');
+      }
+      _addMapEntry(cinfo, r, g, b);
+    }
+  }
+}
+
 void main(List<String> args) {
   final jpeg = File(args[0]).readAsBytesSync();
-  final colors = int.parse(args[2]);
-  final onepass = args.contains('onepass');
   final cinfo = JpegDecompress();
   cinfo.err = jpegStdError();
   jpegCreateDecompress(cinfo, jpegLibVersion, 0);
@@ -21,8 +116,12 @@ void main(List<String> args) {
   jpegReadHeader(cinfo, true);
 
   cinfo.quantizeColors = true;
-  cinfo.desiredNumberOfColors = colors;
-  if (onepass) cinfo.twoPassQuantize = false;
+  if (args[2] == 'map') {
+    readColorMap(cinfo, File(args[3]).readAsBytesSync());
+  } else {
+    cinfo.desiredNumberOfColors = int.parse(args[2]);
+  }
+  if (args.contains('onepass')) cinfo.twoPassQuantize = false;
   if (args.contains('none')) cinfo.ditherMode = JDitherMode.none;
   if (args.contains('ordered')) cinfo.ditherMode = JDitherMode.ordered;
 

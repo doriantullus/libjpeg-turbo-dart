@@ -96,6 +96,10 @@ void _startImcuRow(JpegDecompress cinfo) {
   coef.mcuVertOffset = 0;
 }
 
+/// Public wrapper for [_startImcuRow]: in C this lives in jdcoefct.h and is
+/// also called from jpeg_skip_scanlines() (jdapistd.c).
+void startImcuRow(JpegDecompress cinfo) => _startImcuRow(cinfo);
+
 // ============================================================
 // start_input_pass
 // ============================================================

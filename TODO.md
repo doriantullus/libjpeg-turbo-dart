@@ -1,6 +1,6 @@
 # TODO
 
-Status as of 2026-07-02.  "Verified" below means byte-for-byte identical
+Status as of 2026-07-03.  "Verified" below means byte-for-byte identical
 output compared against native libjpeg-turbo 3.1.4 (`djpeg`/`cjpeg`) on the
 test corpus (synthetic images in gray/4:4:4/4:2:2/4:4:0/4:2:0, even and odd
 dimensions, plus 10 real-world progressive photos).
@@ -17,7 +17,37 @@ dimensions, plus 10 real-world progressive photos).
 - Scaled decoding, all factors N/8 for N=1..16 (`scaleNum`/`scaleDenom`)
 - Color quantization: 1-pass and 2-pass, Floyd-Steinberg / ordered / no
   dithering, color and grayscale
+- External colormap quantization (djpeg `-map` parity, byte-exact): PPM map
+  reading with duplicate-color dedup (`tool/dec_quant.dart map <file>`, ports
+  rdcolmap.c), FS/none/ordered dithering, 32- and 256-color maps,
+  baseline/progressive/odd-dim inputs, and the gray fallback (jdmaster
+  discards the map when out_color_components != 3 and uses 1-pass gray
+  quantization, as in C).  `jpegNewColormap` was a stub (quantizer switch
+  and newColorMap notification commented out — colormap swaps between
+  buffered-image passes would have reused the stale inverse-colormap
+  cache); now ported and verified via the buffered-image invariant that
+  each externally-mapped output pass equals the plain external-quant
+  decode with the same map.
 - Merged (non-fancy) upsampling ("-nosmooth" path), h2v1 and h2v2
+- Partial decompression (`jpegSkipScanlines` / `jpegCropScanline`,
+  bit-exact vs djpeg `-skip`/`-crop`, 30 battery cases + real-photo spot
+  checks): aligned/unaligned/tiny/to-bottom skips, unaligned and narrow
+  crops (incl. the downsampled_width<2 upsampler re-init), across fancy
+  h2v2 (context rows), plain, and merged upsamplers, gray, odd dims,
+  progressive (buffered multi-scan path), arithmetic and DRI single-scan
+  entropy-discard, N/8 scaling, and 1-pass quantization.  The old Dart
+  skip was a stub (single-scan skip never advanced the entropy decoder;
+  no main-controller/upsampler state resets) — now a faithful port of
+  jdapistd.c incl. read_and_discard_scanlines (noop convert/quantize
+  swap), increment_simple_rowgroup_ctr, and wraparound-pointer fixes;
+  the discard loop decodes into a scratch MCU instead of C's NULL
+  fast path (identical output).  jpegCropScanline gained the merged
+  out_row_width update and the jinitUpsamplerNoAlloc re-init.  C-parity
+  caveat: djpeg itself (3.1.4 and 3.2.0) emits corrupt output for
+  merged-h2v2 skips when an odd number of rows was read before skipping
+  (stale spare row shifts all later rows by one and the decoder runs off
+  the end); the port reproduces C's shifted output bit-exactly except
+  C's final garbage row, so the battery pins the even-prefix case only.
 - `jpegReadCoefficients` (transcoding read side)
 - Buffered-image mode (`jpegStartOutput`/`jpegFinishOutput`): every output
   pass byte-compared against a C driver built from the libjpeg-turbo 3.2.0
@@ -34,7 +64,12 @@ dimensions, plus 10 real-world progressive photos).
   progressive, DRI (row/block/progressive), lossless (incl. 16-bit and
   DRI), gray, odd dims; truncated streams (end() mid-file) match mem-src
   truncated decode; buffered-image mode works over the streaming source;
-  arithmetic fails with jerrCantSuspend exactly like C.
+  arithmetic fails with jerrCantSuspend exactly like C.  saveMarkerReal
+  resumes incrementally across suspensions like C (persistent
+  curMarker/bytesRead plus INPUT_SYNC-style restart-point commits mid-copy,
+  emulated via sync fields on the marker reader that _withRewind restores
+  to); verified by extracting a 150 KB three-chunk ICC profile fed 1 byte
+  per suspension, byte-identical to mem-src extraction and the original.
   Latent suspension bugs fixed along the way (all invisible to mem-src):
   jdhuff processed restarts at the bottom of decode_mcu without calling
   read_restart_marker and mutated the DC predictors in place (now: restart
@@ -158,13 +193,6 @@ the batteries (see `tool/dec_all.dart` and the battery workflow below).
 - **RGB565 and extended pixel formats** (`extRgb`, `extBgra`, ...) —
   untested; `jdmerge.dart` maps every extended format to the plain-RGB
   routine, so byte orderings other than RGB are wrong in the merged path.
-- **External colormap quantization** (`enableExternalQuant`, djpeg `-map`)
-  — wired but untested.
-- **`jpegSkipScanlines` / `jpegCropScanline`** — ported but untested.
-- **`saveMarkerReal` re-parses the whole marker after a suspension** (the C
-  version resumes incrementally via `bytes_read`).  Only matters for very
-  large saved APPn markers (e.g. multi-KB ICC profiles) fed in tiny chunks
-  through a suspending source — O(n^2) in that corner, correct output.
 
 ### Compression
 
@@ -204,8 +232,10 @@ fullsize_smooth_downsample; `tool/enc.dart` gained `-smooth N`.)
 - Verification tools live in `tool/`: `dump_coefs.dart`,
   `dump_coefs_trans.dart`, `dec.dart` (plain decode to PNM),
   `dec_all.dart` (manifest-driven batch decoder — one VM run for the
-  whole battery), `dec_scale.dart`, `dec_quant.dart`, `dec16.dart`,
-  `dec_ns.dart`, `enc.dart` (cjpeg-equivalent driver), `tran.dart`
+  whole battery), `dec_scale.dart`, `dec_quant.dart` (also `map <file>`
+  mode = djpeg -map), `dec_partial.dart` (djpeg -skip/-crop equivalent),
+  `dec16.dart`, `dec_ns.dart`, `enc.dart` (cjpeg-equivalent driver),
+  `tran.dart`
   (jpegtran-equivalent driver incl. -wipe/-drop/-icc), `icc_extract.dart`,
   `bench.dart` (optional 4th arg `u8` decodes into Uint8List rows),
   `dec_buf.dart` (buffered-image driver; pairs with `cdec_buf.c`, the

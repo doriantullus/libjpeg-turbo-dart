@@ -20,10 +20,19 @@
  * jpeg_start_decompress, it will end up linking in the entire decompressor.
  */
 
+import 'dart:typed_data';
+
 import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jerror.dart';
 import 'jutils.dart';
+import 'jdapimin.dart' show MyDecompMaster;
+import 'jdcoefct.dart' show MyCoefController, startImcuRow;
+import 'jdmainct.dart' show MyMainController, ctxPrepareForImcu,
+    setWraparoundPointers;
 import 'jdmaster.dart';
+import 'jdmerge.dart' show MyMergedUpsampler;
+import 'jdsample.dart' show jinitUpsampler, skipResetUpsampler,
+    skipSetRowsToGo;
 
 // ============================================================
 // Forward declarations
@@ -176,13 +185,101 @@ int jpegReadScanlines(JpegDecompress cinfo, JSampArray scanlines, int maxLines) 
 // jpeg_skip_scanlines
 // ============================================================
 
+/// Dummy color convert function used by [jpegSkipScanlines].
+void _noopConvert(JpegDecompress cinfo, JSampImage inputBuf, int inputRow,
+    JSampArray outputBuf, int numRows) {}
+
+/// Dummy quantize function used by [jpegSkipScanlines].
+void _noopQuantize(JpegDecompress cinfo, JSampArray inputBuf,
+    JSampArray outputBuf, int numRows) {}
+
+/// In some cases, it is best to call jpegReadScanlines() and discard the
+/// output, rather than skipping the scanlines, because this allows us to
+/// maintain the internal state of the context-based upsampler.  In these
+/// cases, we set up and tear down a dummy color converter in order to
+/// achieve the best possible performance.
+void _readAndDiscardScanlines(JpegDecompress cinfo, int numLines) {
+  final master = cinfo.master as MyDecompMaster;
+  JSampArray scanlines = const [];
+  void Function(JpegDecompress, JSampImage, int, JSampArray, int)?
+      colorConvert;
+  void Function(JpegDecompress, JSampArray, JSampArray, int)? colorQuantize;
+
+  if (cinfo.cconvert != null &&
+      !master.usingMergedUpsample &&
+      cinfo.cconvert!.colorConvert != null) {
+    colorConvert = cinfo.cconvert!.colorConvert;
+    cinfo.cconvert!.colorConvert = _noopConvert;
+    // The row is never written through the no-op converter; it only has to
+    // exist (C uses a one-sample dummy row for the same reason).
+    scanlines = [List<int>.filled(1, 0)];
+  }
+
+  if (cinfo.quantizeColors &&
+      cinfo.cquantize != null &&
+      cinfo.cquantize!.colorQuantize != null) {
+    colorQuantize = cinfo.cquantize!.colorQuantize;
+    cinfo.cquantize!.colorQuantize = _noopQuantize;
+  }
+
+  if (master.usingMergedUpsample && cinfo.maxVSampFactor == 2) {
+    final upsample = cinfo.upsample as MyMergedUpsampler;
+    scanlines = [upsample.spareRow!];
+  }
+
+  for (int n = 0; n < numLines; n++) {
+    jpegReadScanlines(cinfo, scanlines, 1);
+  }
+
+  if (colorConvert != null) {
+    cinfo.cconvert!.colorConvert = colorConvert;
+  }
+
+  if (colorQuantize != null) {
+    cinfo.cquantize!.colorQuantize = colorQuantize;
+  }
+}
+
+/// Called by [jpegSkipScanlines].  This partially skips a decompress block
+/// by incrementing the rowgroup counter.
+void _incrementSimpleRowgroupCtr(JpegDecompress cinfo, int rows) {
+  final mainPtr = cinfo.main as MyMainController;
+  final master = cinfo.master as MyDecompMaster;
+
+  if (master.usingMergedUpsample && cinfo.maxVSampFactor == 2) {
+    _readAndDiscardScanlines(cinfo, rows);
+    return;
+  }
+
+  // Increment the counter to the next row group after the skipped rows.
+  mainPtr.rowgroupCtr += rows ~/ cinfo.maxVSampFactor;
+
+  // Partially skipping a row group would involve modifying the internal
+  // state of the upsampler, so read the remaining rows into a dummy buffer
+  // instead.
+  final rowsLeft = rows % cinfo.maxVSampFactor;
+  cinfo.outputScanline += rows - rowsLeft;
+
+  _readAndDiscardScanlines(cinfo, rowsLeft);
+}
+
 /// Skip some scanlines of data from the JPEG decompressor.
-/// Returns the number of lines actually skipped.
+///
+/// The return value will be the number of lines actually skipped.  If
+/// skipping numLines would move beyond the end of the image, then the
+/// actual number of lines remaining in the image is returned.
 int jpegSkipScanlines(JpegDecompress cinfo, int numLines) {
   final err = cinfo.err as JpegErrorMgr;
+  final mainPtr = cinfo.main as MyMainController;
+  final coef = cinfo.coef as MyCoefController;
+  final master = cinfo.master as MyDecompMaster;
 
   if (cinfo.dataPrecision != 8) {
     errexit1(err, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
+  }
+
+  if (cinfo.master!.lossless) {
+    errexit(err, JMessageCode.jerrNotimpl);
   }
 
   // Two-pass color quantization is not supported
@@ -209,35 +306,146 @@ int jpegSkipScanlines(JpegDecompress cinfo, int numLines) {
   final linesLeftInImcuRow = (linesPerImcuRow -
           (cinfo.outputScanline % linesPerImcuRow)) %
       linesPerImcuRow;
-  final linesAfterImcuRow = numLines - linesLeftInImcuRow;
+  var linesAfterImcuRow = numLines - linesLeftInImcuRow;
 
-  // For images requiring multiple scans, skipping is easy
+  // Skip the lines remaining in the current iMCU row.  When upsampling
+  // requires context rows, we need the previous and next rows in order to
+  // read the current row.  This adds some complexity.
+  if (cinfo.upsample!.needContextRows) {
+    // If the skipped lines would not move us past the current iMCU row, we
+    // read the lines and ignore them.  There might be a faster way of doing
+    // this, but we are facing increasing complexity for diminishing returns.
+    // The increasing complexity would be a by-product of meddling with the
+    // state machine used to skip context rows.  Near the end of an iMCU row,
+    // the next iMCU row may have already been entropy-decoded.  In this
+    // unique case, we will read the next iMCU row if we cannot skip past it
+    // as well.
+    if ((numLines < linesLeftInImcuRow + 1) ||
+        (linesLeftInImcuRow <= 1 &&
+            mainPtr.bufferFull &&
+            linesAfterImcuRow < linesPerImcuRow + 1)) {
+      _readAndDiscardScanlines(cinfo, numLines);
+      return numLines;
+    }
+
+    // If the next iMCU row has already been entropy-decoded, make sure
+    // that we do not skip too far.
+    if (linesLeftInImcuRow <= 1 && mainPtr.bufferFull) {
+      cinfo.outputScanline += linesLeftInImcuRow + linesPerImcuRow;
+      linesAfterImcuRow -= linesPerImcuRow;
+    } else {
+      cinfo.outputScanline += linesLeftInImcuRow;
+    }
+
+    // If we have just completed the first block, adjust the buffer pointers
+    if (mainPtr.imcuRowCtr == 0 ||
+        (mainPtr.imcuRowCtr == 1 && linesLeftInImcuRow > 2)) {
+      setWraparoundPointers(cinfo);
+    }
+    mainPtr.bufferFull = false;
+    mainPtr.rowgroupCtr = 0;
+    mainPtr.contextState = ctxPrepareForImcu;
+    if (!master.usingMergedUpsample) {
+      skipResetUpsampler(cinfo);
+    }
+  }
+
+  // Skipping is much simpler when context rows are not required.
+  else {
+    if (numLines < linesLeftInImcuRow) {
+      _incrementSimpleRowgroupCtr(cinfo, numLines);
+      return numLines;
+    } else {
+      cinfo.outputScanline += linesLeftInImcuRow;
+      mainPtr.bufferFull = false;
+      mainPtr.rowgroupCtr = 0;
+      if (!master.usingMergedUpsample) {
+        skipResetUpsampler(cinfo);
+      }
+    }
+  }
+
+  // Calculate how many full iMCU rows we can skip.
+  int linesToSkip;
+  if (cinfo.upsample!.needContextRows) {
+    linesToSkip =
+        ((linesAfterImcuRow - 1) ~/ linesPerImcuRow) * linesPerImcuRow;
+  } else {
+    linesToSkip = (linesAfterImcuRow ~/ linesPerImcuRow) * linesPerImcuRow;
+  }
+  // Calculate the number of lines that remain to be skipped after skipping
+  // all of the full iMCU rows that we can.  We will not read these lines
+  // unless we have to.
+  final linesToRead = linesAfterImcuRow - linesToSkip;
+
+  // For images requiring multiple scans (progressive, non-interleaved,
+  // etc.), all of the entropy decoding occurs in jpegStartDecompress(),
+  // assuming that the input data source is non-suspending.  This makes
+  // skipping easy.
   if (cinfo.inputctl!.hasMultipleScans || cinfo.bufferedImage) {
-    cinfo.outputScanline += numLines;
-    cinfo.outputImcuRow += numLines ~/ linesPerImcuRow;
+    if (cinfo.upsample!.needContextRows) {
+      cinfo.outputScanline += linesToSkip;
+      cinfo.outputImcuRow += linesToSkip ~/ linesPerImcuRow;
+      mainPtr.imcuRowCtr += linesToSkip ~/ linesPerImcuRow;
+      // It is complex to properly move to the middle of a context block,
+      // so read the remaining lines instead of skipping them.
+      _readAndDiscardScanlines(cinfo, linesToRead);
+    } else {
+      cinfo.outputScanline += linesToSkip;
+      cinfo.outputImcuRow += linesToSkip ~/ linesPerImcuRow;
+      _incrementSimpleRowgroupCtr(cinfo, linesToRead);
+    }
+    if (!master.usingMergedUpsample) {
+      skipSetRowsToGo(cinfo);
+    }
     return numLines;
   }
 
-  // Skip the iMCU rows that we can safely skip
-  int linesToSkip = (linesAfterImcuRow ~/ linesPerImcuRow) * linesPerImcuRow;
-  for (int i = 0; i < linesToSkip; i += linesPerImcuRow) {
-    cinfo.inputImcuRow++;
-    cinfo.outputImcuRow++;
-    if (cinfo.inputImcuRow < cinfo.totalImcuRows) {
-      // start_iMCU_row would be called here
-    } else {
-      cinfo.inputctl!.finishInputPass!(cinfo);
+  // Skip the iMCU rows that we can safely skip.  The C library passes a
+  // NULL pointer to decode_mcu so it discards the decoded coefficients;
+  // decoding into a scratch MCU is behaviorally identical (the NULL path
+  // is only a minor speed optimization).
+  if (linesToSkip > 0) {
+    final dummyData = List<JBlockRow>.generate(
+        cinfo.blocksInMcu, (_) => [Int16List(dctSize2)]);
+    for (int i = 0; i < linesToSkip; i += linesPerImcuRow) {
+      for (int y = 0; y < coef.mcuRowsPerImcuRow; y++) {
+        for (int x = 0; x < cinfo.mcusPerRow; x++) {
+          if (!cinfo.entropy!.insufficientData) {
+            cinfo.master!.lastGoodImcuRow = cinfo.inputImcuRow;
+          }
+          cinfo.entropy!.decodeMcu!(cinfo, dummyData);
+        }
+      }
+      cinfo.inputImcuRow++;
+      cinfo.outputImcuRow++;
+      if (cinfo.inputImcuRow < cinfo.totalImcuRows) {
+        startImcuRow(cinfo);
+      } else {
+        cinfo.inputctl!.finishInputPass!(cinfo);
+      }
     }
   }
   cinfo.outputScanline += linesToSkip;
 
-  // Read and discard the remaining lines
-  final linesToRead = numLines - linesToSkip - linesLeftInImcuRow;
-  for (int n = 0; n < linesToRead + linesLeftInImcuRow; n++) {
-    final dummy = [List<int>.filled(cinfo.outputWidth * cinfo.outColorComponents, 0)];
-    jpegReadScanlines(cinfo, dummy, 1);
+  if (cinfo.upsample!.needContextRows) {
+    // Context-based upsampling keeps track of iMCU rows.
+    mainPtr.imcuRowCtr += linesToSkip ~/ linesPerImcuRow;
+
+    // It is complex to properly move to the middle of a context block, so
+    // read the remaining lines instead of skipping them.
+    _readAndDiscardScanlines(cinfo, linesToRead);
+  } else {
+    _incrementSimpleRowgroupCtr(cinfo, linesToRead);
   }
 
+  // Since skipping lines involves skipping the upsampling step, the value
+  // of "rows_to_go" will become invalid unless we set it here.
+  if (!master.usingMergedUpsample) {
+    skipSetRowsToGo(cinfo);
+  }
+
+  // Always skip the requested number of lines.
   return numLines;
 }
 
@@ -290,12 +498,18 @@ void jpegCropScanline(JpegDecompress cinfo, List<int> xoffset, List<int> width) 
   // Adjust the width so that the right edge is as requested
   width[0] = width[0] + inputXoffset - xoffset[0];
   cinfo.outputWidth = width[0];
+  final master = cinfo.master as MyDecompMaster;
+  if (master.usingMergedUpsample && cinfo.maxVSampFactor == 2) {
+    final upsample = cinfo.upsample as MyMergedUpsampler;
+    upsample.outRowWidth = cinfo.outputWidth * cinfo.outColorComponents;
+  }
 
   // Set the first and last iMCU columns
   cinfo.master!.firstImcuCol = xoffset[0] ~/ align;
   cinfo.master!.lastImcuCol =
       jdivRoundUp(xoffset[0] + cinfo.outputWidth, align) - 1;
 
+  bool reinitUpsampler = false;
   for (int ci = 0; ci < cinfo.numComponents; ci++) {
     final compptr = cinfo.compInfo[ci];
     final hsf = (cinfo.compsInScan == 1 && cinfo.numComponents == 1)
@@ -303,15 +517,28 @@ void jpegCropScanline(JpegDecompress cinfo, List<int> xoffset, List<int> width) 
         : compptr.hSampFactor;
 
     // Set downsampled_width to the new output width
+    final origDownsampledWidth = compptr.downsampledWidth;
     compptr.downsampledWidth = jdivRoundUp(
         cinfo.outputWidth * (compptr.hSampFactor * compptr.dctHScaledSize),
         cinfo.maxHSampFactor * cinfo.minDctHScaledSize);
+    if (compptr.downsampledWidth < 2 && origDownsampledWidth >= 2) {
+      reinitUpsampler = true;
+    }
 
     // Set the first and last iMCU columns for multi-scan
     cinfo.master!.firstMcuCol[ci] =
         (xoffset[0] * hsf) ~/ align;
     cinfo.master!.lastMcuCol[ci] =
         jdivRoundUp((xoffset[0] + cinfo.outputWidth) * hsf, align) - 1;
+  }
+
+  if (reinitUpsampler) {
+    // A fancy upsampler needs at least two columns; re-select the
+    // per-component upsample methods for the narrower width (the no-alloc
+    // flag makes jinitUpsampler reuse the existing buffers, as in C).
+    cinfo.master!.jinitUpsamplerNoAlloc = true;
+    jinitUpsampler(cinfo);
+    cinfo.master!.jinitUpsamplerNoAlloc = false;
   }
 }
 

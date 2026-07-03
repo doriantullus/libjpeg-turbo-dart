@@ -599,6 +599,7 @@ void finishOutputPass(JpegDecompress cinfo) {
 /// Switch to a new external colormap between output passes.
 void jpegNewColormap(JpegDecompress cinfo) {
   final err = cinfo.err as JpegErrorMgr;
+  final master = cinfo.master as dynamic;
 
   if (cinfo.globalState != dStateBufimage) {
     errexit1(err, JMessageCode.jerrBadState, cinfo.globalState);
@@ -608,9 +609,10 @@ void jpegNewColormap(JpegDecompress cinfo) {
       cinfo.enableExternalQuant &&
       cinfo.colormap != null) {
     // Select 2-pass quantizer for external colormap use
-    // cinfo.cquantize = master.quantizer2pass;
-    // cinfo.cquantize!.newColorMap!(cinfo);
-    cinfo.master!.isDummyPass = false;
+    cinfo.cquantize = master.quantizer2pass;
+    // Notify quantizer of colormap change
+    cinfo.cquantize!.newColorMap!(cinfo);
+    cinfo.master!.isDummyPass = false; // just in case
   } else {
     errexit(err, JMessageCode.jerrModeChange);
   }
