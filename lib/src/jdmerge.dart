@@ -44,6 +44,19 @@ import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jmorecfg.dart';
 import 'jerror.dart';
 import 'jutils.dart';
+// RGB565 packing/dithering helpers shared with the plain color converter
+// (C duplicates these macros in jdmerge.c; the port shares one copy).
+import 'jdcolor.dart'
+    show
+        packShort565Le,
+        packShort565Be,
+        dither565R,
+        dither565G,
+        dither565B,
+        ditherMask,
+        ditherMatrix,
+        ditherRotate,
+        isBigEndian;
 
 // ============================================================
 // Fixed-point constants
@@ -275,6 +288,589 @@ void _h2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
 }
 
 // ============================================================
+// Extended-RGB merged upsampling (generic, parameterized by pixel offsets)
+// Mirrors the per-format loops the C library compiles from jdmrgext.c.
+// If [alphaOff] >= 0, the alpha byte is set to _MAXJSAMPLE.
+// ============================================================
+
+void _h2v1MergedUpsampleGeneric(
+    JpegDecompress cinfo,
+    JSampImage inputBuf,
+    int inRowGroupCtr,
+    JSampArray outputBuf,
+    int rOff,
+    int gOff,
+    int bOff,
+    int pixelSize,
+    int alphaOff) {
+  final upsample = cinfo.upsample as MyMergedUpsampler;
+  final List<int> rangeLimit = cinfo.sampleRangeLimit!;
+  final int rangeLimitBase = cinfo.sampleRangeLimitBase;
+  final int maxSample = cinfo.moduleMaxSample; // alpha fill (C module const)
+  final List<int> crRTab = upsample.crRTab!;
+  final List<int> cbBTab = upsample.cbBTab!;
+  final List<int> crGTab = upsample.crGTab!;
+  final List<int> cbGTab = upsample.cbGTab!;
+
+  final JSampRow inptr0 = inputBuf[0][inRowGroupCtr];
+  final JSampRow inptr1 = inputBuf[1][inRowGroupCtr];
+  final JSampRow inptr2 = inputBuf[2][inRowGroupCtr];
+  final JSampRow outptr = outputBuf[0];
+
+  int lumIdx = 0;
+  int chromaIdx = 0;
+  int outIdx = 0;
+  for (int col = cinfo.outputWidth >> 1; col > 0; col--) {
+    // Do the chroma part of the calculation
+    final cb = inptr1[chromaIdx];
+    final cr = inptr2[chromaIdx];
+    chromaIdx++;
+    final cred = crRTab[cr];
+    final cgreen = (cbGTab[cb] + crGTab[cr]) >> _scaleBits;
+    final cblue = cbBTab[cb];
+
+    // Fetch 2 Y values and emit 2 pixels
+    int y = inptr0[lumIdx++];
+    outptr[outIdx + rOff] = rangeLimit[y + cred + rangeLimitBase];
+    outptr[outIdx + gOff] = rangeLimit[y + cgreen + rangeLimitBase];
+    outptr[outIdx + bOff] = rangeLimit[y + cblue + rangeLimitBase];
+    if (alphaOff >= 0) outptr[outIdx + alphaOff] = maxSample;
+    outIdx += pixelSize;
+
+    y = inptr0[lumIdx++];
+    outptr[outIdx + rOff] = rangeLimit[y + cred + rangeLimitBase];
+    outptr[outIdx + gOff] = rangeLimit[y + cgreen + rangeLimitBase];
+    outptr[outIdx + bOff] = rangeLimit[y + cblue + rangeLimitBase];
+    if (alphaOff >= 0) outptr[outIdx + alphaOff] = maxSample;
+    outIdx += pixelSize;
+  }
+
+  // If image width is odd, do the last output column separately
+  if ((cinfo.outputWidth & 1) != 0) {
+    final cb = inptr1[chromaIdx];
+    final cr = inptr2[chromaIdx];
+    final cred = crRTab[cr];
+    final cgreen = (cbGTab[cb] + crGTab[cr]) >> _scaleBits;
+    final cblue = cbBTab[cb];
+    final y = inptr0[lumIdx];
+    outptr[outIdx + rOff] = rangeLimit[y + cred + rangeLimitBase];
+    outptr[outIdx + gOff] = rangeLimit[y + cgreen + rangeLimitBase];
+    outptr[outIdx + bOff] = rangeLimit[y + cblue + rangeLimitBase];
+    if (alphaOff >= 0) outptr[outIdx + alphaOff] = maxSample;
+  }
+}
+
+void _h2v2MergedUpsampleGeneric(
+    JpegDecompress cinfo,
+    JSampImage inputBuf,
+    int inRowGroupCtr,
+    JSampArray outputBuf,
+    int rOff,
+    int gOff,
+    int bOff,
+    int pixelSize,
+    int alphaOff) {
+  final upsample = cinfo.upsample as MyMergedUpsampler;
+  final List<int> rangeLimit = cinfo.sampleRangeLimit!;
+  final int rangeLimitBase = cinfo.sampleRangeLimitBase;
+  final int maxSample = cinfo.moduleMaxSample; // alpha fill (C module const)
+  final List<int> crRTab = upsample.crRTab!;
+  final List<int> cbBTab = upsample.cbBTab!;
+  final List<int> crGTab = upsample.crGTab!;
+  final List<int> cbGTab = upsample.cbGTab!;
+
+  final JSampRow inptr00 = inputBuf[0][inRowGroupCtr * 2];
+  final JSampRow inptr01 = inputBuf[0][inRowGroupCtr * 2 + 1];
+  final JSampRow inptr1 = inputBuf[1][inRowGroupCtr];
+  final JSampRow inptr2 = inputBuf[2][inRowGroupCtr];
+  final JSampRow outptr0 = outputBuf[0];
+  final JSampRow outptr1 = outputBuf[1];
+
+  int inIdx0 = 0;
+  int inIdx1 = 0;
+  int chromaIdx = 0;
+  int outIdx0 = 0;
+  int outIdx1 = 0;
+
+  for (int col = cinfo.outputWidth >> 1; col > 0; col--) {
+    // Do the chroma part of the calculation
+    final cb = inptr1[chromaIdx];
+    final cr = inptr2[chromaIdx];
+    chromaIdx++;
+    final cred = crRTab[cr];
+    final cgreen = (cbGTab[cb] + crGTab[cr]) >> _scaleBits;
+    final cblue = cbBTab[cb];
+
+    // Fetch 4 Y values and emit 4 pixels (2 per row)
+    int y = inptr00[inIdx0++];
+    outptr0[outIdx0 + rOff] = rangeLimit[y + cred + rangeLimitBase];
+    outptr0[outIdx0 + gOff] = rangeLimit[y + cgreen + rangeLimitBase];
+    outptr0[outIdx0 + bOff] = rangeLimit[y + cblue + rangeLimitBase];
+    if (alphaOff >= 0) outptr0[outIdx0 + alphaOff] = maxSample;
+    outIdx0 += pixelSize;
+
+    y = inptr00[inIdx0++];
+    outptr0[outIdx0 + rOff] = rangeLimit[y + cred + rangeLimitBase];
+    outptr0[outIdx0 + gOff] = rangeLimit[y + cgreen + rangeLimitBase];
+    outptr0[outIdx0 + bOff] = rangeLimit[y + cblue + rangeLimitBase];
+    if (alphaOff >= 0) outptr0[outIdx0 + alphaOff] = maxSample;
+    outIdx0 += pixelSize;
+
+    y = inptr01[inIdx1++];
+    outptr1[outIdx1 + rOff] = rangeLimit[y + cred + rangeLimitBase];
+    outptr1[outIdx1 + gOff] = rangeLimit[y + cgreen + rangeLimitBase];
+    outptr1[outIdx1 + bOff] = rangeLimit[y + cblue + rangeLimitBase];
+    if (alphaOff >= 0) outptr1[outIdx1 + alphaOff] = maxSample;
+    outIdx1 += pixelSize;
+
+    y = inptr01[inIdx1++];
+    outptr1[outIdx1 + rOff] = rangeLimit[y + cred + rangeLimitBase];
+    outptr1[outIdx1 + gOff] = rangeLimit[y + cgreen + rangeLimitBase];
+    outptr1[outIdx1 + bOff] = rangeLimit[y + cblue + rangeLimitBase];
+    if (alphaOff >= 0) outptr1[outIdx1 + alphaOff] = maxSample;
+    outIdx1 += pixelSize;
+  }
+
+  // If image width is odd, do the last output column separately
+  if ((cinfo.outputWidth & 1) != 0) {
+    final cb = inptr1[chromaIdx];
+    final cr = inptr2[chromaIdx];
+    final cred = crRTab[cr];
+    final cgreen = (cbGTab[cb] + crGTab[cr]) >> _scaleBits;
+    final cblue = cbBTab[cb];
+
+    int y = inptr00[inIdx0];
+    outptr0[outIdx0 + rOff] = rangeLimit[y + cred + rangeLimitBase];
+    outptr0[outIdx0 + gOff] = rangeLimit[y + cgreen + rangeLimitBase];
+    outptr0[outIdx0 + bOff] = rangeLimit[y + cblue + rangeLimitBase];
+    if (alphaOff >= 0) outptr0[outIdx0 + alphaOff] = maxSample;
+
+    y = inptr01[inIdx1];
+    outptr1[outIdx1 + rOff] = rangeLimit[y + cred + rangeLimitBase];
+    outptr1[outIdx1 + gOff] = rangeLimit[y + cgreen + rangeLimitBase];
+    outptr1[outIdx1 + bOff] = rangeLimit[y + cblue + rangeLimitBase];
+    if (alphaOff >= 0) outptr1[outIdx1 + alphaOff] = maxSample;
+  }
+}
+
+// Per-colorspace wrappers (mirror the jdmrgext.c per-format compiles)
+
+void _extrgbH2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
+        int inRowGroupCtr, JSampArray outputBuf) =>
+    _h2v1MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
+        extRgbRed, extRgbGreen, extRgbBlue, extRgbPixelSize, -1);
+
+void _extrgbxH2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
+        int inRowGroupCtr, JSampArray outputBuf) =>
+    _h2v1MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
+        extRgbxRed, extRgbxGreen, extRgbxBlue, extRgbxPixelSize, 3);
+
+void _extbgrH2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
+        int inRowGroupCtr, JSampArray outputBuf) =>
+    _h2v1MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
+        extBgrRed, extBgrGreen, extBgrBlue, extBgrPixelSize, -1);
+
+void _extbgrxH2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
+        int inRowGroupCtr, JSampArray outputBuf) =>
+    _h2v1MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
+        extBgrxRed, extBgrxGreen, extBgrxBlue, extBgrxPixelSize, 3);
+
+void _extxbgrH2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
+        int inRowGroupCtr, JSampArray outputBuf) =>
+    _h2v1MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
+        extXbgrRed, extXbgrGreen, extXbgrBlue, extXbgrPixelSize, 0);
+
+void _extxrgbH2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
+        int inRowGroupCtr, JSampArray outputBuf) =>
+    _h2v1MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
+        extXrgbRed, extXrgbGreen, extXrgbBlue, extXrgbPixelSize, 0);
+
+void _extrgbH2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
+        int inRowGroupCtr, JSampArray outputBuf) =>
+    _h2v2MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
+        extRgbRed, extRgbGreen, extRgbBlue, extRgbPixelSize, -1);
+
+void _extrgbxH2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
+        int inRowGroupCtr, JSampArray outputBuf) =>
+    _h2v2MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
+        extRgbxRed, extRgbxGreen, extRgbxBlue, extRgbxPixelSize, 3);
+
+void _extbgrH2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
+        int inRowGroupCtr, JSampArray outputBuf) =>
+    _h2v2MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
+        extBgrRed, extBgrGreen, extBgrBlue, extBgrPixelSize, -1);
+
+void _extbgrxH2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
+        int inRowGroupCtr, JSampArray outputBuf) =>
+    _h2v2MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
+        extBgrxRed, extBgrxGreen, extBgrxBlue, extBgrxPixelSize, 3);
+
+void _extxbgrH2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
+        int inRowGroupCtr, JSampArray outputBuf) =>
+    _h2v2MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
+        extXbgrRed, extXbgrGreen, extXbgrBlue, extXbgrPixelSize, 0);
+
+void _extxrgbH2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
+        int inRowGroupCtr, JSampArray outputBuf) =>
+    _h2v2MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
+        extXrgbRed, extXrgbGreen, extXrgbBlue, extXrgbPixelSize, 0);
+
+// ============================================================
+// RGB565 merged upsampling (ports jdmrg565.c)
+// ============================================================
+
+void _h2v1MergedUpsample565Internal(
+    JpegDecompress cinfo,
+    JSampImage inputBuf,
+    int inRowGroupCtr,
+    JSampArray outputBuf,
+    int Function(int, int, int) packShort565) {
+  final upsample = cinfo.upsample as MyMergedUpsampler;
+  final List<int> rangeLimit = cinfo.sampleRangeLimit!;
+  final int rangeLimitBase = cinfo.sampleRangeLimitBase;
+  final List<int> crRTab = upsample.crRTab!;
+  final List<int> cbBTab = upsample.cbBTab!;
+  final List<int> crGTab = upsample.crGTab!;
+  final List<int> cbGTab = upsample.cbGTab!;
+
+  final JSampRow inptr0 = inputBuf[0][inRowGroupCtr];
+  final JSampRow inptr1 = inputBuf[1][inRowGroupCtr];
+  final JSampRow inptr2 = inputBuf[2][inRowGroupCtr];
+  final JSampRow outptr = outputBuf[0];
+
+  int lumIdx = 0;
+  int chromaIdx = 0;
+  int op = 0;
+  for (int col = cinfo.outputWidth >> 1; col > 0; col--) {
+    final cb = inptr1[chromaIdx];
+    final cr = inptr2[chromaIdx];
+    chromaIdx++;
+    final cred = crRTab[cr];
+    final cgreen = (cbGTab[cb] + crGTab[cr]) >> _scaleBits;
+    final cblue = cbBTab[cb];
+
+    int y = inptr0[lumIdx++];
+    int r = rangeLimit[y + cred + rangeLimitBase];
+    int g = rangeLimit[y + cgreen + rangeLimitBase];
+    int b = rangeLimit[y + cblue + rangeLimitBase];
+    final int rgb = packShort565(r, g, b);
+
+    y = inptr0[lumIdx++];
+    r = rangeLimit[y + cred + rangeLimitBase];
+    g = rangeLimit[y + cgreen + rangeLimitBase];
+    b = rangeLimit[y + cblue + rangeLimitBase];
+    final int rgb2 = packShort565(r, g, b);
+
+    outptr[op++] = rgb & 0xFF;
+    outptr[op++] = (rgb >> 8) & 0xFF;
+    outptr[op++] = rgb2 & 0xFF;
+    outptr[op++] = (rgb2 >> 8) & 0xFF;
+  }
+
+  if ((cinfo.outputWidth & 1) != 0) {
+    final cb = inptr1[chromaIdx];
+    final cr = inptr2[chromaIdx];
+    final cred = crRTab[cr];
+    final cgreen = (cbGTab[cb] + crGTab[cr]) >> _scaleBits;
+    final cblue = cbBTab[cb];
+    final y = inptr0[lumIdx];
+    final r = rangeLimit[y + cred + rangeLimitBase];
+    final g = rangeLimit[y + cgreen + rangeLimitBase];
+    final b = rangeLimit[y + cblue + rangeLimitBase];
+    final int rgb = packShort565(r, g, b);
+    outptr[op++] = rgb & 0xFF;
+    outptr[op++] = (rgb >> 8) & 0xFF;
+  }
+}
+
+void _h2v1MergedUpsample565DInternal(
+    JpegDecompress cinfo,
+    JSampImage inputBuf,
+    int inRowGroupCtr,
+    JSampArray outputBuf,
+    int Function(int, int, int) packShort565) {
+  final upsample = cinfo.upsample as MyMergedUpsampler;
+  final List<int> rangeLimit = cinfo.sampleRangeLimit!;
+  final int rangeLimitBase = cinfo.sampleRangeLimitBase;
+  final List<int> crRTab = upsample.crRTab!;
+  final List<int> cbBTab = upsample.cbBTab!;
+  final List<int> crGTab = upsample.crGTab!;
+  final List<int> cbGTab = upsample.cbGTab!;
+  int d0 = ditherMatrix[cinfo.outputScanline & ditherMask];
+
+  final JSampRow inptr0 = inputBuf[0][inRowGroupCtr];
+  final JSampRow inptr1 = inputBuf[1][inRowGroupCtr];
+  final JSampRow inptr2 = inputBuf[2][inRowGroupCtr];
+  final JSampRow outptr = outputBuf[0];
+
+  int lumIdx = 0;
+  int chromaIdx = 0;
+  int op = 0;
+  for (int col = cinfo.outputWidth >> 1; col > 0; col--) {
+    final cb = inptr1[chromaIdx];
+    final cr = inptr2[chromaIdx];
+    chromaIdx++;
+    final cred = crRTab[cr];
+    final cgreen = (cbGTab[cb] + crGTab[cr]) >> _scaleBits;
+    final cblue = cbBTab[cb];
+
+    int y = inptr0[lumIdx++];
+    int r = rangeLimit[dither565R(y + cred, d0) + rangeLimitBase];
+    int g = rangeLimit[dither565G(y + cgreen, d0) + rangeLimitBase];
+    int b = rangeLimit[dither565B(y + cblue, d0) + rangeLimitBase];
+    d0 = ditherRotate(d0);
+    final int rgb = packShort565(r, g, b);
+
+    y = inptr0[lumIdx++];
+    r = rangeLimit[dither565R(y + cred, d0) + rangeLimitBase];
+    g = rangeLimit[dither565G(y + cgreen, d0) + rangeLimitBase];
+    b = rangeLimit[dither565B(y + cblue, d0) + rangeLimitBase];
+    d0 = ditherRotate(d0);
+    final int rgb2 = packShort565(r, g, b);
+
+    outptr[op++] = rgb & 0xFF;
+    outptr[op++] = (rgb >> 8) & 0xFF;
+    outptr[op++] = rgb2 & 0xFF;
+    outptr[op++] = (rgb2 >> 8) & 0xFF;
+  }
+
+  if ((cinfo.outputWidth & 1) != 0) {
+    final cb = inptr1[chromaIdx];
+    final cr = inptr2[chromaIdx];
+    final cred = crRTab[cr];
+    final cgreen = (cbGTab[cb] + crGTab[cr]) >> _scaleBits;
+    final cblue = cbBTab[cb];
+    final y = inptr0[lumIdx];
+    final r = rangeLimit[dither565R(y + cred, d0) + rangeLimitBase];
+    final g = rangeLimit[dither565G(y + cgreen, d0) + rangeLimitBase];
+    final b = rangeLimit[dither565B(y + cblue, d0) + rangeLimitBase];
+    final int rgb = packShort565(r, g, b);
+    outptr[op++] = rgb & 0xFF;
+    outptr[op++] = (rgb >> 8) & 0xFF;
+  }
+}
+
+void _h2v2MergedUpsample565Internal(
+    JpegDecompress cinfo,
+    JSampImage inputBuf,
+    int inRowGroupCtr,
+    JSampArray outputBuf,
+    int Function(int, int, int) packShort565) {
+  final upsample = cinfo.upsample as MyMergedUpsampler;
+  final List<int> rangeLimit = cinfo.sampleRangeLimit!;
+  final int rangeLimitBase = cinfo.sampleRangeLimitBase;
+  final List<int> crRTab = upsample.crRTab!;
+  final List<int> cbBTab = upsample.cbBTab!;
+  final List<int> crGTab = upsample.crGTab!;
+  final List<int> cbGTab = upsample.cbGTab!;
+
+  final JSampRow inptr00 = inputBuf[0][inRowGroupCtr * 2];
+  final JSampRow inptr01 = inputBuf[0][inRowGroupCtr * 2 + 1];
+  final JSampRow inptr1 = inputBuf[1][inRowGroupCtr];
+  final JSampRow inptr2 = inputBuf[2][inRowGroupCtr];
+  final JSampRow outptr0 = outputBuf[0];
+  final JSampRow outptr1 = outputBuf[1];
+
+  int inIdx0 = 0;
+  int inIdx1 = 0;
+  int chromaIdx = 0;
+  int op0 = 0;
+  int op1 = 0;
+  for (int col = cinfo.outputWidth >> 1; col > 0; col--) {
+    final cb = inptr1[chromaIdx];
+    final cr = inptr2[chromaIdx];
+    chromaIdx++;
+    final cred = crRTab[cr];
+    final cgreen = (cbGTab[cb] + crGTab[cr]) >> _scaleBits;
+    final cblue = cbBTab[cb];
+
+    int y = inptr00[inIdx0++];
+    int r = rangeLimit[y + cred + rangeLimitBase];
+    int g = rangeLimit[y + cgreen + rangeLimitBase];
+    int b = rangeLimit[y + cblue + rangeLimitBase];
+    int rgb = packShort565(r, g, b);
+
+    y = inptr00[inIdx0++];
+    r = rangeLimit[y + cred + rangeLimitBase];
+    g = rangeLimit[y + cgreen + rangeLimitBase];
+    b = rangeLimit[y + cblue + rangeLimitBase];
+    int rgb2 = packShort565(r, g, b);
+
+    outptr0[op0++] = rgb & 0xFF;
+    outptr0[op0++] = (rgb >> 8) & 0xFF;
+    outptr0[op0++] = rgb2 & 0xFF;
+    outptr0[op0++] = (rgb2 >> 8) & 0xFF;
+
+    y = inptr01[inIdx1++];
+    r = rangeLimit[y + cred + rangeLimitBase];
+    g = rangeLimit[y + cgreen + rangeLimitBase];
+    b = rangeLimit[y + cblue + rangeLimitBase];
+    rgb = packShort565(r, g, b);
+
+    y = inptr01[inIdx1++];
+    r = rangeLimit[y + cred + rangeLimitBase];
+    g = rangeLimit[y + cgreen + rangeLimitBase];
+    b = rangeLimit[y + cblue + rangeLimitBase];
+    rgb2 = packShort565(r, g, b);
+
+    outptr1[op1++] = rgb & 0xFF;
+    outptr1[op1++] = (rgb >> 8) & 0xFF;
+    outptr1[op1++] = rgb2 & 0xFF;
+    outptr1[op1++] = (rgb2 >> 8) & 0xFF;
+  }
+
+  if ((cinfo.outputWidth & 1) != 0) {
+    final cb = inptr1[chromaIdx];
+    final cr = inptr2[chromaIdx];
+    final cred = crRTab[cr];
+    final cgreen = (cbGTab[cb] + crGTab[cr]) >> _scaleBits;
+    final cblue = cbBTab[cb];
+
+    int y = inptr00[inIdx0];
+    int r = rangeLimit[y + cred + rangeLimitBase];
+    int g = rangeLimit[y + cgreen + rangeLimitBase];
+    int b = rangeLimit[y + cblue + rangeLimitBase];
+    int rgb = packShort565(r, g, b);
+    outptr0[op0++] = rgb & 0xFF;
+    outptr0[op0++] = (rgb >> 8) & 0xFF;
+
+    y = inptr01[inIdx1];
+    r = rangeLimit[y + cred + rangeLimitBase];
+    g = rangeLimit[y + cgreen + rangeLimitBase];
+    b = rangeLimit[y + cblue + rangeLimitBase];
+    rgb = packShort565(r, g, b);
+    outptr1[op1++] = rgb & 0xFF;
+    outptr1[op1++] = (rgb >> 8) & 0xFF;
+  }
+}
+
+void _h2v2MergedUpsample565DInternal(
+    JpegDecompress cinfo,
+    JSampImage inputBuf,
+    int inRowGroupCtr,
+    JSampArray outputBuf,
+    int Function(int, int, int) packShort565) {
+  final upsample = cinfo.upsample as MyMergedUpsampler;
+  final List<int> rangeLimit = cinfo.sampleRangeLimit!;
+  final int rangeLimitBase = cinfo.sampleRangeLimitBase;
+  final List<int> crRTab = upsample.crRTab!;
+  final List<int> cbBTab = upsample.cbBTab!;
+  final List<int> crGTab = upsample.crGTab!;
+  final List<int> cbGTab = upsample.cbGTab!;
+  int d0 = ditherMatrix[cinfo.outputScanline & ditherMask];
+  int d1 = ditherMatrix[(cinfo.outputScanline + 1) & ditherMask];
+
+  final JSampRow inptr00 = inputBuf[0][inRowGroupCtr * 2];
+  final JSampRow inptr01 = inputBuf[0][inRowGroupCtr * 2 + 1];
+  final JSampRow inptr1 = inputBuf[1][inRowGroupCtr];
+  final JSampRow inptr2 = inputBuf[2][inRowGroupCtr];
+  final JSampRow outptr0 = outputBuf[0];
+  final JSampRow outptr1 = outputBuf[1];
+
+  int inIdx0 = 0;
+  int inIdx1 = 0;
+  int chromaIdx = 0;
+  int op0 = 0;
+  int op1 = 0;
+  for (int col = cinfo.outputWidth >> 1; col > 0; col--) {
+    final cb = inptr1[chromaIdx];
+    final cr = inptr2[chromaIdx];
+    chromaIdx++;
+    final cred = crRTab[cr];
+    final cgreen = (cbGTab[cb] + crGTab[cr]) >> _scaleBits;
+    final cblue = cbBTab[cb];
+
+    int y = inptr00[inIdx0++];
+    int r = rangeLimit[dither565R(y + cred, d0) + rangeLimitBase];
+    int g = rangeLimit[dither565G(y + cgreen, d0) + rangeLimitBase];
+    int b = rangeLimit[dither565B(y + cblue, d0) + rangeLimitBase];
+    d0 = ditherRotate(d0);
+    int rgb = packShort565(r, g, b);
+
+    y = inptr00[inIdx0++];
+    r = rangeLimit[dither565R(y + cred, d0) + rangeLimitBase];
+    g = rangeLimit[dither565G(y + cgreen, d0) + rangeLimitBase];
+    b = rangeLimit[dither565B(y + cblue, d0) + rangeLimitBase];
+    d0 = ditherRotate(d0);
+    int rgb2 = packShort565(r, g, b);
+
+    outptr0[op0++] = rgb & 0xFF;
+    outptr0[op0++] = (rgb >> 8) & 0xFF;
+    outptr0[op0++] = rgb2 & 0xFF;
+    outptr0[op0++] = (rgb2 >> 8) & 0xFF;
+
+    y = inptr01[inIdx1++];
+    r = rangeLimit[dither565R(y + cred, d1) + rangeLimitBase];
+    g = rangeLimit[dither565G(y + cgreen, d1) + rangeLimitBase];
+    b = rangeLimit[dither565B(y + cblue, d1) + rangeLimitBase];
+    d1 = ditherRotate(d1);
+    rgb = packShort565(r, g, b);
+
+    y = inptr01[inIdx1++];
+    r = rangeLimit[dither565R(y + cred, d1) + rangeLimitBase];
+    g = rangeLimit[dither565G(y + cgreen, d1) + rangeLimitBase];
+    b = rangeLimit[dither565B(y + cblue, d1) + rangeLimitBase];
+    d1 = ditherRotate(d1);
+    rgb2 = packShort565(r, g, b);
+
+    outptr1[op1++] = rgb & 0xFF;
+    outptr1[op1++] = (rgb >> 8) & 0xFF;
+    outptr1[op1++] = rgb2 & 0xFF;
+    outptr1[op1++] = (rgb2 >> 8) & 0xFF;
+  }
+
+  if ((cinfo.outputWidth & 1) != 0) {
+    final cb = inptr1[chromaIdx];
+    final cr = inptr2[chromaIdx];
+    final cred = crRTab[cr];
+    final cgreen = (cbGTab[cb] + crGTab[cr]) >> _scaleBits;
+    final cblue = cbBTab[cb];
+
+    int y = inptr00[inIdx0];
+    int r = rangeLimit[dither565R(y + cred, d0) + rangeLimitBase];
+    int g = rangeLimit[dither565G(y + cgreen, d0) + rangeLimitBase];
+    int b = rangeLimit[dither565B(y + cblue, d0) + rangeLimitBase];
+    int rgb = packShort565(r, g, b);
+    outptr0[op0++] = rgb & 0xFF;
+    outptr0[op0++] = (rgb >> 8) & 0xFF;
+
+    y = inptr01[inIdx1];
+    r = rangeLimit[dither565R(y + cred, d1) + rangeLimitBase];
+    g = rangeLimit[dither565G(y + cgreen, d1) + rangeLimitBase];
+    b = rangeLimit[dither565B(y + cblue, d1) + rangeLimitBase];
+    rgb = packShort565(r, g, b);
+    outptr1[op1++] = rgb & 0xFF;
+    outptr1[op1++] = (rgb >> 8) & 0xFF;
+  }
+}
+
+// RGB565 dispatch (endianness pattern mirrors jdmerge.c / jdcolor.dart)
+
+void _h2v1MergedUpsample565(JpegDecompress cinfo, JSampImage inputBuf,
+    int inRowGroupCtr, JSampArray outputBuf) {
+  _h2v1MergedUpsample565Internal(cinfo, inputBuf, inRowGroupCtr, outputBuf,
+      isBigEndian() ? packShort565Be : packShort565Le);
+}
+
+void _h2v1MergedUpsample565D(JpegDecompress cinfo, JSampImage inputBuf,
+    int inRowGroupCtr, JSampArray outputBuf) {
+  _h2v1MergedUpsample565DInternal(cinfo, inputBuf, inRowGroupCtr, outputBuf,
+      isBigEndian() ? packShort565Be : packShort565Le);
+}
+
+void _h2v2MergedUpsample565(JpegDecompress cinfo, JSampImage inputBuf,
+    int inRowGroupCtr, JSampArray outputBuf) {
+  _h2v2MergedUpsample565Internal(cinfo, inputBuf, inRowGroupCtr, outputBuf,
+      isBigEndian() ? packShort565Be : packShort565Le);
+}
+
+void _h2v2MergedUpsample565D(JpegDecompress cinfo, JSampImage inputBuf,
+    int inRowGroupCtr, JSampArray outputBuf) {
+  _h2v2MergedUpsample565DInternal(cinfo, inputBuf, inRowGroupCtr, outputBuf,
+      isBigEndian() ? packShort565Be : packShort565Le);
+}
+
+// ============================================================
 // merged_2v_upsample — control routine for 2:1 vertical
 // ============================================================
 
@@ -293,7 +889,10 @@ void _merged2vUpsample(
 
   if (upsample.spareFull) {
     // If we have a spare row saved from a previous cycle, just return it.
-    final size = upsample.outRowWidth;
+    int size = upsample.outRowWidth;
+    if (cinfo.outColorSpace == JColorSpace.rgb565) {
+      size = cinfo.outputWidth * 2;
+    }
     jcopySampleRows(
         [upsample.spareRow!], 0, [outputBuf[outRowCtr[0]]], 0, 1, size);
     numRows = 1;
@@ -378,29 +977,36 @@ void jinitMergedUpsampler(JpegDecompress cinfo) {
     // Select the upmethod based on output color space
     switch (cinfo.outColorSpace) {
       case JColorSpace.extRgb:
-        upsample.upmethod = _h2v2MergedUpsample;
+        upsample.upmethod = _extrgbH2v2MergedUpsample;
         break;
       case JColorSpace.extRgbx:
       case JColorSpace.extRgba:
-        upsample.upmethod = _h2v2MergedUpsample;
+        upsample.upmethod = _extrgbxH2v2MergedUpsample;
         break;
       case JColorSpace.extBgr:
-        upsample.upmethod = _h2v2MergedUpsample;
+        upsample.upmethod = _extbgrH2v2MergedUpsample;
         break;
       case JColorSpace.extBgrx:
       case JColorSpace.extBgra:
-        upsample.upmethod = _h2v2MergedUpsample;
+        upsample.upmethod = _extbgrxH2v2MergedUpsample;
         break;
       case JColorSpace.extXbgr:
       case JColorSpace.extAbgr:
-        upsample.upmethod = _h2v2MergedUpsample;
+        upsample.upmethod = _extxbgrH2v2MergedUpsample;
         break;
       case JColorSpace.extXrgb:
       case JColorSpace.extArgb:
-        upsample.upmethod = _h2v2MergedUpsample;
+        upsample.upmethod = _extxrgbH2v2MergedUpsample;
         break;
       default:
         upsample.upmethod = _h2v2MergedUpsample;
+    }
+    if (cinfo.outColorSpace == JColorSpace.rgb565) {
+      if (cinfo.ditherMode != JDitherMode.none) {
+        upsample.upmethod = _h2v2MergedUpsample565D;
+      } else {
+        upsample.upmethod = _h2v2MergedUpsample565;
+      }
     }
 
     // Allocate a spare row buffer (Uint16List so row copies take the
@@ -412,29 +1018,36 @@ void jinitMergedUpsampler(JpegDecompress cinfo) {
     // Select the upmethod based on output color space
     switch (cinfo.outColorSpace) {
       case JColorSpace.extRgb:
-        upsample.upmethod = _h2v1MergedUpsample;
+        upsample.upmethod = _extrgbH2v1MergedUpsample;
         break;
       case JColorSpace.extRgbx:
       case JColorSpace.extRgba:
-        upsample.upmethod = _h2v1MergedUpsample;
+        upsample.upmethod = _extrgbxH2v1MergedUpsample;
         break;
       case JColorSpace.extBgr:
-        upsample.upmethod = _h2v1MergedUpsample;
+        upsample.upmethod = _extbgrH2v1MergedUpsample;
         break;
       case JColorSpace.extBgrx:
       case JColorSpace.extBgra:
-        upsample.upmethod = _h2v1MergedUpsample;
+        upsample.upmethod = _extbgrxH2v1MergedUpsample;
         break;
       case JColorSpace.extXbgr:
       case JColorSpace.extAbgr:
-        upsample.upmethod = _h2v1MergedUpsample;
+        upsample.upmethod = _extxbgrH2v1MergedUpsample;
         break;
       case JColorSpace.extXrgb:
       case JColorSpace.extArgb:
-        upsample.upmethod = _h2v1MergedUpsample;
+        upsample.upmethod = _extxrgbH2v1MergedUpsample;
         break;
       default:
         upsample.upmethod = _h2v1MergedUpsample;
+    }
+    if (cinfo.outColorSpace == JColorSpace.rgb565) {
+      if (cinfo.ditherMode != JDitherMode.none) {
+        upsample.upmethod = _h2v1MergedUpsample565D;
+      } else {
+        upsample.upmethod = _h2v1MergedUpsample565;
+      }
     }
 
     // No spare row needed

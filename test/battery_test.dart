@@ -38,6 +38,7 @@ import '../tool/dec_partial.dart' as dec_partial;
 import '../tool/dec_quant.dart' as dec_quant;
 import '../tool/dec_stream.dart' as dec_stream;
 import '../tool/enc.dart' as enc_tool;
+import '../tool/ext.dart' as ext_tool;
 import '../tool/icc_extract.dart' as icc_tool;
 import '../tool/tran.dart' as tran_tool;
 
@@ -130,6 +131,170 @@ void _expectFilesEqual(String refPath, String outPath) {
       fail('$outPath: differs from reference at byte $i');
     }
   }
+}
+
+void _expectBytesEqual(List<int> ref, List<int> out, String what) {
+  if (ref.length != out.length) {
+    fail('$what: length ${out.length} != reference ${ref.length}');
+  }
+  for (int i = 0; i < ref.length; i++) {
+    if (ref[i] != out[i]) {
+      fail('$what: differs from reference at byte $i');
+    }
+  }
+}
+
+// ============================================================
+// Extended pixel formats — layouts and PNM helpers
+// ============================================================
+
+// space -> (colorspace, pixelSize, rOff, gOff, bOff, alphaOff); alpha/X
+// positions get _MAXJSAMPLE on decode and are ignored on encode
+// (jmorecfg.h EXT_* offsets).
+const Map<String, (JColorSpace, int, int, int, int, int)> _extLayouts = {
+  'extrgb': (JColorSpace.extRgb, 3, 0, 1, 2, -1),
+  'extrgbx': (JColorSpace.extRgbx, 4, 0, 1, 2, 3),
+  'extbgr': (JColorSpace.extBgr, 3, 2, 1, 0, -1),
+  'extbgrx': (JColorSpace.extBgrx, 4, 2, 1, 0, 3),
+  'extxbgr': (JColorSpace.extXbgr, 4, 3, 2, 1, 0),
+  'extxrgb': (JColorSpace.extXrgb, 4, 1, 2, 3, 0),
+  'extrgba': (JColorSpace.extRgba, 4, 0, 1, 2, 3),
+  'extbgra': (JColorSpace.extBgra, 4, 2, 1, 0, 3),
+  'extabgr': (JColorSpace.extAbgr, 4, 3, 2, 1, 0),
+  'extargb': (JColorSpace.extArgb, 4, 1, 2, 3, 0),
+};
+
+typedef _Pnm = ({int w, int h, int ncomp, int maxval, Uint16List samples});
+
+/// Parse a djpeg-written PNM (P5/P6, no comments, 2-byte BE when
+/// maxval > 255).
+_Pnm _parsePnm(Uint8List bytes) {
+  int pos = 0;
+  String token() {
+    while (bytes[pos] == 0x20 || bytes[pos] == 0x0A || bytes[pos] == 0x0D ||
+        bytes[pos] == 0x09) {
+      pos++;
+    }
+    final start = pos;
+    while (bytes[pos] != 0x20 && bytes[pos] != 0x0A && bytes[pos] != 0x0D &&
+        bytes[pos] != 0x09) {
+      pos++;
+    }
+    return ascii.decode(bytes.sublist(start, pos));
+  }
+
+  final magic = token();
+  final ncomp = magic == 'P6' ? 3 : 1;
+  final w = int.parse(token());
+  final h = int.parse(token());
+  final maxval = int.parse(token());
+  pos++; // single whitespace after maxval
+  final samples = Uint16List(w * h * ncomp);
+  if (maxval > 255) {
+    for (int i = 0; i < samples.length; i++) {
+      samples[i] = (bytes[pos] << 8) | bytes[pos + 1];
+      pos += 2;
+    }
+  } else {
+    for (int i = 0; i < samples.length; i++) {
+      samples[i] = bytes[pos++];
+    }
+  }
+  return (w: w, h: h, ncomp: ncomp, maxval: maxval, samples: samples);
+}
+
+/// Build the raw dump tool/ext.dart must produce for [space] from a djpeg
+/// PNM reference of the same decode (plain RGB or grayscale): the extended
+/// formats are the reference pixels re-ordered with maxval in the alpha/X
+/// slot, and non-dithered RGB565 packs them ((r<<8)&0xF800 | (g<<3)&0x7E0 |
+/// b>>3, little-endian).
+Uint8List _expectedExtDump(String refPnmPath, String space) {
+  final pnm = _parsePnm(File(refPnmPath).readAsBytesSync());
+  final is565 = space == 'rgb565';
+  final ps = is565 ? 3 : _extLayouts[space]!.$2;
+  final header = ascii.encode('RAW ${pnm.w} ${pnm.h} $ps ${pnm.maxval}\n');
+  final bytesPerSample = pnm.maxval > 255 ? 2 : 1;
+  final npix = pnm.w * pnm.h;
+  final body = Uint8List(
+      is565 ? npix * 2 : npix * ps * bytesPerSample);
+  int op = 0;
+  for (int i = 0; i < npix; i++) {
+    final int r = pnm.samples[i * pnm.ncomp];
+    final int g = pnm.ncomp == 3 ? pnm.samples[i * 3 + 1] : r;
+    final int b = pnm.ncomp == 3 ? pnm.samples[i * 3 + 2] : r;
+    if (is565) {
+      final v = ((r << 8) & 0xF800) | ((g << 3) & 0x7E0) | (b >> 3);
+      body[op++] = v & 0xFF;
+      body[op++] = (v >> 8) & 0xFF;
+    } else {
+      final (_, _, rOff, gOff, bOff, aOff) = _extLayouts[space]!;
+      final pix = List<int>.filled(ps, 0);
+      pix[rOff] = r;
+      pix[gOff] = g;
+      pix[bOff] = b;
+      if (aOff >= 0) pix[aOff] = pnm.maxval;
+      for (int c = 0; c < ps; c++) {
+        if (bytesPerSample == 2) {
+          body[op++] = (pix[c] >> 8) & 0xFF;
+          body[op++] = pix[c] & 0xFF;
+        } else {
+          body[op++] = pix[c];
+        }
+      }
+    }
+  }
+  final out = Uint8List(header.length + body.length);
+  out.setRange(0, header.length, header);
+  out.setRange(header.length, out.length, body);
+  return out;
+}
+
+/// Encode a PPM through the library with extended-layout input rows.
+/// The alpha/X slots are filled with rotating garbage — the encoder must
+/// ignore them.  [target]: 'ycc' (default), 'gray', or 'rgb'.
+Uint8List _encodeExtFromPpm(String ppmPath, String space,
+    {String target = 'ycc', int quality = 85, int precision = 8}) {
+  final (cs, ps, rOff, gOff, bOff, aOff) = _extLayouts[space]!;
+  final pnm = _parsePnm(File(ppmPath).readAsBytesSync());
+
+  final cinfo = JpegCompress();
+  cinfo.err = jpegStdError();
+  jpegCreateCompress(cinfo);
+  jpegMemDest(cinfo, 1 << 20);
+  cinfo.imageWidth = pnm.w;
+  cinfo.imageHeight = pnm.h;
+  cinfo.inputComponents = ps;
+  cinfo.inColorSpace = cs;
+  cinfo.dataPrecision = precision;
+  jpegSetDefaults(cinfo);
+  if (target == 'gray') {
+    jpegSetColorspace(cinfo, JColorSpace.grayscale);
+  } else if (target == 'rgb') {
+    jpegSetColorspace(cinfo, JColorSpace.rgb);
+  }
+  jpegSetQuality(cinfo, quality, false);
+
+  jpegStartCompress(cinfo, true);
+  final row = precision == 8 ? Uint8List(pnm.w * ps) : Uint16List(pnm.w * ps);
+  int garbage = 0;
+  while (cinfo.nextScanline < cinfo.imageHeight) {
+    final y = cinfo.nextScanline;
+    for (int x = 0; x < pnm.w; x++) {
+      final base = (y * pnm.w + x) * 3;
+      row[x * ps + rOff] = pnm.samples[base];
+      row[x * ps + gOff] = pnm.samples[base + 1];
+      row[x * ps + bOff] = pnm.samples[base + 2];
+      if (aOff >= 0) {
+        garbage = (garbage * 17 + 3) & pnm.maxval;
+        row[x * ps + aOff] = garbage;
+      }
+    }
+    jpegWriteScanlines(cinfo, [row], 1);
+  }
+  jpegFinishCompress(cinfo);
+  final bytes = jpegMemDestGetBuffer(cinfo);
+  jpegDestroyCompress(cinfo);
+  return bytes;
 }
 
 // ============================================================
@@ -665,6 +830,118 @@ void main() {
       tran_tool.main(
           [_p('ycck_t.jpg'), _p('dt_cmyk_pr.jpg'), '-progressive']);
       _expectFilesEqual(_p('jt_cmyk_pr.jpg'), _p('dt_cmyk_pr.jpg'));
+    });
+  });
+
+  group('extended pixel formats / RGB565 battery', () {
+    // The full matrix (all EXT_* spaces x fancy/merged h2v1+h2v2 x dithered
+    // RGB565 x multi-row reads x scaling x 8/12-bit, 236 cases) was
+    // verified byte-identical against a C reference driver (tool/cext.c,
+    // built on the no-SIMD 3.2.0 static lib) paired with tool/ext.dart.
+    // In-tree we keep the checks that need only PATH tools, derived from
+    // djpeg references: an extended-format decode must equal the plain
+    // RGB/gray djpeg output re-ordered with maxval alpha/X fill (the C
+    // routines are the same math with different store offsets), and
+    // non-dithered RGB565 must equal the same pixels packed 5-6-5
+    // little-endian.  Dithered RGB565 adds to the pre-clamp sums, so it
+    // cannot be derived from a djpeg reference and stays with the C-driver
+    // battery.  Merged-path cases (nosmooth) pin the jdmrgext.c/jdmrg565.c
+    // ports against djpeg -nosmooth references — jdmerge.dart previously
+    // routed every extended format through the plain-RGB routine.
+    void expectExtDecode(String name, String jpg, String refPnm, String space,
+        List<String> extra) {
+      ext_tool.main(['dec', _p(jpg), _p('ext_$name.raw'), space, ...extra]);
+      _expectBytesEqual(_expectedExtDump(_p(refPnm), space),
+          File(_p('ext_$name.raw')).readAsBytesSync(), 'ext_$name');
+    }
+
+    // Fancy upsampling (plain upsampler + jdcolor converters), 420 source.
+    for (final space in [..._extLayouts.keys, 'rgb565']) {
+      test('fancy420_$space', () {
+        expectExtDecode('f420_$space', 'base420.jpg', 'ref_base420.pnm',
+            space, space == 'rgb565' ? ['dither', 'none'] : []);
+      });
+    }
+
+    // Merged upsampling (h2v2 with spare row, h2v1), even and odd dims.
+    for (final space in ['extrgb', 'extbgra', 'extxrgb', 'extabgr', 'rgb565']) {
+      test('merged420_$space', () {
+        expectExtDecode('m420_$space', 'base420.jpg', 'ref_ns_base.pnm',
+            space, ['nosmooth', if (space == 'rgb565') ...['dither', 'none']]);
+      });
+    }
+    for (final space in ['extbgr', 'extrgba', 'rgb565']) {
+      test('merged422_$space', () {
+        expectExtDecode('m422_$space', 'base422.jpg', 'ref_ns_422.pnm',
+            space, ['nosmooth', if (space == 'rgb565') ...['dither', 'none']]);
+      });
+    }
+    test('merged_odd_dims', () {
+      _run('djpeg',
+          ['-nosmooth', '-outfile', _p('ref_ns_odd.pnm'), _p('odd.jpg')]);
+      expectExtDecode('modd_extbgra', 'odd.jpg', 'ref_ns_odd.pnm', 'extbgra',
+          ['nosmooth']);
+      expectExtDecode('modd_rgb565', 'odd.jpg', 'ref_ns_odd.pnm', 'rgb565',
+          ['nosmooth', 'dither', 'none']);
+    });
+
+    // Grayscale and RGB JPEG sources (gray->ext and rgb->ext converters).
+    for (final space in ['extrgba', 'extbgr', 'rgb565']) {
+      test('graysrc_$space', () {
+        expectExtDecode('gray_$space', 'gray.jpg', 'ref_gray.pnm', space,
+            space == 'rgb565' ? ['dither', 'none'] : []);
+      });
+    }
+    test('rgbsrc', () {
+      _run('cjpeg', ['-rgb', '-outfile', _p('rgbsrc.jpg'), _p('img.ppm')]);
+      _run('djpeg', ['-outfile', _p('ref_rgbsrc.pnm'), _p('rgbsrc.jpg')]);
+      for (final space in ['extbgrx', 'extargb', 'rgb565']) {
+        expectExtDecode('rgbsrc_$space', 'rgbsrc.jpg', 'ref_rgbsrc.pnm',
+            space, space == 'rgb565' ? ['dither', 'none'] : []);
+      }
+    });
+
+    // 12-bit extended output (fancy and merged), 2-byte BE dumps with
+    // 4095 alpha/X fill.
+    for (final space in ['extrgb', 'extbgra']) {
+      test('p12_fancy_$space', () {
+        expectExtDecode('p12f_$space', 'p12_q85.jpg', 'ref_p12_q85.pnm',
+            space, []);
+      });
+    }
+    test('p12_merged_extbgra', () {
+      expectExtDecode('p12m_extbgra', 'p12_q85.jpg', 'ref_ns_p12.pnm',
+          'extbgra', ['nosmooth']);
+    });
+
+    // Encode from extended-layout input: identical R/G/B with garbage in
+    // the alpha/X slots must produce the byte-identical cjpeg output of
+    // the plain-RGB equivalent.
+    for (final space in _extLayouts.keys) {
+      test('enc_$space', () {
+        _expectBytesEqual(File(_p('base420.jpg')).readAsBytesSync(),
+            _encodeExtFromPpm(_p('img.ppm'), space), 'enc_$space');
+      });
+    }
+    test('enc_gray_target', () {
+      _run('cjpeg',
+          ['-grayscale', '-outfile', _p('cjgray.jpg'), _p('img.ppm')]);
+      _expectBytesEqual(File(_p('cjgray.jpg')).readAsBytesSync(),
+          _encodeExtFromPpm(_p('img.ppm'), 'extbgra',
+              target: 'gray', quality: 75),
+          'enc_gray_target');
+    });
+    test('enc_rgb_target', () {
+      _run('cjpeg', ['-rgb', '-outfile', _p('cjrgb.jpg'), _p('img.ppm')]);
+      _expectBytesEqual(File(_p('cjrgb.jpg')).readAsBytesSync(),
+          _encodeExtFromPpm(_p('img.ppm'), 'extxbgr',
+              target: 'rgb', quality: 75),
+          'enc_rgb_target');
+    });
+    test('enc_p12_extbgra', () {
+      _expectBytesEqual(File(_p('p12_q85.jpg')).readAsBytesSync(),
+          _encodeExtFromPpm(_p('img12L.ppm'), 'extbgra', precision: 12),
+          'enc_p12_extbgra');
     });
   });
 

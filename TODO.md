@@ -1,6 +1,6 @@
 # TODO
 
-Status as of 2026-07-08.  "Verified" below means byte-for-byte identical
+Status as of 2026-07-09.  "Verified" below means byte-for-byte identical
 output compared against native libjpeg-turbo 3.1.4 (`djpeg`/`cjpeg`) on the
 test corpus (synthetic images in gray/4:4:4/4:2:2/4:4:0/4:2:0, even and odd
 dimensions, plus 10 real-world progressive photos).
@@ -287,20 +287,45 @@ inlining it into the five MCU routines (large, low value).  Anything
 further is diminishing returns; each step must be re-verified against
 the batteries (see `tool/dec_all.dart` and the battery workflow below).
 
+## Verified working — extended pixel formats / RGB565 (battery now 295 tests)
+
+- djpeg/cjpeg cannot exercise the `JCS_EXT_*` spaces or RGB565, so
+  verification pairs `tool/ext.dart` with `tool/cext.c` (C reference
+  driver on the no-SIMD 3.2.0 static lib, same pattern as ccmyk.c): given
+  the same arguments both produce byte-identical raw dumps (dec) and
+  JPEGs (enc).  236-case matrix, all byte-identical: every EXT_* space
+  plus RGB565 and plain RGB, decoded from YCbCr 420/422/440/444, gray,
+  and RGB-colorspace sources (even and odd dims, progressive), through
+  both the fancy path (jdcolor converters) and the merged path
+  (`-nosmooth`, h2v2 incl. spare-row reads and h2v1), RGB565 with dither
+  none/ordered/fs (default), multi-row reads (rows 2/3, exercising the
+  dither-state carry and the non-spare merged path), N/8 scaling, and
+  8/12-bit for the EXT spaces (12-bit alpha/X fill = 4095); encode from
+  every EXT_* layout incl. gray/RGB target colorspaces, 12-bit,
+  progressive/arithmetic/optimize.
+- Real gap fixed: `jdmerge.dart` mapped every extended format to the
+  plain-RGB routine (byte orderings other than RGB were wrong in the
+  merged path, no alpha fill) and had no RGB565 merged routines at all;
+  jdmrgext.c is now ported per-format and jdmrg565.c in full (h2v1/h2v2,
+  plain + ordered-dither incl. the per-row d0/d1 matrix rows), and the
+  2v control routine copies the spare row as `output_width * 2` bytes for
+  RGB565 as C does.  jdcolor.dart's ext/565 converters and jccolor.dart's
+  ext input converters were already complete and are now verified.
+- RGB565 12-bit is excluded: C compiles jdcol565.c at 12-bit but the
+  packing macros are only meaningful for 8-bit samples (the TurboJPEG API
+  gates RGB565 to 8-bit); the port mirrors C's structure and is verified
+  at 8-bit only.
+- In-tree battery (PATH tools only): ext decode == djpeg's plain
+  RGB/gray PNM re-ordered with maxval alpha/X fill, non-dithered RGB565
+  == the same pixels packed 5-6-5 LE (fancy + merged, gray/RGB sources,
+  12-bit incl. merged); ext encode with garbage in the alpha/X slots ==
+  cjpeg's byte-identical output for the plain-RGB equivalent (all 10
+  layouts, gray/RGB targets, 12-bit).  Dithered RGB565 has no
+  djpeg-derivable reference and stays with the C-driver battery.
+
 ## Known gaps / untested areas
 
-### Decompression
-
-- **RGB565 and extended pixel formats** (`extRgb`, `extBgra`, ...) —
-  untested; `jdmerge.dart` maps every extended format to the plain-RGB
-  routine, so byte orderings other than RGB are wrong in the merged path.
-
-### Compression
-
-- **Extended-format input** (`extRgb`, `extBgra`, ...) — untested (as on
-  the decode side).
-
-(Input smoothing is now verified: byte-identical to `cjpeg -smooth` across
+(Input smoothing is verified: byte-identical to `cjpeg -smooth` across
 factors 1..100, 420/444/422/440/411/gray, odd dims, progressive/optimize —
 56 cases.  Fixing it required porting C's context-row "fake buffer"
 wraparound in jcprepct and the ascending-column recurrence in
@@ -343,7 +368,9 @@ fullsize_smooth_downsample; `tool/enc.dart` gained `-smooth N`.)
   -DWITH_SIMD=0 -DENABLE_SHARED=0 && cmake --build <dir>`, then
   `cc tool/cdec_buf.c -I../libjpeg-turbo/src -I<dir> <dir>/libjpeg.a`),
   `dec_stream.dart` (chunk-fed suspending-source driver, also
-  -bufimage/-bufinc/-limit modes).
+  -bufimage/-bufinc/-limit modes),
+  `ext.dart` (extended-format/RGB565 driver; pairs with `cext.c`, the C
+  reference driver built like ccmyk.c against the no-SIMD static lib).
   Pair `enc.dart`/`tran.dart` with cjpeg/jpegtran via byte comparison,
   and the decode tools with a C dumper built against Homebrew
   jpeg-turbo headers.
