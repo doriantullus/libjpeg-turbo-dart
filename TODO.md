@@ -183,6 +183,29 @@ dimensions, plus 10 real-world progressive photos).
   `-baseline` quant clamping, restart intervals (rows and blocks),
   Huffman optimization (`-optimize`)
 - Progressive (`jpegSimpleProgression` + per-scan optimized tables)
+- Custom scan scripts (`scan_info`, byte-identical vs cjpeg `-scans`;
+  battery now 243 tests): `tool/enc.dart -scans <file>` ports rdswitch.c
+  read_scan_script (free-format text, '#' comments, punctuation
+  separators; applied after -progressive so scripts override it, as in
+  cjpeg).  Covered: sequential non-interleaved multi-scan (plain,
+  -optimize, -restart, -arithmetic, 12-bit), wizard-style progressive
+  (spectral selection + successive approximation, 8- and 12-bit incl.
+  Al up to 12), lossless multi-scan scripts (predictor/Pt entries, 8- and
+  16-bit), decode of every generated file bit-exact vs djpeg, and
+  invalid-script error parity ("Invalid progressive/lossless parameters
+  at scan script entry N", incl. the Al>10 script that is invalid at
+  8-bit but valid and byte-identical at 12-bit).  Exercising this
+  surfaced three latent bugs, all fixed: the jchuff ENCODER cached its
+  working state (incl. destination position) across scans, so the second
+  scan of a multi-scan sequential file overwrote its own just-written
+  DHT/SOS markers with entropy data (state now re-captured per scan;
+  progressive/lossless coders already re-synced); the jdhuff DECODER
+  built derived Huffman tables once at init instead of per scan as C's
+  start_pass does, crashing on DHT segments that arrive between scans
+  (now per-scan with C's JERR_NO_HUFF_TABLE check, also enabling
+  mid-file table redefinition); and jddiffct's consumeData (the lossless
+  whole-image-buffer input path, needed by multi-scan lossless) held an
+  invalid List cast that threw the moment the path was first exercised.
 - Arithmetic (sequential + progressive, incl. DAC marker emission)
 - Lossless: all 7 predictors, point transform, restart intervals,
   4/8/12/16-bit precision
@@ -256,8 +279,6 @@ the batteries (see `tool/dec_all.dart` and the battery workflow below).
 ### Compression
 
 - **CMYK/YCCK and extended-format input** — untested (as on decode side).
-- **Custom scan scripts** (`scan_info` beyond `jpegSimpleProgression`) —
-  validate_script is ported but only exercised via simple progression.
 
 (Input smoothing is now verified: byte-identical to `cjpeg -smooth` across
 factors 1..100, 420/444/422/440/411/gray, odd dims, progressive/optimize —

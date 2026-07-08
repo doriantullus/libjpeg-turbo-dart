@@ -489,6 +489,89 @@ void main() {
     }
   });
 
+  group('scan-script battery (cjpeg -scans parity)', () {
+    // Custom scan scripts: encode must be byte-identical to cjpeg -scans,
+    // and decoding the result must be bit-exact vs djpeg.  Sequential
+    // multi-scan scripts exercised two previously-dead paths: the jchuff
+    // encoder carried a stale cached destination position into the second
+    // scan (overwriting its own DHT/SOS markers), and the jdhuff decoder
+    // built derived Huffman tables once at init instead of per scan (C
+    // builds them in start_pass), so DHTs arriving between scans crashed.
+    setUpAll(() {
+      File(_p('seq_split.scans')).writeAsStringSync('0;\n1;\n2;\n');
+      File(_p('prog_wiz.scans')).writeAsStringSync(
+          '# wizard-style progressive: spectral selection + successive\n'
+          '# approximation, with commas/dashes as separators\n'
+          '0,1,2: 0-0,   0, 1 ;\n'
+          '0:     1-2,   0, 2 ;\n'
+          '0:     3-5,   0, 2 ;\n'
+          '1:     1-63,  0, 1 ;\n'
+          '2:     1-63,  0, 1 ;\n'
+          '0:     6-9,   0, 2 ;\n'
+          '0:     10-63, 0, 2 ;\n'
+          '0:     1-63,  2, 1 ;\n'
+          '0:     1-63,  1, 0 ;\n'
+          '1:     1-63,  1, 0 ;\n'
+          '2:     1-63,  1, 0 ;\n'
+          '0,1,2: 0-0,   1, 0 ;\n');
+      File(_p('ll_split.scans')).writeAsStringSync(
+          '# lossless: one scan per component, predictor 1, Pt 0\n'
+          '0: 1 0 0 0;\n1: 1 0 0 0;\n2: 1 0 0 0;\n');
+    });
+
+    for (final (name, input, script, flags) in [
+      ('scans_seq', 'img.ppm', 'seq_split.scans', <String>[]),
+      ('scans_seq_opt', 'img.ppm', 'seq_split.scans', ['-optimize']),
+      ('scans_seq_dri', 'img.ppm', 'seq_split.scans', ['-restart', '1']),
+      ('scans_seq_arith', 'img.ppm', 'seq_split.scans', ['-arithmetic']),
+      ('scans_wiz', 'img.ppm', 'prog_wiz.scans', <String>[]),
+      ('scans_wiz_arith', 'img.ppm', 'prog_wiz.scans', ['-arithmetic']),
+      ('scans_wiz_p12', 'img12L.ppm', 'prog_wiz.scans',
+          ['-precision', '12']),
+      ('scans_seq_p12', 'img12L.ppm', 'seq_split.scans',
+          ['-precision', '12']),
+      ('scans_ll', 'img.ppm', 'll_split.scans', ['-lossless', '4']),
+    ]) {
+      test(name, () {
+        _run('cjpeg', [
+          ...flags, '-scans', _p(script),
+          '-outfile', _p('$name.jpg'), _p(input),
+        ]);
+        enc_tool.main(
+            [_p(input), _p('enc_$name.jpg'), ...flags, '-scans', _p(script)]);
+        _expectFilesEqual(_p('$name.jpg'), _p('enc_$name.jpg'));
+        // Decode side: multi-scan sequential / custom progressive decode.
+        _run('djpeg', ['-outfile', _p('ref_$name.pnm'), _p('$name.jpg')]);
+        dec16_tool.main([_p('$name.jpg'), _p('out_$name.pnm')]);
+        _expectFilesEqual(_p('ref_$name.pnm'), _p('out_$name.pnm'));
+      });
+    }
+
+    test('invalid script raises JpegError (C parity)', () {
+      // AC scan with more than one component: cjpeg errors with
+      // "Invalid progressive/lossless parameters at scan script entry 1".
+      final cinfo = JpegCompress();
+      cinfo.err = jpegStdError();
+      jpegCreateCompress(cinfo);
+      jpegMemDest(cinfo, 1 << 16);
+      cinfo.imageWidth = 8;
+      cinfo.imageHeight = 8;
+      cinfo.inputComponents = 3;
+      cinfo.inColorSpace = JColorSpace.rgb;
+      jpegSetDefaults(cinfo);
+      cinfo.scanInfo = [
+        JpegScanInfo()
+          ..compsInScan = 2
+          ..componentIndex[0] = 0
+          ..componentIndex[1] = 1
+          ..ss = 1
+          ..se = 63,
+      ];
+      cinfo.numScans = 1;
+      expect(() => jpegStartCompress(cinfo, true), throwsA(isA<JpegError>()));
+    });
+  });
+
   group('transform battery (byte-identical vs jpegtran)', () {
     for (final (name, src, flags) in _transformCases) {
       test(name, () {

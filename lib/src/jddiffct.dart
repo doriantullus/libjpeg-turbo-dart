@@ -254,7 +254,9 @@ int dummyConsumeData(JpegDecompress cinfo) {
 /// Return value is [jpegRowCompleted], [jpegScanCompleted], or [jpegSuspended].
 int consumeData(JpegDecompress cinfo) {
   final diff = cinfo.coef as DDiffController;
-  final buffer = List<JSampArray>.filled(maxCompsInScan, <int>[] as JSampArray);
+  // Empty placeholder rows; only the slots for components in the current
+  // scan are filled below.  (Indexed by component index, as in C.)
+  final buffer = List<JSampArray>.filled(maxCompsInScan, const <JSampRow>[]);
 
   // Align the virtual buffers for the components used in this scan.
   for (var ci = 0; ci < cinfo.compsInScan; ci++) {

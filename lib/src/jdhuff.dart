@@ -29,6 +29,7 @@
 import 'dart:typed_data';
 
 import 'jpeglib.dart';
+import 'jerror.dart' show errexit1, JMessageCode;
 import 'jutils.dart';
 import 'jhuff_common.dart';
 
@@ -699,18 +700,6 @@ void jinitHuffDecoder(JpegDecompress cinfo) {
   cinfo.entropy = JpegEntropyDecoder();
   cinfo.entropy!.impl = entropy;
 
-  // Build derived Huffman tables for all defined tables.
-  for (int i = 0; i < numHuffTbls; i++) {
-    if (cinfo.dcHuffTblPtrs[i] != null) {
-      entropy.dcDerivedTbls[i] = jpegMakeDDerivedTbl(
-          true, cinfo.dcHuffTblPtrs[i]!);
-    }
-    if (cinfo.acHuffTblPtrs[i] != null) {
-      entropy.acDerivedTbls[i] = jpegMakeDDerivedTbl(
-          false, cinfo.acHuffTblPtrs[i]!);
-    }
-  }
-
   cinfo.entropy!.startPass = _startPassHuffDecoder;
   cinfo.entropy!.decodeMcu = _decodeMcu;
   cinfo.entropy!.processRestart = _processRestart;
@@ -726,6 +715,24 @@ void _startPassHuffDecoder(JpegDecompress cinfo) {
   int blkn = 0;
   for (int ci = 0; ci < ciLimit; ci++) {
     final compptr = cinfo.curCompInfo[ci];
+    // Compute derived values for the Huffman tables this scan uses.  As
+    // in C (jdhuff.c start_pass_huff_decoder), this happens once per
+    // SCAN, not once per image: in a multi-scan sequential file the DHT
+    // segments for later scans arrive between scans, and a stream may
+    // legally redefine a table mid-file.  We may rebuild a table more
+    // than once, but it's not expensive.
+    if (cinfo.dcHuffTblPtrs[compptr.dcTblNo] == null) {
+      errexit1(cinfo, JMessageCode.jerrNoHuffTable, compptr.dcTblNo);
+    }
+    if (cinfo.acHuffTblPtrs[compptr.acTblNo] == null) {
+      errexit1(cinfo, JMessageCode.jerrNoHuffTable, compptr.acTblNo);
+    }
+    entropy.dcDerivedTbls[compptr.dcTblNo] = jpegMakeDDerivedTbl(
+        true, cinfo.dcHuffTblPtrs[compptr.dcTblNo]!,
+        dtbl: entropy.dcDerivedTbls[compptr.dcTblNo]);
+    entropy.acDerivedTbls[compptr.acTblNo] = jpegMakeDDerivedTbl(
+        false, cinfo.acHuffTblPtrs[compptr.acTblNo]!,
+        dtbl: entropy.acDerivedTbls[compptr.acTblNo]);
     final dctbl = entropy.dcDerivedTbls[compptr.dcTblNo]!;
     final actbl = entropy.acDerivedTbls[compptr.acTblNo]!;
 

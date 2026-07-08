@@ -837,6 +837,15 @@ void _startPassHuff(JpegCompress cinfo, bool gatherStatistics) {
   final st = _getEncState(cinfo);
   final enc = st.enc;
 
+  // Drop the cached working state so the first encodeMcu of this scan
+  // re-captures the destination position.  C reloads the working state
+  // from cinfo->dest on every encode_mcu call; the port caches it across
+  // MCUs for speed, but a cache carried into a NEW scan points before
+  // that scan's just-written DHT/SOS markers, so a multi-scan sequential
+  // file (custom scan script) would overwrite its own scan headers with
+  // entropy data.
+  st.state = null;
+
   if (gatherStatistics) {
     // Statistics-gathering pass for optimize_coding.
     cinfo.entropy!.encodeMcu = _encodeMcuGather;

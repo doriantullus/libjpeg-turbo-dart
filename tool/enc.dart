@@ -15,8 +15,9 @@
 //   -optimize
 //   -precision N     (data precision, default 8)
 //   -smooth N        input smoothing factor 1..100
+//   -scans FILE      custom scan script (cjpeg -scans format; overrides
+//                    -progressive, as in cjpeg)
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
 
 class Pnm {
@@ -71,6 +72,162 @@ Pnm readPnm(String path) {
   return p;
 }
 
+// ============================================================
+// Scan-script reading (ports rdswitch.c read_scan_script)
+// ============================================================
+
+/// Character-stream reader over the script file with rdswitch.c's
+/// comment discipline: '#' skips to end of line (text_getc).
+class _ScriptReader {
+  _ScriptReader(this.bytes);
+  final List<int> bytes;
+  int pos = 0;
+  static const int eof = -1;
+
+  int getc() => pos < bytes.length ? bytes[pos++] : eof;
+
+  /// text_getc: next char, comments ('#' to newline) read as newline.
+  int textGetc() {
+    int ch = getc();
+    if (ch == 0x23 /* # */) {
+      do {
+        ch = getc();
+      } while (ch != 0x0A && ch != eof);
+    }
+    return ch;
+  }
+
+  static bool _isSpace(int ch) =>
+      ch == 0x20 || ch == 0x09 || ch == 0x0A || ch == 0x0D ||
+      ch == 0x0B || ch == 0x0C;
+  static bool _isDigit(int ch) => ch >= 0x30 && ch <= 0x39;
+
+  /// read_text_integer: skip leading whitespace, read an unsigned decimal
+  /// integer, and return the one trailing character in [termchar].
+  /// Returns null on EOF or non-digit (termchar holds the offender).
+  int? readTextInteger(List<int> termchar) {
+    int ch;
+    do {
+      ch = textGetc();
+      if (ch == eof) {
+        termchar[0] = ch;
+        return null;
+      }
+    } while (_isSpace(ch));
+
+    if (!_isDigit(ch)) {
+      termchar[0] = ch;
+      return null;
+    }
+
+    int val = ch - 0x30;
+    while ((ch = textGetc()) != eof) {
+      if (!_isDigit(ch)) break;
+      val = val * 10 + (ch - 0x30);
+    }
+    termchar[0] = ch;
+    return val;
+  }
+
+  /// read_scan_integer: variant that always looks for a non-space
+  /// termchar; separators other than ';' and ':' are treated as spaces
+  /// (so commas, dashes etc. may appear between numbers).
+  int? readScanInteger(List<int> termchar) {
+    final val = readTextInteger(termchar);
+    if (val == null) return null;
+    int ch = termchar[0];
+    while (ch != eof && _isSpace(ch)) {
+      ch = textGetc();
+    }
+    if (_isDigit(ch)) {
+      pos--; // ungetc
+      ch = 0x20;
+    } else if (ch != eof && ch != 0x3B /* ; */ && ch != 0x3A /* : */) {
+      ch = 0x20;
+    }
+    termchar[0] = ch;
+    return val;
+  }
+}
+
+/// Read a scan script from [path] into cinfo.scanInfo/numScans (ports
+/// rdswitch.c read_scan_script).  Each ';'-terminated entry is one scan:
+/// one to four component indexes, optionally followed by ':' and the four
+/// progressive parameters Ss Se Ah Al.  Free-format text, '#' comments.
+/// Validity checking is left to jcmaster's validate_script, as in C.
+bool readScanScript(JpegCompress cinfo, String path) {
+  final f = File(path);
+  if (!f.existsSync()) {
+    stderr.writeln("Can't open scan definition file $path");
+    return false;
+  }
+  final r = _ScriptReader(f.readAsBytesSync());
+  final scans = <JpegScanInfo>[];
+  final termchar = List<int>.filled(1, 0);
+
+  bool bogus() {
+    stderr.writeln('Invalid scan entry format in file $path');
+    return false;
+  }
+
+  int? val;
+  while ((val = r.readScanInteger(termchar)) != null) {
+    final scan = JpegScanInfo();
+    scan.componentIndex[0] = val!;
+    int ncomps = 1;
+    while (termchar[0] == 0x20) {
+      if (ncomps >= maxCompsInScan) {
+        stderr.writeln('Too many components in one scan in file $path');
+        return false;
+      }
+      if ((val = r.readScanInteger(termchar)) == null) return bogus();
+      scan.componentIndex[ncomps] = val!;
+      ncomps++;
+    }
+    scan.compsInScan = ncomps;
+    if (termchar[0] == 0x3A /* : */) {
+      if ((val = r.readScanInteger(termchar)) == null ||
+          termchar[0] != 0x20) {
+        return bogus();
+      }
+      scan.ss = val!;
+      if ((val = r.readScanInteger(termchar)) == null ||
+          termchar[0] != 0x20) {
+        return bogus();
+      }
+      scan.se = val!;
+      if ((val = r.readScanInteger(termchar)) == null ||
+          termchar[0] != 0x20) {
+        return bogus();
+      }
+      scan.ah = val!;
+      if ((val = r.readScanInteger(termchar)) == null) return bogus();
+      scan.al = val!;
+    } else {
+      // set non-progressive parameters
+      scan.ss = 0;
+      scan.se = dctSize2 - 1;
+      scan.ah = 0;
+      scan.al = 0;
+    }
+    if (termchar[0] != 0x3B /* ; */ && termchar[0] != _ScriptReader.eof) {
+      return bogus();
+    }
+    scans.add(scan);
+  }
+
+  if (termchar[0] != _ScriptReader.eof) {
+    stderr.writeln('Non-numeric data in file $path');
+    return false;
+  }
+
+  if (scans.isNotEmpty) {
+    cinfo.scanInfo = scans;
+    cinfo.numScans = scans.length;
+  }
+  return true;
+}
+
 void main(List<String> args) {
   final inPath = args[0], outPath = args[1];
   int quality = 75;
@@ -82,6 +239,7 @@ void main(List<String> args) {
   bool restartInBlocks = false;
   int precision = 8;
   int smooth = 0;
+  String? scansPath;
 
   for (int i = 2; i < args.length; i++) {
     switch (args[i]) {
@@ -127,6 +285,9 @@ void main(List<String> args) {
       case '-smooth':
         smooth = int.parse(args[++i]);
         break;
+      case '-scans':
+        scansPath = args[++i];
+        break;
       default:
         stderr.writeln('unknown option ${args[i]}');
         exit(2);
@@ -171,6 +332,11 @@ void main(List<String> args) {
   if (smooth > 0) cinfo.smoothingFactor = smooth;
   if (losslessPsv > 0) jpegEnableLossless(cinfo, losslessPsv, losslessPt);
   if (progressive) jpegSimpleProgression(cinfo);
+  // Process -scans after -progressive so a scan script overrides it,
+  // exactly as cjpeg.c does.
+  if (scansPath != null && !readScanScript(cinfo, scansPath)) {
+    exit(2);
+  }
   if (arithmetic) cinfo.arithCode = true;
   if (optimize) cinfo.optimizeCoding = true;
   if (restart > 0) {
