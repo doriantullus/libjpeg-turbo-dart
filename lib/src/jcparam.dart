@@ -370,37 +370,44 @@ void jpegSetColorspace(JpegCompress cinfo, JColorSpace colorspace) {
 // Progressive JPEG script generation
 // ============================================================
 
+// The C fill helpers advance a jpeg_scan_info pointer through the script
+// array (scanptr++); the Dart ports take the script list plus an index and
+// return the index after the scans they filled.
+
 /// Support routine: generate one scan for specified component.
-JpegScanInfo _fillAScan(JpegScanInfo scanptr, int ci, int ss, int se, int ah,
-    int al) {
+int _fillAScan(List<JpegScanInfo> script, int idx, int ci, int ss, int se,
+    int ah, int al) {
+  final scanptr = script[idx];
   scanptr.compsInScan = 1;
   scanptr.componentIndex[0] = ci;
   scanptr.ss = ss;
   scanptr.se = se;
   scanptr.ah = ah;
   scanptr.al = al;
-  return scanptr;
+  return idx + 1;
 }
 
 /// Support routine: generate one scan for each component.
-JpegScanInfo _fillScans(JpegScanInfo scanptr, int ncomps, int ss, int se,
-    int ah, int al) {
+int _fillScans(List<JpegScanInfo> script, int idx, int ncomps, int ss,
+    int se, int ah, int al) {
   for (int ci = 0; ci < ncomps; ci++) {
+    final scanptr = script[idx++];
     scanptr.compsInScan = 1;
     scanptr.componentIndex[0] = ci;
     scanptr.ss = ss;
     scanptr.se = se;
     scanptr.ah = ah;
     scanptr.al = al;
-    scanptr = scanptr; // advance (in Dart, we return the next one)
   }
-  return scanptr;
+  return idx;
 }
 
 /// Support routine: generate interleaved DC scan if possible, else N scans.
-JpegScanInfo _fillDcScans(JpegScanInfo scanptr, int ncomps, int ah, int al) {
+int _fillDcScans(List<JpegScanInfo> script, int idx, int ncomps, int ah,
+    int al) {
   if (ncomps <= maxCompsInScan) {
     // Single interleaved DC scan
+    final scanptr = script[idx];
     scanptr.compsInScan = ncomps;
     for (int ci = 0; ci < ncomps; ci++) {
       scanptr.componentIndex[ci] = ci;
@@ -409,10 +416,10 @@ JpegScanInfo _fillDcScans(JpegScanInfo scanptr, int ncomps, int ah, int al) {
     scanptr.se = 0;
     scanptr.ah = ah;
     scanptr.al = al;
-    return scanptr;
+    return idx + 1;
   } else {
     // Noninterleaved DC scan for each component
-    return _fillScans(scanptr, ncomps, 0, 0, ah, al);
+    return _fillScans(script, idx, ncomps, 0, 0, ah, al);
   }
 }
 
@@ -456,51 +463,36 @@ void jpegSimpleProgression(JpegCompress cinfo) {
   if (ncomps == 3 && cinfo.jpegColorSpace == JColorSpace.yCbCr) {
     // Custom script for YCbCr color images.
     // Initial DC scan
-    _fillDcScans(script[idx], ncomps, 0, 1);
-    idx++;
+    idx = _fillDcScans(script, idx, ncomps, 0, 1);
     // Initial AC scan: get some luma data out in a hurry
-    _fillAScan(script[idx], 0, 1, 5, 0, 2);
-    idx++;
+    idx = _fillAScan(script, idx, 0, 1, 5, 0, 2);
     // Chroma data is too small to be worth expending many scans on
-    _fillAScan(script[idx], 2, 1, 63, 0, 1);
-    idx++;
-    _fillAScan(script[idx], 1, 1, 63, 0, 1);
-    idx++;
+    idx = _fillAScan(script, idx, 2, 1, 63, 0, 1);
+    idx = _fillAScan(script, idx, 1, 1, 63, 0, 1);
     // Complete spectral selection for luma AC
-    _fillAScan(script[idx], 0, 6, 63, 0, 2);
-    idx++;
+    idx = _fillAScan(script, idx, 0, 6, 63, 0, 2);
     // Refine next bit of luma AC
-    _fillAScan(script[idx], 0, 1, 63, 2, 1);
-    idx++;
+    idx = _fillAScan(script, idx, 0, 1, 63, 2, 1);
     // Finish DC successive approximation
-    _fillDcScans(script[idx], ncomps, 1, 0);
-    idx++;
+    idx = _fillDcScans(script, idx, ncomps, 1, 0);
     // Finish AC successive approximation
-    _fillAScan(script[idx], 2, 1, 63, 1, 0);
-    idx++;
-    _fillAScan(script[idx], 1, 1, 63, 1, 0);
-    idx++;
+    idx = _fillAScan(script, idx, 2, 1, 63, 1, 0);
+    idx = _fillAScan(script, idx, 1, 1, 63, 1, 0);
     // Luma bottom bit comes last since it's usually largest scan
-    _fillAScan(script[idx], 0, 1, 63, 1, 0);
-    idx++;
+    idx = _fillAScan(script, idx, 0, 1, 63, 1, 0);
   } else {
     // All-purpose script for other color spaces.
     // Successive approximation first pass
-    _fillDcScans(script[idx], ncomps, 0, 1);
-    idx++;
-    _fillScans(script[idx], ncomps, 1, 5, 0, 2);
-    idx++;
-    _fillScans(script[idx], ncomps, 6, 63, 0, 2);
-    idx++;
+    idx = _fillDcScans(script, idx, ncomps, 0, 1);
+    idx = _fillScans(script, idx, ncomps, 1, 5, 0, 2);
+    idx = _fillScans(script, idx, ncomps, 6, 63, 0, 2);
     // Successive approximation second pass
-    _fillScans(script[idx], ncomps, 1, 63, 2, 1);
-    idx++;
+    idx = _fillScans(script, idx, ncomps, 1, 63, 2, 1);
     // Successive approximation final pass
-    _fillDcScans(script[idx], ncomps, 1, 0);
-    idx++;
-    _fillScans(script[idx], ncomps, 1, 63, 1, 0);
-    idx++;
+    idx = _fillDcScans(script, idx, ncomps, 1, 0);
+    idx = _fillScans(script, idx, ncomps, 1, 63, 1, 0);
   }
+  assert(idx == nscans);
 }
 
 // ============================================================

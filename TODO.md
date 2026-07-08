@@ -177,6 +177,27 @@ dimensions, plus 10 real-world progressive photos).
 - Verified across all 10 real photos (rot90 sweep) plus synthetic
   even/odd-dimension 420/422/440/gray corpus
 
+## Verified working — CMYK / YCCK (decode + encode, battery now 255 tests)
+
+- cjpeg/djpeg cannot create 4-component input, so verification pairs
+  `tool/cmyk.dart` (deterministic in-code CMYK image; enc / raw-dump dec /
+  djpeg-style decppm modes) with `tool/ccmyk.c`, a C reference driver
+  built on the no-SIMD 3.2.0 static lib.  Byte-identical both directions
+  across the matrix: CMYK (Adobe transform 0) and YCCK (transform 2, with
+  chroma subsampling), qualities 10..95, progressive, arithmetic,
+  optimize, restarts, odd dims, N/8 scaled decode, at 8- AND 12-bit.
+  djpeg-PPM parity (wrppm's put_cmyk cmyk→rgb double math) and jpegtran
+  transform parity (incl. -progressive re-encode of a CMYK file) hold and
+  run in the battery with PATH tools only.
+- One real bug found: `jpegSimpleProgression`'s generic (non-YCbCr)
+  script — the branch every 4-component progressive encode takes — was
+  broken: the C fill_scans/fill_dc_scans helpers advance a scan-info
+  pointer, and the Dart port's "advance" was a no-op self-assignment, so
+  only one script entry per group was written and validate_script died on
+  the empty remainder ("Too many color components: 0").  Rewritten
+  index-style; also reachable via `jpegtran -progressive` on any CMYK
+  file (now byte-identical to jpegtran).
+
 ## Verified working — compression (byte-identical to cjpeg output)
 
 - Baseline: qualities 10..100, gray/444/422/440/420, odd dimensions,
@@ -270,15 +291,14 @@ the batteries (see `tool/dec_all.dart` and the battery workflow below).
 
 ### Decompression
 
-- **CMYK / YCCK decode** — code paths exist in `jdcolor.dart` but are
-  untested (needs an Adobe-marker test corpus).
 - **RGB565 and extended pixel formats** (`extRgb`, `extBgra`, ...) —
   untested; `jdmerge.dart` maps every extended format to the plain-RGB
   routine, so byte orderings other than RGB are wrong in the merged path.
 
 ### Compression
 
-- **CMYK/YCCK and extended-format input** — untested (as on decode side).
+- **Extended-format input** (`extRgb`, `extBgra`, ...) — untested (as on
+  the decode side).
 
 (Input smoothing is now verified: byte-identical to `cjpeg -smooth` across
 factors 1..100, 420/444/422/440/411/gray, odd dims, progressive/optimize —

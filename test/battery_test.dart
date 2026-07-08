@@ -30,6 +30,7 @@ import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
 import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
 import 'package:test/test.dart';
 
+import '../tool/cmyk.dart' as cmyk_tool;
 import '../tool/dec16.dart' as dec16_tool;
 import '../tool/dec_all.dart' as dec_all;
 import '../tool/dec_buf.dart' as dec_buf;
@@ -603,6 +604,67 @@ void main() {
       tran_tool.main(
           [_p('base420.jpg'), _p('dt_roll.jpg'), '-roll', '+24+9']);
       _expectFilesEqual(_p('jt_roll.jpg'), _p('dt_roll.jpg'));
+    });
+  });
+
+  group('cmyk/ycck battery', () {
+    // cjpeg cannot read 4-component input, so the CMYK corpus is generated
+    // by tool/cmyk.dart from a deterministic in-code image.  The encoder
+    // and raw-dump decoder were verified byte-identical against a C
+    // reference driver (tool/ccmyk.c, built on the no-SIMD 3.2.0 static
+    // lib) across the option matrix incl. 12-bit; in-tree we keep the
+    // checks that need only PATH tools: djpeg must decode our generated
+    // files, and our decppm output (wrppm.c put_cmyk cmyk->rgb double
+    // math) must be byte-identical to djpeg's PPM of the same file —
+    // which validates encode and decode ends together.  jpegtran
+    // transforms of 4-component files must be byte-identical too
+    // (-progressive re-encoding also exercises jpegSimpleProgression's
+    // generic non-YCbCr script, whose fill_scans port advanced no
+    // pointer at all before this battery existed).
+    for (final (name, extra) in [
+      ('cmyk_base', <String>['cmyk']),
+      ('cmyk_prog', ['cmyk', 'prog']),
+      ('cmyk_arith', ['cmyk', 'arith']),
+      ('ycck_base', <String>['ycck']),
+      ('ycck_prog', ['ycck', 'prog']),
+      ('ycck_arith', ['ycck', 'arith']),
+      ('ycck_dri', ['ycck', 'restart', '2']),
+      ('ycck_q10', ['ycck', 'quality', '10']),
+      ('ycck_p12', ['ycck', 'precision', '12']),
+      ('cmyk_p12_prog', ['cmyk', 'precision', '12', 'prog']),
+    ]) {
+      test(name, () {
+        final odd = name.contains('odd');
+        final dims = odd ? ['61', '45'] : ['96', '112'];
+        cmyk_tool.main(
+            ['enc', _p('$name.jpg'), ...dims, '41', ...extra]);
+        _run('djpeg', ['-outfile', _p('ref_$name.ppm'), _p('$name.jpg')]);
+        cmyk_tool.main(['decppm', _p('$name.jpg'), _p('out_$name.ppm')]);
+        _expectFilesEqual(_p('ref_$name.ppm'), _p('out_$name.ppm'));
+      });
+    }
+
+    test('ycck_odd', () {
+      cmyk_tool.main(['enc', _p('ycck_odd.jpg'), '61', '45', '43', 'ycck']);
+      _run('djpeg',
+          ['-outfile', _p('ref_ycck_odd.ppm'), _p('ycck_odd.jpg')]);
+      cmyk_tool.main(
+          ['decppm', _p('ycck_odd.jpg'), _p('out_ycck_odd.ppm')]);
+      _expectFilesEqual(_p('ref_ycck_odd.ppm'), _p('out_ycck_odd.ppm'));
+    });
+
+    test('transforms of 4-component files (byte-identical vs jpegtran)', () {
+      cmyk_tool.main(['enc', _p('ycck_t.jpg'), '96', '112', '41', 'ycck']);
+      _run('jpegtran',
+          ['-rotate', '90', '-outfile', _p('jt_ycck.jpg'), _p('ycck_t.jpg')]);
+      tran_tool.main([_p('ycck_t.jpg'), _p('dt_ycck.jpg'), '-rotate', '90']);
+      _expectFilesEqual(_p('jt_ycck.jpg'), _p('dt_ycck.jpg'));
+      _run('jpegtran', [
+        '-progressive', '-outfile', _p('jt_cmyk_pr.jpg'), _p('ycck_t.jpg'),
+      ]);
+      tran_tool.main(
+          [_p('ycck_t.jpg'), _p('dt_cmyk_pr.jpg'), '-progressive']);
+      _expectFilesEqual(_p('jt_cmyk_pr.jpg'), _p('dt_cmyk_pr.jpg'));
     });
   });
 
