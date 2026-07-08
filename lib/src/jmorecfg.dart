@@ -199,6 +199,9 @@ int rightShift(int x, int shft) => x >> shft;
 /// Range mask: 2 bits wider than legal samples
 const int rangeMask = maxJsample * 4 + 3;
 
+/// Range mask for 12-bit samples (jdct.h RANGE_MASK with _MAXJSAMPLE = 4095)
+const int rangeMask12 = maxJ12sample * 4 + 3;
+
 // ============================================================
 // IDCT multiplier types
 // ============================================================
@@ -210,7 +213,9 @@ typedef ISLOW_MULT_TYPE = int;
 typedef IFAST_MULT_TYPE = int;
 
 /// IFAST_SCALE_BITS: fractional bits in scale factors for ifast
+/// (jdct.h: 2 at 8-bit precision, 13 at 12-bit precision)
 const int ifastScaleBits = 2;
+const int ifastScaleBits12 = 13;
 
 /// FLOAT_MULT_TYPE: used by float IDCT
 typedef FLOAT_MULT_TYPE = double;

@@ -212,7 +212,6 @@ void _setBottomPointers(JpegDecompress cinfo) {
 
 /// Initialize for a processing pass.
 void _startPassMain(JpegDecompress cinfo, JBufMode passMode) {
-  final err = cinfo.err as JpegErrorMgr;
   final mainPtr = cinfo.main as MyMainController;
 
   switch (passMode) {
@@ -234,7 +233,7 @@ void _startPassMain(JpegDecompress cinfo, JBufMode passMode) {
       mainPtr.processData = _processDataCrankPost;
       break;
     default:
-      errexit(err, JMessageCode.jerrBadBufferMode);
+      errexit(cinfo, JMessageCode.jerrBadBufferMode);
   }
 }
 
@@ -375,10 +374,10 @@ void _processDataCrankPost(JpegDecompress cinfo, JSampArray outputBuf,
 
 /// Initialize main buffer controller.
 void jinitDMainController(JpegDecompress cinfo, bool needFullBuffer) {
-  final err = cinfo.err as JpegErrorMgr;
 
-  if (cinfo.dataPrecision != 8 && !cinfo.master!.lossless) {
-    errexit1(err, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
+  if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12 &&
+      !cinfo.master!.lossless) {
+    errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
 
   final mainPtr = MyMainController();
@@ -386,14 +385,14 @@ void jinitDMainController(JpegDecompress cinfo, bool needFullBuffer) {
   mainPtr.startPass = _startPassMain;
 
   if (needFullBuffer) {
-    errexit(err, JMessageCode.jerrBadBufferMode);
+    errexit(cinfo, JMessageCode.jerrBadBufferMode);
   }
 
   // Allocate the workspace.
   int ngroups;
   if (cinfo.upsample!.needContextRows) {
     if (cinfo.minDctHScaledSize < 2) {
-      errexit(err, JMessageCode.jerrNotimpl);
+      errexit(cinfo, JMessageCode.jerrNotimpl);
     }
     _allocFunnyPointers(cinfo);
     ngroups = cinfo.minDctHScaledSize + 2;

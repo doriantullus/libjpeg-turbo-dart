@@ -74,11 +74,16 @@ void main(List<String> args) {
   // Expand quantized rows through the colormap, as djpeg's PNM writer does.
   final ncomp =
       cinfo.quantizeColors ? cinfo.outColorComponents : cinfo.outputComponents;
+  final maxval = (1 << cinfo.dataPrecision) - 1;
 
   void writeRows(int numRows) {
     final w = cinfo.outputWidth;
-    final row = Uint8List(w * cinfo.outputComponents);
-    final outRow = cinfo.quantizeColors ? Uint8List(w * ncomp) : row;
+    // List<int> rows: a Uint8List row buffer would silently truncate
+    // 12-bit samples at read time.
+    final row = List<int>.filled(w * cinfo.outputComponents, 0);
+    final outRow =
+        cinfo.quantizeColors ? List<int>.filled(w * ncomp, 0) : row;
+    final byteRow = Uint8List(outRow.length * (maxval > 255 ? 2 : 1));
     for (int n = 0; n < numRows; n++) {
       jpegReadScanlines(cinfo, [row], 1);
       if (cinfo.quantizeColors) {
@@ -89,12 +94,25 @@ void main(List<String> args) {
           }
         }
       }
-      sink.writeFromSync(outRow);
+      // Match djpeg's PNM output: 2-byte big-endian samples when
+      // maxval > 255 (see tool/dec16.dart).
+      if (maxval > 255) {
+        for (int i = 0; i < outRow.length; i++) {
+          byteRow[i * 2] = (outRow[i] >> 8) & 0xFF;
+          byteRow[i * 2 + 1] = outRow[i] & 0xFF;
+        }
+      } else {
+        for (int i = 0; i < outRow.length; i++) {
+          byteRow[i] = outRow[i];
+        }
+      }
+      sink.writeFromSync(byteRow);
     }
   }
 
   void writeHeader(int w, int h) {
-    sink.writeStringSync(ncomp == 3 ? 'P6\n$w $h\n255\n' : 'P5\n$w $h\n255\n');
+    sink.writeStringSync(
+        ncomp == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n');
   }
 
   if (skip) {

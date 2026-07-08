@@ -594,6 +594,28 @@ class JpegDecompress extends JpegCommon {
 
   List<int>? sampleRangeLimit;
 
+  /// Base offset into [sampleRangeLimit], matching C's pointer advance of
+  /// (MAXJSAMPLE+1) that allows negative subscripts of the simple table.
+  /// Consumers index `sampleRangeLimit[x + sampleRangeLimitBase]`.
+  /// Set by prepareRangeLimitTable (per-precision: maxSample + 1).
+  int sampleRangeLimitBase = maxJsample + 1;
+
+  /// Maximum legal sample value for the current data precision
+  /// (C _MAXJSAMPLE: 255 at 8-bit, 4095 at 12-bit).
+  int get maxSample => (1 << dataPrecision) - 1;
+
+  /// Center sample value for the current data precision
+  /// (C _CENTERJSAMPLE: 128 at 8-bit, 2048 at 12-bit).
+  int get centerSample => 1 << (dataPrecision - 1);
+
+  /// The selected C module set's _MAXJSAMPLE: C compiles the sample
+  /// pipeline at 8/12/16 bits and picks the smallest bucket that fits the
+  /// data precision, so e.g. a 10-bit lossless image runs through the
+  /// 12-bit modules whose _MAXJSAMPLE is 4095.  Used where C writes the
+  /// module constant rather than a per-image value (alpha fill).
+  int get moduleMaxSample =>
+      dataPrecision <= 8 ? 255 : (dataPrecision <= 12 ? 4095 : 65535);
+
   // Valid during any one scan
   int compsInScan = 0;
   List<JpegComponentInfo> curCompInfo = List<JpegComponentInfo>.generate(maxCompsInScan, (_) => JpegComponentInfo());

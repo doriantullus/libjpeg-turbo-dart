@@ -45,7 +45,6 @@ void jpegUndifferenceFirstRow(JpegDecompress cinfo, int compIndex,
   final Int32List diff = diffBuf as Int32List;
   final Int32List undiff = undiffBuf as Int32List;
   final losslessd = cinfo.idct as JpegLosslessDecompressor;
-  final err = cinfo.err as JpegErrorMgr;
 
   var ra = (diff[0] + (1 << (cinfo.dataPrecision - cinfo.al - 1))) & 0xFFFF;
   undiff[0] = ra;
@@ -79,7 +78,7 @@ void jpegUndifferenceFirstRow(JpegDecompress cinfo, int compIndex,
       losslessd.predictUndifference[compIndex] = jpegUndifference7;
       break;
     default:
-      errexit(err, JMessageCode.jerrBadProgression);
+      errexit(cinfo, JMessageCode.jerrBadProgression);
   }
 }
 
@@ -232,7 +231,6 @@ void _noscale(
 /// Initialize for an input processing pass.
 void startPassLossless(JpegDecompress cinfo) {
   final losslessd = cinfo.idct as JpegLosslessDecompressor;
-  final err = cinfo.err as JpegErrorMgr;
 
   // Check that the scan parameters Ss, Se, Ah, Al are OK for lossless JPEG.
   //
@@ -249,7 +247,7 @@ void startPassLossless(JpegDecompress cinfo) {
       cinfo.ah != 0 ||
       cinfo.al < 0 ||
       cinfo.al >= cinfo.dataPrecision) {
-    errexit(err, JMessageCode.jerrBadProgression);
+    errexit(cinfo, JMessageCode.jerrBadProgression);
   }
 
   // Set undifference functions to first row function.
@@ -271,11 +269,10 @@ void startPassLossless(JpegDecompress cinfo) {
 
 /// Initialize the lossless decompressor.
 void jinitLosslessDecompressor(JpegDecompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
 
   // Lossless JPEG images can have 2 to 16 bits per sample.
   if (cinfo.dataPrecision > 16 || cinfo.dataPrecision < 2) {
-    errexit1(err, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
+    errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
 
   final losslessd = JpegLosslessDecompressor();

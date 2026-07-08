@@ -56,8 +56,7 @@ void jpegCreateDecompress(JpegDecompress cinfo, int version, int structsize) {
   // Guard against version mismatches between library and caller.
   cinfo.mem = null; // so jpeg_destroy knows mem mgr not called
   if (version != jpegLibVersion) {
-    final err = cinfo.err as JpegErrorMgr;
-    errexit2(err, JMessageCode.jerrBadLibVersion, jpegLibVersion, version);
+    errexit2(cinfo, JMessageCode.jerrBadLibVersion, jpegLibVersion, version);
   }
   // In Dart we don't check structsize; skip that check.
 
@@ -244,7 +243,7 @@ void _defaultDecompressParms(JpegDecompress cinfo) {
             cinfo.jpegColorSpace = JColorSpace.yCbCr;
             break;
           default:
-            warnms1(err, JMessageCode.jwrnAdobeXform, cinfo.adobeTransform);
+            warnms1(cinfo, JMessageCode.jwrnAdobeXform, cinfo.adobeTransform);
             cinfo.jpegColorSpace = JColorSpace.yCbCr; // assume it's YCbCr
             break;
         }
@@ -278,7 +277,7 @@ void _defaultDecompressParms(JpegDecompress cinfo) {
             cinfo.jpegColorSpace = JColorSpace.yCck;
             break;
           default:
-            warnms1(err, JMessageCode.jwrnAdobeXform, cinfo.adobeTransform);
+            warnms1(cinfo, JMessageCode.jwrnAdobeXform, cinfo.adobeTransform);
             cinfo.jpegColorSpace = JColorSpace.yCck; // assume it's YCCK
             break;
         }
@@ -323,10 +322,9 @@ void _defaultDecompressParms(JpegDecompress cinfo) {
 /// Read the JPEG header.
 /// Returns [jpegHeaderOk], [jpegHeaderTablesOnly], or [jpegSuspended].
 int jpegReadHeader(JpegDecompress cinfo, bool requireImage) {
-  final err = cinfo.err as JpegErrorMgr;
 
   if (cinfo.globalState != dStateStart && cinfo.globalState != dStateInheader) {
-    errexit1(err, JMessageCode.jerrBadState, cinfo.globalState);
+    errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
   }
 
   int retcode = jpegConsumeInput(cinfo);
@@ -337,7 +335,7 @@ int jpegReadHeader(JpegDecompress cinfo, bool requireImage) {
       break;
     case jpegReachedEoi:
       if (requireImage) {
-        errexit(err, JMessageCode.jerrNoImage);
+        errexit(cinfo, JMessageCode.jerrNoImage);
       }
       // Reset to start state
       jpegAbort(cinfo);
@@ -359,7 +357,6 @@ int jpegReadHeader(JpegDecompress cinfo, bool requireImage) {
 /// This is a state machine that handles initial setup and transition
 /// from header scanning to ready-for-start_decompress.
 int jpegConsumeInput(JpegDecompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
   int retcode = jpegSuspended;
 
   switch (cinfo.globalState) {
@@ -397,7 +394,7 @@ int jpegConsumeInput(JpegDecompress cinfo) {
       break;
 
     default:
-      errexit1(err, JMessageCode.jerrBadState, cinfo.globalState);
+      errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
   }
 
   return retcode;
@@ -409,9 +406,8 @@ int jpegConsumeInput(JpegDecompress cinfo) {
 
 /// Have we finished reading the input file?
 bool jpegInputComplete(JpegDecompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
   if (cinfo.globalState < dStateStart || cinfo.globalState > dStateStopping) {
-    errexit1(err, JMessageCode.jerrBadState, cinfo.globalState);
+    errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
   }
   return cinfo.inputctl!.eoiReached;
 }
@@ -422,9 +418,8 @@ bool jpegInputComplete(JpegDecompress cinfo) {
 
 /// Is there more than one scan?
 bool jpegHasMultipleScans(JpegDecompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
   if (cinfo.globalState < dStateReady || cinfo.globalState > dStateStopping) {
-    errexit1(err, JMessageCode.jerrBadState, cinfo.globalState);
+    errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
   }
   return cinfo.inputctl!.hasMultipleScans;
 }
@@ -436,14 +431,13 @@ bool jpegHasMultipleScans(JpegDecompress cinfo) {
 /// Finish JPEG decompression.
 /// Returns false if suspended.
 bool jpegFinishDecompress(JpegDecompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
 
   if ((cinfo.globalState == dStateScanning ||
           cinfo.globalState == dStateRawOk) &&
       !cinfo.bufferedImage) {
     // Terminate final pass of non-buffered mode
     if (cinfo.outputScanline < cinfo.outputHeight) {
-      errexit(err, JMessageCode.jerrTooLittleData);
+      errexit(cinfo, JMessageCode.jerrTooLittleData);
     }
     cinfo.master!.finishOutputPass!(cinfo);
     cinfo.globalState = dStateStopping;
@@ -452,7 +446,7 @@ bool jpegFinishDecompress(JpegDecompress cinfo) {
     cinfo.globalState = dStateStopping;
   } else if (cinfo.globalState != dStateStopping) {
     // STOPPING = repeat call after a suspension, anything else is error
-    errexit1(err, JMessageCode.jerrBadState, cinfo.globalState);
+    errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
   }
 
   // Read until EOI
@@ -480,7 +474,6 @@ bool saveMarker(JpegDecompress cinfo) => saveMarkerReal(cinfo);
 bool skipVariable(JpegDecompress cinfo) => skipVariableReal(cinfo);
 bool getInterestingAppn(JpegDecompress cinfo) => getInterestingAppnReal(cinfo);
 void jpegSaveMarkers(JpegDecompress cinfo, int markerCode, int lengthLimit) {
-  final err = cinfo.err as JpegErrorMgr;
   final marker = cinfo.marker as MyMarkerReader;
 
   // Length limit mustn't be larger than what we can allocate
@@ -514,7 +507,7 @@ void jpegSaveMarkers(JpegDecompress cinfo, int markerCode, int lengthLimit) {
     marker.processAppn[markerCode - mApp0] = processor;
     marker.lengthLimitAppn[markerCode - mApp0] = lengthLimit;
   } else {
-    errexit1(err, JMessageCode.jerrUnknownMarker, markerCode);
+    errexit1(cinfo, JMessageCode.jerrUnknownMarker, markerCode);
   }
 }
 
@@ -525,7 +518,6 @@ void jpegSaveMarkers(JpegDecompress cinfo, int markerCode, int lengthLimit) {
 /// Install a special processing method for COM or APPn markers.
 void jpegSetMarkerProcessor(
     JpegDecompress cinfo, int markerCode, bool Function(JpegDecompress) routine) {
-  final err = cinfo.err as JpegErrorMgr;
   final marker = cinfo.marker as MyMarkerReader;
 
   if (markerCode == mCom) {
@@ -533,7 +525,7 @@ void jpegSetMarkerProcessor(
   } else if (markerCode >= mApp0 && markerCode <= mApp15) {
     marker.processAppn[markerCode - mApp0] = routine;
   } else {
-    errexit1(err, JMessageCode.jerrUnknownMarker, markerCode);
+    errexit1(cinfo, JMessageCode.jerrUnknownMarker, markerCode);
   }
 }
 
@@ -548,7 +540,6 @@ void jpegSetMarkerProcessor(
 /// not at the current Q-table slots.  Faithful port of latch_quant_tables
 /// in jdinput.c.
 void latchQuantTables(JpegDecompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
 
   for (int ci = 0; ci < cinfo.compsInScan; ci++) {
     final compptr = cinfo.curCompInfo[ci];
@@ -559,7 +550,7 @@ void latchQuantTables(JpegDecompress cinfo) {
     if (qtblno < 0 ||
         qtblno >= numQuantTbls ||
         cinfo.quantTblPtrs[qtblno] == null) {
-      errexit1(err, JMessageCode.jerrNoQuantTable, qtblno);
+      errexit1(cinfo, JMessageCode.jerrNoQuantTable, qtblno);
     }
     // OK, save away the quantization table
     final src = cinfo.quantTblPtrs[qtblno]!;
@@ -580,7 +571,6 @@ void latchQuantTables(JpegDecompress cinfo) {
 /// cinfo.compsInScan and cinfo.curCompInfo[] were set from the SOS marker.
 /// Faithful port of per_scan_setup in jdinput.c.
 void perScanSetup(JpegDecompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
   final dataUnit = cinfo.master!.lossless ? 1 : dctSize;
 
   if (cinfo.compsInScan == 1) {
@@ -609,7 +599,7 @@ void perScanSetup(JpegDecompress cinfo) {
   } else {
     // Interleaved (multi-component) scan
     if (cinfo.compsInScan <= 0 || cinfo.compsInScan > maxCompsInScan) {
-      errexit2(err, JMessageCode.jerrComponentCount, cinfo.compsInScan,
+      errexit2(cinfo, JMessageCode.jerrComponentCount, cinfo.compsInScan,
           maxCompsInScan);
     }
 
@@ -638,7 +628,7 @@ void perScanSetup(JpegDecompress cinfo) {
       // Prepare array describing MCU composition
       var mcublks = compptr.mcuBlocks;
       if (cinfo.blocksInMcu + mcublks > dMaxBlocksInMcu) {
-        errexit(err, JMessageCode.jerrBadMcuSize);
+        errexit(cinfo, JMessageCode.jerrBadMcuSize);
       }
       while (mcublks-- > 0) {
         cinfo.mcuMembership[cinfo.blocksInMcu++] = ci;
@@ -681,6 +671,22 @@ void jinitInputController(JpegDecompress cinfo) {
     // Between scans: read the next marker.
     final retcode = cinfo.marker!.readMarkers!(cinfo);
     if (retcode == jpegReachedSos) {
+      // SOF-time precision validation (C jdinput.c initial_setup, lines
+      // 59-71): lossy JPEG images must have 8 or 12 bits per sample;
+      // lossless JPEG images can have 2 to 16 bits per sample.  Placed
+      // here so it fires at jpegReadHeader time and also covers the
+      // jpegReadCoefficients transcode path.
+      if (cinfo.master?.lossless ?? false) {
+        if (cinfo.dataPrecision < 2 || cinfo.dataPrecision > 16) {
+          errexit1(cinfo, JMessageCode.jerrBadPrecision,
+              cinfo.dataPrecision);
+        }
+      } else {
+        if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12) {
+          errexit1(cinfo, JMessageCode.jerrBadPrecision,
+              cinfo.dataPrecision);
+        }
+      }
       // Found SOS: start a new scan, but only if the coefficient
       // controller is initialized (skip during jpegReadHeader).
       if (cinfo.coef != null) {

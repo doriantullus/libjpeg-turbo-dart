@@ -45,7 +45,6 @@
 import 'dart:typed_data';
 
 import 'jdct.dart';
-import 'jmorecfg.dart';
 
 // ============================================================
 // Floating-point constants
@@ -78,6 +77,16 @@ void jpegIdctFloat(List<int> coefBlock, List<double> quantTable,
   // Reused across calls; safe because Dart isolates are single-threaded
   // and every entry read below is written first (C uses a stack array).
   final Float64List workspace = _workspaceF;
+
+  // Per-precision context (bound by the jddctmgr wrapper via
+  // bindIdctPrecision before each invocation), hoisted into locals so the
+  // per-sample range limiting reads no mutable globals: center bias
+  // (jidctflt.c:218: _CENTERJSAMPLE + 0.5 — 128.5 at 8-bit, 2048.5 at
+  // 12-bit), and the simple-table range-limit parameters.
+  final int maxS = currentMaxSample;
+  final int rmask = currentRangeMask;
+  final int clampLow = 2 * (maxS + 1) + currentCenterSample;
+  final double centerBias = currentCenterSample.toDouble() + 0.5;
 
   /* Pass 1: process columns from input, store into work array. */
 
@@ -170,7 +179,7 @@ void jpegIdctFloat(List<int> coefBlock, List<double> quantTable,
     /* Even part */
 
     /* Apply signed->unsigned and prepare float->int conversion */
-    z5 = workspace[wsBase + 0] + (centerJsample.toDouble() + 0.5);
+    z5 = workspace[wsBase + 0] + centerBias;
     tmp10 = z5 + workspace[wsBase + 4];
     tmp11 = z5 - workspace[wsBase + 4];
 
@@ -202,14 +211,14 @@ void jpegIdctFloat(List<int> coefBlock, List<double> quantTable,
 
     /* Final output stage: float->int conversion and range-limit */
 
-    outptr[outputCol + 0] = rangeLimitFloat((tmp0 + tmp7).toInt());
-    outptr[outputCol + 7] = rangeLimitFloat((tmp0 - tmp7).toInt());
-    outptr[outputCol + 1] = rangeLimitFloat((tmp1 + tmp6).toInt());
-    outptr[outputCol + 6] = rangeLimitFloat((tmp1 - tmp6).toInt());
-    outptr[outputCol + 2] = rangeLimitFloat((tmp2 + tmp5).toInt());
-    outptr[outputCol + 5] = rangeLimitFloat((tmp2 - tmp5).toInt());
-    outptr[outputCol + 3] = rangeLimitFloat((tmp3 + tmp4).toInt());
-    outptr[outputCol + 4] = rangeLimitFloat((tmp3 - tmp4).toInt());
+    outptr[outputCol + 0] = rangeLimitFloat((tmp0 + tmp7).toInt(), maxS, rmask, clampLow);
+    outptr[outputCol + 7] = rangeLimitFloat((tmp0 - tmp7).toInt(), maxS, rmask, clampLow);
+    outptr[outputCol + 1] = rangeLimitFloat((tmp1 + tmp6).toInt(), maxS, rmask, clampLow);
+    outptr[outputCol + 6] = rangeLimitFloat((tmp1 - tmp6).toInt(), maxS, rmask, clampLow);
+    outptr[outputCol + 2] = rangeLimitFloat((tmp2 + tmp5).toInt(), maxS, rmask, clampLow);
+    outptr[outputCol + 5] = rangeLimitFloat((tmp2 - tmp5).toInt(), maxS, rmask, clampLow);
+    outptr[outputCol + 3] = rangeLimitFloat((tmp3 + tmp4).toInt(), maxS, rmask, clampLow);
+    outptr[outputCol + 4] = rangeLimitFloat((tmp3 - tmp4).toInt(), maxS, rmask, clampLow);
   }
 }
 // Module-level IDCT work array (see note at use site).

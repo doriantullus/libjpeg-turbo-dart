@@ -18,7 +18,6 @@
 import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jmorecfg.dart';
 import 'jerror.dart';
-import 'jdmaster.dart';
 
 // ============================================================
 // Ordered dithering constants
@@ -74,6 +73,11 @@ class _MyCQuantizer extends JpegColorQuantizer {
   JSampArray? colorindex;
   // is the colorindex padded for odither?
   bool isPadded = false;
+  // Row base offset into colorindex (C stores the row pointers pre-advanced
+  // by pad/2, so every quantize variant indexes the same way; the port
+  // keeps raw lists and adds this offset instead).  maxSample when padded,
+  // 0 otherwise.
+  int colorindexBase = 0;
 
   // # of values allocated to each component
   List<int> ncolors = List<int>.filled(_maxQComps, 0);
@@ -154,20 +158,20 @@ int _selectNcolors(JpegDecompress cinfo, _MyCQuantizer cquantize) {
 }
 
 /// Return j'th output value, where j will range from 0 to maxj.
-/// The output values must fall in 0..maxJsample in increasing order.
-int _outputValue(int ci, int j, int maxj) {
-  // We always provide values 0 and maxJsample for each component;
+/// The output values must fall in 0..maxSample in increasing order.
+int _outputValue(JpegDecompress cinfo, int ci, int j, int maxj) {
+  // We always provide values 0 and maxSample for each component;
   // any additional values are equally spaced between these limits.
   // (Forcing the upper and lower values to the limits ensures that
   // dithering can't produce a color outside the selected gamut.)
-  return (j * maxJsample + maxj ~/ 2) ~/ maxj;
+  return (j * cinfo.maxSample + maxj ~/ 2) ~/ maxj;
 }
 
 /// Return largest input value that should map to j'th output value.
-/// Must have largest(j=0) >= 0, and largest(j=maxj) >= maxJsample.
-int _largestInputValue(int ci, int j, int maxj) {
+/// Must have largest(j=0) >= 0, and largest(j=maxj) >= maxSample.
+int _largestInputValue(JpegDecompress cinfo, int ci, int j, int maxj) {
   // Breakpoints are halfway between values returned by output_value
-  return ((2 * j + 1) * maxJsample + maxj) ~/ (2 * maxj);
+  return ((2 * j + 1) * cinfo.maxSample + maxj) ~/ (2 * maxj);
 }
 
 // ============================================================
@@ -205,7 +209,7 @@ void _createColormap(JpegDecompress cinfo, _MyCQuantizer cquantize) {
     blksize = blkdist ~/ nci;
     for (j = 0; j < nci; j++) {
       // Compute j'th output value (out of nci) for component
-      val = _outputValue(i, j, nci - 1);
+      val = _outputValue(cinfo, i, j, nci - 1);
       // Fill in all colormap entries that have this value of this component
       for (ptr = j * blksize; ptr < totalColors; ptr += blkdist) {
         // fill in blksize entries beginning at ptr
@@ -229,10 +233,10 @@ void _createColormap(JpegDecompress cinfo, _MyCQuantizer cquantize) {
 
 void _createColorindex(JpegDecompress cinfo, _MyCQuantizer cquantize) {
   int i, j, k, nci, blksize, val, pad;
-  int maxjs = maxJsample;
+  int maxjs = cinfo.maxSample;
 
-  // For ordered dither, we pad the color index tables by maxJsample in
-  // each direction (input index values can be -maxJsample .. 2*maxJsample).
+  // For ordered dither, we pad the color index tables by maxSample in
+  // each direction (input index values can be -maxSample .. 2*maxSample).
   // This is not necessary in the other dithering modes.  However, we
   // flag whether it was done in case user changes dithering mode.
   if (cinfo.ditherMode == JDitherMode.ordered) {
@@ -242,6 +246,7 @@ void _createColorindex(JpegDecompress cinfo, _MyCQuantizer cquantize) {
     pad = 0;
     cquantize.isPadded = false;
   }
+  cquantize.colorindexBase = pad ~/ 2;
 
   // Allocate colorindex arrays
   cquantize.colorindex = List<JSampRow>.generate(
@@ -259,12 +264,12 @@ void _createColorindex(JpegDecompress cinfo, _MyCQuantizer cquantize) {
     // and k = largest j that maps to current val
     int padOffset = pad ~/ 2; // offset for padding
     val = 0;
-    k = _largestInputValue(i, 0, nci - 1);
+    k = _largestInputValue(cinfo, i, 0, nci - 1);
     for (j = 0; j <= maxjs; j++) {
       while (j > k) {
         // advance val if past boundary
         val++;
-        k = _largestInputValue(i, val, nci - 1);
+        k = _largestInputValue(cinfo, i, val, nci - 1);
       }
       // premultiply so that no multiplication needed in main processing
       cquantize.colorindex![i][j + padOffset] = val * blksize;
@@ -285,19 +290,19 @@ void _createColorindex(JpegDecompress cinfo, _MyCQuantizer cquantize) {
 // Create an ordered-dither array for a component
 // ============================================================
 
-List<List<int>> _makeOditherArray(int ncolors) {
+List<List<int>> _makeOditherArray(int maxSample, int ncolors) {
   List<List<int>> odither = List<List<int>>.generate(
       _oditherSize, (_) => List<int>.filled(_oditherSize, 0));
   int j, k;
   int num, den;
 
-  // The inter-value distance for this color is maxJsample/(ncolors-1).
+  // The inter-value distance for this color is maxSample/(ncolors-1).
   // Hence the dither value for the matrix cell with fill order f
-  // (f=0..N-1) should be (N-1-2*f)/(2*N) * maxJsample/(ncolors-1).
+  // (f=0..N-1) should be (N-1-2*f)/(2*N) * maxSample/(ncolors-1).
   den = 2 * _oditherCells * (ncolors - 1);
   for (j = 0; j < _oditherSize; j++) {
     for (k = 0; k < _oditherSize; k++) {
-      num = (_oditherCells - 1 - 2 * _baseDitherMatrix[j][k]) * maxJsample;
+      num = (_oditherCells - 1 - 2 * _baseDitherMatrix[j][k]) * maxSample;
       // Ensure round towards zero despite C's lack of consistency
       // about rounding negative values in integer division...
       odither[j][k] = num < 0 ? -((-num) ~/ den) : num ~/ den;
@@ -325,7 +330,7 @@ void _createOditherTables(JpegDecompress cinfo, _MyCQuantizer cquantize) {
     }
     if (odither == null) {
       // need a new table?
-      odither = _makeOditherArray(nci);
+      odither = _makeOditherArray(cinfo.maxSample, nci);
     }
     cquantize.odither[i] = odither;
   }
@@ -340,6 +345,9 @@ void _colorQuantize(JpegDecompress cinfo, JSampArray inputBuf,
     JSampArray outputBuf, int numRows) {
   final cquantize = cinfo.cquantize as _MyCQuantizer;
   final colorindex = cquantize.colorindex!;
+  // Base offset: nonzero when the table was built padded for ordered
+  // dither and the app then switched dithering modes between passes.
+  final int base = cquantize.colorindexBase;
   int pixcode, ci;
   int row;
   int col;
@@ -353,7 +361,7 @@ void _colorQuantize(JpegDecompress cinfo, JSampArray inputBuf,
     for (col = width; col > 0; col--) {
       pixcode = 0;
       for (ci = 0; ci < nc; ci++) {
-        pixcode += colorindex[ci][ptrin[inIdx++]];
+        pixcode += colorindex[ci][ptrin[inIdx++] + base];
       }
       ptrout[col == width ? 0 : width - col] = pixcode;
     }
@@ -367,6 +375,7 @@ void _colorQuantize3(JpegDecompress cinfo, JSampArray inputBuf,
   final colorindex0 = cquantize.colorindex![0];
   final colorindex1 = cquantize.colorindex![1];
   final colorindex2 = cquantize.colorindex![2];
+  final int base = cquantize.colorindexBase;
   int row;
   int col;
   int width = cinfo.outputWidth;
@@ -378,9 +387,9 @@ void _colorQuantize3(JpegDecompress cinfo, JSampArray inputBuf,
     int outIdx = 0;
     for (col = width; col > 0; col--) {
       int pixcode;
-      pixcode = colorindex0[ptrin[inIdx++]];
-      pixcode += colorindex1[ptrin[inIdx++]];
-      pixcode += colorindex2[ptrin[inIdx++]];
+      pixcode = colorindex0[ptrin[inIdx++] + base];
+      pixcode += colorindex1[ptrin[inIdx++] + base];
+      pixcode += colorindex2[ptrin[inIdx++] + base];
       ptrout[outIdx++] = pixcode;
     }
   }
@@ -394,6 +403,7 @@ void _quantizeOrdDither(JpegDecompress cinfo, JSampArray inputBuf,
   int col;
   int width = cinfo.outputWidth;
   int nc = cinfo.outColorComponents;
+  final int maxSample = cinfo.maxSample;
 
   for (row = 0; row < numRows; row++) {
     // Initialize output values to 0 so can process components separately
@@ -409,15 +419,15 @@ void _quantizeOrdDither(JpegDecompress cinfo, JSampArray inputBuf,
       int colIndex = 0;
 
       for (col = width; col > 0; col--) {
-        // Form pixel value + dither, range-limit to 0..maxJsample,
+        // Form pixel value + dither, range-limit to 0..maxSample,
         // select output value, accumulate into output code for this pixel.
         // Range-limiting need not be done explicitly, as we have extended
         // the colorindex table to produce the right answers for out-of-range
         // inputs.
-        // The colorindex rows are padded; entry x lives at [x + maxJsample]
-        // (C advances the row pointer by MAXJSAMPLE instead).
+        // The colorindex rows are padded; entry x lives at [x + maxSample]
+        // (C advances the row pointer by _MAXJSAMPLE instead).
         outputBuf[row][outIdx] +=
-            colorindexCi[inputBuf[row][inIdx] + dither[colIndex] + maxJsample];
+            colorindexCi[inputBuf[row][inIdx] + dither[colIndex] + maxSample];
         inIdx += nc;
         outIdx++;
         colIndex = (colIndex + 1) & _oditherMask;
@@ -438,6 +448,7 @@ void _quantize3OrdDither(JpegDecompress cinfo, JSampArray inputBuf,
   int row;
   int col;
   int width = cinfo.outputWidth;
+  final int maxSample = cinfo.maxSample;
 
   for (row = 0; row < numRows; row++) {
     int rowIndex = cquantize.rowIndex;
@@ -450,11 +461,11 @@ void _quantize3OrdDither(JpegDecompress cinfo, JSampArray inputBuf,
 
     for (col = width; col > 0; col--) {
       int pixcode;
-      // The colorindex rows are padded; entry x lives at [x + maxJsample]
-      // (C advances the row pointer by MAXJSAMPLE instead).
-      pixcode = colorindex0[inputBuf[row][inIdx++] + dither0[colIndex] + maxJsample];
-      pixcode += colorindex1[inputBuf[row][inIdx++] + dither1[colIndex] + maxJsample];
-      pixcode += colorindex2[inputBuf[row][inIdx++] + dither2[colIndex] + maxJsample];
+      // The colorindex rows are padded; entry x lives at [x + maxSample]
+      // (C advances the row pointer by _MAXJSAMPLE instead).
+      pixcode = colorindex0[inputBuf[row][inIdx++] + dither0[colIndex] + maxSample];
+      pixcode += colorindex1[inputBuf[row][inIdx++] + dither1[colIndex] + maxSample];
+      pixcode += colorindex2[inputBuf[row][inIdx++] + dither2[colIndex] + maxSample];
       outputBuf[row][outIdx++] = pixcode;
       colIndex = (colIndex + 1) & _oditherMask;
     }
@@ -471,6 +482,10 @@ void _quantizeFsDither(JpegDecompress cinfo, JSampArray inputBuf,
   int width = cinfo.outputWidth;
   int nc = cinfo.outColorComponents;
   final rangeLimit = cinfo.sampleRangeLimit!;
+  final int rangeLimitBase = cinfo.sampleRangeLimitBase;
+  // Nonzero when the colorindex was built padded for ordered dither and
+  // the app then switched dithering modes between passes.
+  final int colorindexBase = cquantize.colorindexBase;
 
   for (row = 0; row < numRows; row++) {
     // Initialize output values to 0 so can process components separately
@@ -522,11 +537,11 @@ void _quantizeFsDither(JpegDecompress cinfo, JSampArray inputBuf,
         // for either sign of the error value.
         // Note: errorptr points to *previous* column's array entry.
         cur = (cur + errorptr[errorIdx + dir] + 8) >> 4;
-        // Form pixel value + error, and range-limit to 0..maxJsample.
+        // Form pixel value + error, and range-limit to 0..maxSample.
         cur += inputBuf[row][inIdx];
         cur = rangeLimit[cur + rangeLimitBase];
         // Select output value, accumulate into output code for this pixel
-        int pixcode = colorindexCi[cur];
+        int pixcode = colorindexCi[cur + colorindexBase];
         outputBuf[row][outIdx] += pixcode;
         // Compute actual representation error at this pixel
         cur -= colormapCi[pixcode];
@@ -635,7 +650,7 @@ void _newColorMap1Quant(JpegDecompress cinfo) {
 
 /// Initialize the 1-pass color quantizer module.
 void jinit1passQuantizer(JpegDecompress cinfo) {
-  if (cinfo.dataPrecision != 8) {
+  if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12) {
     errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
 
@@ -657,8 +672,8 @@ void jinit1passQuantizer(JpegDecompress cinfo) {
     errexit1(cinfo, JMessageCode.jerrQuantComponents, _maxQComps);
   }
   // Make sure colormap indexes can be represented by JSAMPLEs
-  if (cinfo.desiredNumberOfColors > (maxJsample + 1)) {
-    errexit1(cinfo, JMessageCode.jerrQuantManyColors, maxJsample + 1);
+  if (cinfo.desiredNumberOfColors > (cinfo.maxSample + 1)) {
+    errexit1(cinfo, JMessageCode.jerrQuantManyColors, cinfo.maxSample + 1);
   }
 
   // Create the colormap and color index table.

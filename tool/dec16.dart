@@ -4,18 +4,35 @@
 
 // Decode a (possibly >8-bit) JPEG and write a PPM/PGM with the appropriate
 // maxval, matching djpeg's output format for 12/16-bit data.
+//
+// usage: dart run tool/dec16.dart in.jpg out.pnm [-precision N]
+//   -precision N   force cinfo.dataPrecision after jpegReadHeader, as
+//                  djpeg -precision does (N=12 on an 8-bit lossy JPEG
+//                  exercises the shadow-recovery x16 IDCT scaling path).
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
 import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
 
 void main(List<String> args) {
-  final jpeg = File(args[0]).readAsBytesSync();
+  final positional = <String>[];
+  int forcedPrecision = 0;
+  for (int i = 0; i < args.length; i++) {
+    if (args[i] == '-precision') {
+      forcedPrecision = int.parse(args[++i]);
+    } else {
+      positional.add(args[i]);
+    }
+  }
+  final jpeg = File(positional[0]).readAsBytesSync();
   final cinfo = JpegDecompress();
   cinfo.err = jpegStdError();
   jpegCreateDecompress(cinfo, jpegLibVersion, 0);
   jpegMemSrc(cinfo, jpeg);
   jpegReadHeader(cinfo, true);
+  // djpeg.c re-parses options after jpeg_read_header and may override the
+  // data precision (only 12 is accepted by djpeg -precision).
+  if (forcedPrecision != 0) cinfo.dataPrecision = forcedPrecision;
   if (!jpegStartDecompress(cinfo)) {
     stderr.writeln('start failed');
     exit(1);
@@ -31,7 +48,7 @@ void main(List<String> args) {
     jpegReadScanlines(cinfo, [r], 1);
     rows.add(r);
   }
-  final out = File(args[1]).openSync(mode: FileMode.write);
+  final out = File(positional[1]).openSync(mode: FileMode.write);
   out.writeStringSync(nc == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n');
   if (maxval > 255) {
     final buf = Uint8List(w * nc * 2);

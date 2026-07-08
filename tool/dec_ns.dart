@@ -17,7 +17,8 @@ void main(List<String> args) {
   cinfo.doFancyUpsampling = false;
   jpegStartDecompress(cinfo);
   final w = cinfo.outputWidth, h = cinfo.outputHeight, nc = cinfo.outputComponents;
-  final pixels = Uint8List(w * h * nc);
+  final maxval = (1 << cinfo.dataPrecision) - 1;
+  final pixels = List<int>.filled(w * h * nc, 0);
   int row = 0;
   while (cinfo.outputScanline < h) {
     final r = List<int>.filled(w * nc, 0);
@@ -27,8 +28,20 @@ void main(List<String> args) {
     row++;
   }
   final out = File(args[1]).openSync(mode: FileMode.write);
-  out.writeStringSync(nc == 3 ? 'P6\n$w $h\n255\n' : 'P5\n$w $h\n255\n');
-  out.writeFromSync(pixels);
+  // Match djpeg's PNM output: 2-byte big-endian samples when maxval > 255
+  // (see tool/dec16.dart).
+  out.writeStringSync(
+      nc == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n');
+  if (maxval > 255) {
+    final buf = Uint8List(pixels.length * 2);
+    for (int i = 0; i < pixels.length; i++) {
+      buf[i * 2] = (pixels[i] >> 8) & 0xFF;
+      buf[i * 2 + 1] = pixels[i] & 0xFF;
+    }
+    out.writeFromSync(buf);
+  } else {
+    out.writeFromSync(Uint8List.fromList(pixels));
+  }
   out.closeSync();
   jpegFinishDecompress(cinfo);
 }

@@ -164,6 +164,22 @@ void _convsamp(JSampArray sampleData, int startCol, List<int> workspace) {
   }
 }
 
+/// Runtime-center variant of [_convsamp] for precisions other than 8.
+/// C subtracts _CENTERJSAMPLE, which is 2048 in the 12-bit build; the
+/// center is threaded as a parameter (captured once in a closure by
+/// jinitForwardDct) so the hot loop reads only locals.
+void _convsampN(
+    JSampArray sampleData, int startCol, List<int> workspace, int center) {
+  final Int32List ws = workspace as Int32List;
+  int wp = 0; // workspace pointer
+  for (int elemr = 0; elemr < dctSize; elemr++) {
+    final Uint16List elemptr = sampleData[elemr] as Uint16List;
+    for (int elemc = 0; elemc < dctSize; elemc++) {
+      ws[wp++] = elemptr[startCol + elemc] - center;
+    }
+  }
+}
+
 // ============================================================
 // quantize — quantize/descale the coefficients
 // ============================================================
@@ -196,6 +212,43 @@ void _quantize(List<int> coefBlock, List<int> divisors,
   }
 }
 
+/// Quantize/descale the coefficients by plain rounded division.
+///
+/// C compiles the reciprocal machinery only at 8-bit; the 12-bit build
+/// stores plain divisors and uses this #else branch of quantize()
+/// (jcdctmgr.c:449-483): force the dividend positive, add qval >> 1 for
+/// rounding, and DIVIDE_BY with the a < b fast-zero test (FAST_DIVIDE is
+/// off by default).
+void _quantize12(List<int> coefBlock, List<int> divisors,
+    List<int> workspace) {
+  final Int16List out = coefBlock as Int16List;
+  final Int64List div = divisors as Int64List;
+  final Int32List ws = workspace as Int32List;
+  for (int i = 0; i < dctSize2; i++) {
+    final int qval = div[i];
+    int temp = ws[i];
+
+    if (temp < 0) {
+      temp = -temp;
+      temp += qval >> 1; // for rounding
+      if (temp >= qval) {
+        temp ~/= qval;
+      } else {
+        temp = 0;
+      }
+      temp = -temp;
+    } else {
+      temp += qval >> 1; // for rounding
+      if (temp >= qval) {
+        temp ~/= qval;
+      } else {
+        temp = 0;
+      }
+    }
+    out[i] = temp;
+  }
+}
+
 // ============================================================
 // Float versions
 // ============================================================
@@ -207,6 +260,18 @@ void _convsampFloat(JSampArray sampleData, int startCol,
     final elemptr = sampleData[elemr];
     for (int elemc = 0; elemc < dctSize; elemc++) {
       workspace[wp++] = (elemptr[startCol + elemc] - centerJsample).toDouble();
+    }
+  }
+}
+
+/// Runtime-center variant of [_convsampFloat] (see [_convsampN]).
+void _convsampFloatN(JSampArray sampleData, int startCol,
+    List<double> workspace, int center) {
+  int wp = 0;
+  for (int elemr = 0; elemr < dctSize; elemr++) {
+    final elemptr = sampleData[elemr];
+    for (int elemc = 0; elemc < dctSize; elemc++) {
+      workspace[wp++] = (elemptr[startCol + elemc] - center).toDouble();
     }
   }
 }
@@ -314,12 +379,24 @@ void _startPassFdctmgr(JpegCompress cinfo) {
           fdct.divisors[qtblno] = Int64List(dctSize2 * 4);
         }
         final dtbl = fdct.divisors[qtblno]!;
-        for (int i = 0; i < dctSize2; i++) {
-          _computeReciprocal(qtbl.quantval[i] << 3, dtbl, i);
-        }
-        // Ensure quantize method is set
-        if (fdct.quantize != _quantize) {
-          fdct.quantize = _quantize;
+        if (cinfo.dataPrecision == 8) {
+          for (int i = 0; i < dctSize2; i++) {
+            _computeReciprocal(qtbl.quantval[i] << 3, dtbl, i);
+          }
+          // Ensure quantize method is set
+          if (fdct.quantize != _quantize) {
+            fdct.quantize = _quantize;
+          }
+        } else {
+          // C compiles compute_reciprocal only at 8-bit; the 12-bit build
+          // stores the plain divisors (jcdctmgr.c: dtbl[i] =
+          // quantval[i] << 3) and quantizes by rounded division.
+          for (int i = 0; i < dctSize2; i++) {
+            dtbl[i] = qtbl.quantval[i] << 3;
+          }
+          if (fdct.quantize != _quantize12) {
+            fdct.quantize = _quantize12;
+          }
         }
         break;
 
@@ -344,15 +421,29 @@ void _startPassFdctmgr(JpegCompress cinfo) {
           fdct.divisors[qtblno] = Int64List(dctSize2 * 4);
         }
         final dtbl = fdct.divisors[qtblno]!;
-        for (int i = 0; i < dctSize2; i++) {
-          int scaled = (qtbl.quantval[i] * aanscales[i]);
-          // DESCALE(scaled, CONST_BITS - 3)
-          int descaled = (scaled + (1 << (constBits - 4))) >>
-              (constBits - 3);
-          _computeReciprocal(descaled, dtbl, i);
-        }
-        if (fdct.quantize != _quantize) {
-          fdct.quantize = _quantize;
+        if (cinfo.dataPrecision == 8) {
+          for (int i = 0; i < dctSize2; i++) {
+            int scaled = (qtbl.quantval[i] * aanscales[i]);
+            // DESCALE(scaled, CONST_BITS - 3)
+            int descaled = (scaled + (1 << (constBits - 4))) >>
+                (constBits - 3);
+            _computeReciprocal(descaled, dtbl, i);
+          }
+          if (fdct.quantize != _quantize) {
+            fdct.quantize = _quantize;
+          }
+        } else {
+          // 12-bit: store the plain scaled divisors (jcdctmgr.c: dtbl[i] =
+          // DESCALE(quantval[i] * aanscales[i], CONST_BITS - 3)) and
+          // quantize by rounded division.
+          for (int i = 0; i < dctSize2; i++) {
+            int scaled = (qtbl.quantval[i] * aanscales[i]);
+            // DESCALE(scaled, CONST_BITS - 3)
+            dtbl[i] = (scaled + (1 << (constBits - 4))) >> (constBits - 3);
+          }
+          if (fdct.quantize != _quantize12) {
+            fdct.quantize = _quantize12;
+          }
         }
         break;
 
@@ -395,13 +486,21 @@ void jinitForwardDct(JpegCompress cinfo) {
   cinfo.fdct = fdct;
   fdct.startPass = _startPassFdctmgr;
 
+  // Single-pipeline equivalent of C's per-precision module compile: the
+  // 8-bit path keeps the const-center/const-shift hot loops; other
+  // precisions get the runtime-parameterized kernels.
+  final bool is8Bit = cinfo.dataPrecision == 8;
+  final int center = 1 << (cinfo.dataPrecision - 1); // _CENTERJSAMPLE
+
   // First determine the DCT...
   switch (cinfo.dctMethod) {
     case JDctMethod.islow:
       fdct.forwardDct = _forwardDct;
-      fdct.dct = jpegFdctIslow;
+      // jfdctint.c uses PASS1_BITS 2 at 8-bit, 1 otherwise.
+      fdct.dct = is8Bit ? jpegFdctIslow : jpegFdctIslow12;
       break;
     case JDctMethod.ifast:
+      // jfdctfst.c has no precision-dependent constants.
       fdct.forwardDct = _forwardDct;
       fdct.dct = jpegFdctIfast;
       break;
@@ -417,11 +516,24 @@ void jinitForwardDct(JpegCompress cinfo) {
   switch (cinfo.dctMethod) {
     case JDctMethod.islow:
     case JDctMethod.ifast:
-      fdct.convsamp = _convsamp;
-      fdct.quantize = _quantize;
+      if (is8Bit) {
+        fdct.convsamp = _convsamp;
+        fdct.quantize = _quantize;
+      } else {
+        fdct.convsamp =
+            (JSampArray sampleData, int startCol, List<int> workspace) =>
+                _convsampN(sampleData, startCol, workspace, center);
+        fdct.quantize = _quantize12;
+      }
       break;
     case JDctMethod.floatDct:
-      fdct.floatConvsamp = _convsampFloat;
+      if (is8Bit) {
+        fdct.floatConvsamp = _convsampFloat;
+      } else {
+        fdct.floatConvsamp =
+            (JSampArray sampleData, int startCol, List<double> workspace) =>
+                _convsampFloatN(sampleData, startCol, workspace, center);
+      }
       fdct.floatQuantize = _quantizeFloat;
       break;
   }

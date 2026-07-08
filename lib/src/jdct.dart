@@ -77,30 +77,41 @@ int rightShift(int x, int n) => x >> n;
 // ============================================================
 
 /// Range-limit a signed IDCT output value and convert to unsigned form
-/// (0..MAXJSAMPLE).  This is equivalent to the C code's
+/// (0.._MAXJSAMPLE).  This is equivalent to the C code's
 /// `range_limit[x & RANGE_MASK]` table lookup, where `range_limit` is
-/// `sample_range_limit + CENTERJSAMPLE`.
+/// `sample_range_limit + _CENTERJSAMPLE`.
 ///
-/// The post-IDCT range_limit table layout (1024 entries, indexed by `x & RANGE_MASK`):
-///   [0..CENTERJSAMPLE-1]           = CENTERJSAMPLE..MAXJSAMPLE (128..255, identity upper half)
-///   [CENTERJSAMPLE..2*MAXJSAMPLE+1] = MAXJSAMPLE (255, clamp high)
-///   [2*MAXJSAMPLE+2..4*(MAXJSAMPLE+1)-CENTERJSAMPLE-1] = 0 (clamp low)
-///   [4*(MAXJSAMPLE+1)-CENTERJSAMPLE..RANGE_MASK] = 0..CENTERJSAMPLE-1 (wrap-around)
-int rangeLimit(int x) => rangeLimitTbl[x & rangeMask];
+/// The post-IDCT range_limit table layout (indexed by `x & RANGE_MASK`):
+///   [0..CENTER-1]                        = CENTER..MAX (identity upper half)
+///   [CENTER..2*MAX+1]                    = MAX (clamp high)
+///   [2*MAX+2..4*(MAX+1)-CENTER-1]        = 0 (clamp low)
+///   [4*(MAX+1)-CENTER..RANGE_MASK]       = 0..CENTER-1 (wrap-around)
+int rangeLimit(int x) => currentRangeLimitTbl[x & currentRangeMask];
 
-/// The post-IDCT range-limit table, built once (same layout as the C
-/// prepare_range_limit_table).  Exposed so IDCT kernels can hoist it into
-/// a local for their inner loops.
-final Uint8List rangeLimitTbl = _buildRangeLimitTbl();
+/// [rangeLimit] with the table and mask hoisted into caller locals, so
+/// per-sample lookups read no mutable globals (the kernels hoist
+/// `currentRangeLimitTbl`/`currentRangeMask` once at entry).
+int rangeLimitP(Uint16List tbl, int mask, int x) => tbl[x & mask];
 
-Uint8List _buildRangeLimitTbl() {
-  final tbl = Uint8List(rangeMask + 1);
-  const int wrapStart = 4 * (maxJsample + 1) - centerJsample; // 896
-  for (int idx = 0; idx <= rangeMask; idx++) {
-    if (idx < centerJsample) {
-      tbl[idx] = idx + centerJsample; // identity upper half
-    } else if (idx <= 2 * maxJsample + 1) {
-      tbl[idx] = maxJsample; // clamp high
+/// The 8-bit post-IDCT range-limit table (1024 entries, values 0..255),
+/// built once (same layout as the C prepare_range_limit_table).  Uint16List
+/// so both precisions share one concrete type in kernel locals.
+final Uint16List rangeLimitTbl = _buildRangeLimitTbl(maxJsample, centerJsample);
+
+/// The 12-bit post-IDCT range-limit table (16384 entries, values 0..4095,
+/// mask 16383, wrapStart = 4*4096-2048).
+final Uint16List rangeLimitTbl12 =
+    _buildRangeLimitTbl(maxJ12sample, centerJ12sample);
+
+Uint16List _buildRangeLimitTbl(int maxSample, int centerSample) {
+  final int mask = maxSample * 4 + 3;
+  final tbl = Uint16List(mask + 1);
+  final int wrapStart = 4 * (maxSample + 1) - centerSample; // 896 / 14336
+  for (int idx = 0; idx <= mask; idx++) {
+    if (idx < centerSample) {
+      tbl[idx] = idx + centerSample; // identity upper half
+    } else if (idx <= 2 * maxSample + 1) {
+      tbl[idx] = maxSample; // clamp high
     } else if (idx < wrapStart) {
       tbl[idx] = 0; // clamp low
     } else {
@@ -108,6 +119,68 @@ Uint8List _buildRangeLimitTbl() {
     }
   }
   return tbl;
+}
+
+// ============================================================
+// Per-invocation IDCT precision context
+//
+// The Dart IDCT kernel signature (coefBlock, quantTable, outputBuf,
+// outputCol) omits cinfo/compptr (C has them), so kernels cannot read
+// dataPrecision themselves.  Instead, the jddctmgr wrapper closures (which
+// capture cinfo) call bindIdctPrecision() before EVERY kernel invocation to
+// select the per-precision parameters.  This must happen per-invocation,
+// not once at init: two interleaved decompress objects with different
+// precisions must not corrupt each other.  Single-isolate safe, consistent
+// with the port's module-global workspace pattern.
+// ============================================================
+
+/// Post-IDCT range-limit table for the current invocation.
+Uint16List currentRangeLimitTbl = rangeLimitTbl;
+
+/// RANGE_MASK for the current invocation (1023 at 8-bit, 16383 at 12-bit).
+int currentRangeMask = rangeMask;
+
+/// PASS1_BITS for the current invocation (jidctint.c/jidctred.c/jidctfst.c:
+/// 2 at 8-bit, 1 at 12-bit; CONST_BITS is unchanged).
+int currentPass1Bits = 2;
+
+/// _MAXJSAMPLE / _CENTERJSAMPLE for the current invocation (used by the
+/// float IDCT's center bias and simple-table range limiting).
+int currentMaxSample = maxJsample;
+int currentCenterSample = centerJsample;
+
+/// Dequantize descale shift for the ifast IDCT (jidctfst.c DEQUANTIZE:
+/// IFAST_SCALE_BITS - PASS1_BITS = 0 at 8-bit, 13 - 1 = 12 at 12-bit;
+/// unrounded arithmetic shift since USE_ACCURATE_ROUNDING is not defined).
+int currentIfastDequantShift = 0;
+
+/// Bind the per-precision IDCT parameters for [dataPrecision] (8 or 12).
+/// Called by the jddctmgr dispatch wrappers before each kernel invocation.
+///
+/// [shadowRecovery] is true when decoding an 8-bit lossy JPEG at
+/// dataPrecision 12 (C's SCALING_FACTOR = 16).  The islow/red and float
+/// kernels get the x16 premultiplied into their multiplier tables by
+/// jddctmgr; the ifast table cannot carry it (quantval*aanscales*16
+/// overflows its Int32List for 16-bit DQT entries), so the x16 is folded
+/// into the ifast dequant descale instead: (coef*tbl*16) >> 12 ==
+/// (coef*tbl) >> 8 exactly (truncating arithmetic shifts, 16 = 1 << 4).
+void bindIdctPrecision(int dataPrecision, {bool shadowRecovery = false}) {
+  if (dataPrecision == 8) {
+    currentRangeLimitTbl = rangeLimitTbl;
+    currentRangeMask = rangeMask;
+    currentPass1Bits = 2;
+    currentMaxSample = maxJsample;
+    currentCenterSample = centerJsample;
+    currentIfastDequantShift = 0;
+  } else {
+    currentRangeLimitTbl = rangeLimitTbl12;
+    currentRangeMask = rangeMask12;
+    currentPass1Bits = 1;
+    currentMaxSample = maxJ12sample;
+    currentCenterSample = centerJ12sample;
+    currentIfastDequantShift =
+        shadowRecovery ? 8 : ifastScaleBits12 - 1; // 12 (8 under shadow)
+  }
 }
 
 // ============================================================
@@ -137,31 +210,27 @@ typedef InverseDctFloatMethod = void Function(
     int outputCol);
 
 /// Range-limit a float IDCT output value and convert to unsigned form
-/// (0..MAXJSAMPLE).  The float IDCT uses `sample_range_limit` directly
-/// (without the +CENTERJSAMPLE offset used by integer IDCTs), because the
-/// +CENTERJSAMPLE offset is already applied to the data before range limiting.
+/// (0.._MAXJSAMPLE).  The float IDCT uses `sample_range_limit` directly
+/// (without the +_CENTERJSAMPLE offset used by integer IDCTs), because the
+/// +_CENTERJSAMPLE offset is already applied to the data before range
+/// limiting.  The caller hoists the precision context into locals and
+/// passes it in ([maxSample], the range [mask], and [clampLowStart] =
+/// 2*(maxSample+1)+centerSample).
 ///
-/// The sample_range_limit table layout (accessed with `x & RANGE_MASK`):
-///   [0..MAXJSAMPLE]               = 0..255 (identity)
-///   [MAXJSAMPLE+1..2*MAXJSAMPLE+1] = 255 (clamp high)
-///   [2*MAXJSAMPLE+2..4*(MAXJSAMPLE+1)-CENTERJSAMPLE-1] = 0 (clamp low)
-///   [4*(MAXJSAMPLE+1)-CENTERJSAMPLE..RANGE_MASK] = 0..CENTERJSAMPLE-1 (wrap)
-int rangeLimitFloat(int x) {
-  final int idx = x & rangeMask;  // RANGE_MASK = 1023
-
-  if (idx <= maxJsample) {
-    // [0..255] = identity
-    return idx;
+/// The BASE view of sample_range_limit reachable under `x & RANGE_MASK`
+/// (jdmaster.c prepare_range_limit_table; the wrap-around copy lives at
+/// base index 4*(MAX+1), above RANGE_MASK, and is only reachable from the
+/// post-IDCT +CENTER view):
+///   [0..MAX]                          = identity
+///   [MAX+1..2*(MAX+1)+CENTER-1]       = MAX (clamp high)
+///   [2*(MAX+1)+CENTER..RANGE_MASK]    = 0 (clamp low)
+int rangeLimitFloat(int x, int maxSample, int mask, int clampLowStart) {
+  final int idx = x & mask;
+  if (idx <= maxSample) {
+    return idx; // identity
   }
-  if (idx <= 2 * maxJsample + 1) {
-    // [256..511] = 255 (clamp high)
-    return maxJsample;
+  if (idx < clampLowStart) {
+    return maxSample; // clamp high
   }
-  final int wrapStart = 4 * (maxJsample + 1) - centerJsample; // 896
-  if (idx < wrapStart) {
-    // [512..895] = 0 (clamp low)
-    return 0;
-  }
-  // [896..1023] = 0..127 (wrap-around)
-  return idx - wrapStart;
+  return 0; // clamp low
 }

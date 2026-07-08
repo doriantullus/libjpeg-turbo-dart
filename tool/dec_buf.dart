@@ -71,10 +71,28 @@ void main(List<String> args) {
 
   final w = cinfo.outputWidth, h = cinfo.outputHeight;
   final nc = cinfo.outputComponents;
-  final r = Uint8List(w * nc);
+  final maxval = (1 << cinfo.dataPrecision) - 1;
+  final List<int> r =
+      maxval > 255 ? List<int>.filled(w * nc, 0) : Uint8List(w * nc);
   int pass = 0;
 
-  void writePass(Uint8List pixels, bool isLast) {
+  // Match djpeg's PNM output: 2-byte big-endian samples when maxval > 255
+  // (see tool/dec16.dart).
+  void writeSamples(RandomAccessFile out, List<int> samples) {
+    if (maxval > 255) {
+      final buf = Uint8List(samples.length * 2);
+      for (int i = 0; i < samples.length; i++) {
+        buf[i * 2] = (samples[i] >> 8) & 0xFF;
+        buf[i * 2 + 1] = samples[i] & 0xFF;
+      }
+      out.writeFromSync(buf);
+    } else {
+      out.writeFromSync(
+          samples is Uint8List ? samples : Uint8List.fromList(samples));
+    }
+  }
+
+  void writePass(List<int> pixels, bool isLast) {
     pass++;
     if (lastOnly && !isLast) return;
     final path =
@@ -82,10 +100,10 @@ void main(List<String> args) {
     final out = File(path).openSync(mode: FileMode.write);
     if (cinfo.quantizeColors) {
       // Emit quantized output as PPM through the colormap, like djpeg does.
-      out.writeStringSync('P6\n$w $h\n255\n');
+      out.writeStringSync('P6\n$w $h\n$maxval\n');
       final cmap = cinfo.colormap!;
       final ncomp = cinfo.outColorComponents;
-      final line = Uint8List(w * 3);
+      final line = List<int>.filled(w * 3, 0);
       for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
           final idx = pixels[y * w + x];
@@ -97,17 +115,19 @@ void main(List<String> args) {
             line[x * 3] = line[x * 3 + 1] = line[x * 3 + 2] = cmap[0][idx];
           }
         }
-        out.writeFromSync(line);
+        writeSamples(out, line);
       }
     } else {
-      out.writeStringSync(nc == 3 ? 'P6\n$w $h\n255\n' : 'P5\n$w $h\n255\n');
-      out.writeFromSync(pixels);
+      out.writeStringSync(
+          nc == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n');
+      writeSamples(out, pixels);
     }
     out.closeSync();
   }
 
-  Uint8List readPass() {
-    final pixels = Uint8List(w * h * nc);
+  List<int> readPass() {
+    final List<int> pixels =
+        maxval > 255 ? List<int>.filled(w * h * nc, 0) : Uint8List(w * h * nc);
     int row = 0;
     while (cinfo.outputScanline < h) {
       final got = jpegReadScanlines(cinfo, [r], 1);

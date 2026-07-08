@@ -29,6 +29,7 @@ import 'dart:typed_data';
 import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jmorecfg.dart';
 import 'jerror.dart';
+import 'jdct.dart' show bindIdctPrecision;
 import 'jidct_islow.dart';
 import 'jidct_ifast.dart';
 import 'jidct_float.dart';
@@ -95,10 +96,19 @@ typedef InverseDctMethod = void Function(
 // dispatch signature (which takes (cinfo, compptr, coefBlock, outputBuf, outputCol)).
 // ============================================================
 
+// The kernels themselves lack cinfo, so the wrappers bind the per-precision
+// IDCT parameters (range-limit table/mask, PASS1_BITS, ifast dequant shift,
+// float center bias) into jdct.dart's per-invocation context ON EVERY KERNEL
+// INVOCATION.  Never set-once-at-init: two interleaved decompress objects
+// with different precisions must not corrupt each other.
+
 InverseDctMethod _wrapIslow(void Function(List<int>, List<int>, List<List<int>>, int) fn) {
   return (JpegDecompress cinfo, JpegComponentInfo compptr,
       List<int> coefBlock, JSampArray outputBuf, int outputCol) {
     final mtx = compptr.dctTable as MultiplierTable;
+    bindIdctPrecision(cinfo.dataPrecision,
+        shadowRecovery: cinfo.master!.jpegDataPrecision == 8 &&
+            cinfo.dataPrecision == 12);
     fn(coefBlock, mtx.islowArray, outputBuf, outputCol);
   };
 }
@@ -107,6 +117,9 @@ InverseDctMethod _wrapIfast(void Function(List<int>, List<int>, List<List<int>>,
   return (JpegDecompress cinfo, JpegComponentInfo compptr,
       List<int> coefBlock, JSampArray outputBuf, int outputCol) {
     final mtx = compptr.dctTable as MultiplierTable;
+    bindIdctPrecision(cinfo.dataPrecision,
+        shadowRecovery: cinfo.master!.jpegDataPrecision == 8 &&
+            cinfo.dataPrecision == 12);
     fn(coefBlock, mtx.ifastArray, outputBuf, outputCol);
   };
 }
@@ -115,6 +128,9 @@ InverseDctMethod _wrapFloat(void Function(List<int>, List<double>, List<List<int
   return (JpegDecompress cinfo, JpegComponentInfo compptr,
       List<int> coefBlock, JSampArray outputBuf, int outputCol) {
     final mtx = compptr.dctTable as MultiplierTable;
+    bindIdctPrecision(cinfo.dataPrecision,
+        shadowRecovery: cinfo.master!.jpegDataPrecision == 8 &&
+            cinfo.dataPrecision == 12);
     fn(coefBlock, mtx.floatArray, outputBuf, outputCol);
   };
 }
@@ -126,7 +142,6 @@ InverseDctMethod _wrapFloat(void Function(List<int>, List<double>, List<List<int
 /// Prepare for an output pass: select proper IDCT routine for each
 /// component and build a matching multiplier table.
 void _startPass(JpegDecompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
   final idct = cinfo.idct as MyIdctController;
 
   for (int ci = 0; ci < cinfo.numComponents; ci++) {
@@ -167,7 +182,10 @@ void _startPass(JpegDecompress cinfo) {
       case dctSize:
         switch (cinfo.dctMethod) {
           case JDctMethod.islow:
-            methodPtr = _wrapIslow(jpegIdctIslow);
+            // Per-precision specializations keep the descale shifts
+            // compile-time constant (C compiles jidctint.c per precision).
+            methodPtr = _wrapIslow(
+                cinfo.dataPrecision == 8 ? jpegIdctIslow : jpegIdctIslow12);
             method = 0; // JDCT_ISLOW
             break;
           case JDctMethod.ifast:
@@ -213,7 +231,7 @@ void _startPass(JpegDecompress cinfo) {
         method = 0;
         break;
       default:
-        errexit1(err, JMessageCode.jerrBadDctsize, compptr.dctHScaledSize);
+        errexit1(cinfo, JMessageCode.jerrBadDctsize, compptr.dctHScaledSize);
     }
 
     idct.inverseDct[ci] = methodPtr;
@@ -231,23 +249,46 @@ void _startPass(JpegDecompress cinfo) {
 
     idct.curMethod[ci] = method;
 
+    // Shadow recovery (C jidctint.c:168-174 et al.): when decoding an
+    // 8-bit lossy JPEG at dataPrecision 12, C multiplies every dequantized
+    // coefficient by scaling_factor = 16 inside the IDCT's DEQUANTIZE.
+    // Pre-multiplying the multiplier table by 16 here is algebraically
+    // identical for islow/red (coef*quantval*SF; integer multiply is
+    // associative) and float (scaling a double by a power of two is
+    // exact).  The ifast table cannot carry the x16 (it can overflow
+    // Int32List for 16-bit DQT entries); its x16 is folded into the
+    // kernel's dequant descale instead (see bindIdctPrecision).
+    final int scalingFactor =
+        (cinfo.master!.jpegDataPrecision == 8 && cinfo.dataPrecision == 12)
+            ? 16
+            : 1;
+
     switch (method) {
       case 0: // JDCT_ISLOW
         final mtx = compptr.dctTable as MultiplierTable;
         for (int i = 0; i < dctSize2; i++) {
-          mtx.islowArray[i] = qtbl.quantval[i];
+          mtx.islowArray[i] = qtbl.quantval[i] * scalingFactor;
         }
         break;
 
       case 1: // JDCT_IFAST
         final mtx = compptr.dctTable as MultiplierTable;
+        // IFAST_SCALE_BITS is 2 at 8-bit precision and 13 at 12-bit
+        // precision (jdct.h:74-81); the kernel descales the dequantized
+        // product by IFAST_SCALE_BITS - PASS1_BITS (0 / 12).
+        // No scalingFactor here: quantval*aanscales*16 can overflow the
+        // Int32List table for 16-bit DQT entries, so shadow recovery is
+        // folded into the kernel's dequant shift instead (see
+        // bindIdctPrecision).
+        final int scaleBits =
+            cinfo.dataPrecision == 8 ? ifastScaleBits : ifastScaleBits12;
         for (int i = 0; i < dctSize2; i++) {
           // DESCALE(MULTIPLY16V16(qtbl->quantval[i], aanscales[i]),
           //         CONST_BITS - IFAST_SCALE_BITS)
           final product = qtbl.quantval[i] * _aanscales[i];
           mtx.ifastArray[i] =
-              (product + (1 << (_constBits - ifastScaleBits - 1))) >>
-                  (_constBits - ifastScaleBits);
+              (product + (1 << (_constBits - scaleBits - 1))) >>
+                  (_constBits - scaleBits);
         }
         break;
 
@@ -258,7 +299,8 @@ void _startPass(JpegDecompress cinfo) {
           for (int col = 0; col < dctSize; col++) {
             mtx.floatArray[i] = qtbl.quantval[i].toDouble() *
                 _aanscalefactor[row] *
-                _aanscalefactor[col];
+                _aanscalefactor[col] *
+                scalingFactor;
             i++;
           }
         }
@@ -273,10 +315,9 @@ void _startPass(JpegDecompress cinfo) {
 
 /// Initialize IDCT manager.
 void jinitInverseDct(JpegDecompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
 
-  if (cinfo.dataPrecision != 8) {
-    errexit1(err, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
+  if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12) {
+    errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
 
   final idct = MyIdctController();

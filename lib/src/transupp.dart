@@ -471,7 +471,7 @@ void _doCropExtFlat(JpegDecompress srcinfo, JpegCompress dstinfo,
     final compptr = dstinfo.compInfo[ci];
     int compWidth = mcuCols * compptr.hSampFactor;
     if (compWidth == 0) {
-      errexit(srcinfo.err!, JMessageCode.jerrBadCropSpec);
+      errexit(srcinfo, JMessageCode.jerrBadCropSpec);
     }
     int compHeight = mcuRows * compptr.vSampFactor;
     int xCropBlocks = info.xCropOffset * compptr.hSampFactor;
@@ -559,7 +559,7 @@ void _doCropExtReflect(JpegDecompress srcinfo, JpegCompress dstinfo,
     final compptr = dstinfo.compInfo[ci];
     int compWidth = mcuCols * compptr.hSampFactor;
     if (compWidth == 0) {
-      errexit(srcinfo.err!, JMessageCode.jerrBadCropSpec);
+      errexit(srcinfo, JMessageCode.jerrBadCropSpec);
     }
     int compHeight = mcuRows * compptr.vSampFactor;
     int xCropBlocks = info.xCropOffset * compptr.hSampFactor;
@@ -1503,7 +1503,7 @@ bool jtransformRequestWorkspace(JpegDecompress srcinfo, JpegTransformInfo info) 
     if (info.cropYoffsetSet == JCropCode.unset) info.cropYoffset = 0;
     if (info.cropWidthSet == JCropCode.unset) {
       if (info.cropXoffset >= info.outputWidth) {
-        errexit(srcinfo.err!, JMessageCode.jerrBadCropSpec);
+        errexit(srcinfo, JMessageCode.jerrBadCropSpec);
       }
       if (info.transform == JXformCode.roll) {
         info.cropWidth = 0;
@@ -1515,20 +1515,20 @@ bool jtransformRequestWorkspace(JpegDecompress srcinfo, JpegTransformInfo info) 
         if (info.transform != JXformCode.none ||
             info.cropXoffset >= info.cropWidth ||
             info.cropXoffset > info.cropWidth - info.outputWidth) {
-          errexit(srcinfo.err!, JMessageCode.jerrBadCropSpec);
+          errexit(srcinfo, JMessageCode.jerrBadCropSpec);
         }
         if (info.perfect && srcinfo.outputWidth % mcuWidth != 0) return false;
       } else {
         if (info.cropXoffset >= info.outputWidth ||
             info.cropWidth <= 0 ||
             info.cropXoffset > info.outputWidth - info.cropWidth) {
-          errexit(srcinfo.err!, JMessageCode.jerrBadCropSpec);
+          errexit(srcinfo, JMessageCode.jerrBadCropSpec);
         }
       }
     }
     if (info.cropHeightSet == JCropCode.unset) {
       if (info.cropYoffset >= info.outputHeight) {
-        errexit(srcinfo.err!, JMessageCode.jerrBadCropSpec);
+        errexit(srcinfo, JMessageCode.jerrBadCropSpec);
       }
       if (info.transform == JXformCode.roll) {
         info.cropHeight = 0;
@@ -1540,14 +1540,14 @@ bool jtransformRequestWorkspace(JpegDecompress srcinfo, JpegTransformInfo info) 
         if (info.transform != JXformCode.none ||
             info.cropYoffset >= info.cropHeight ||
             info.cropYoffset > info.cropHeight - info.outputHeight) {
-          errexit(srcinfo.err!, JMessageCode.jerrBadCropSpec);
+          errexit(srcinfo, JMessageCode.jerrBadCropSpec);
         }
         if (info.perfect && srcinfo.outputHeight % mcuHeight != 0) return false;
       } else {
         if (info.cropYoffset >= info.outputHeight ||
             info.cropHeight <= 0 ||
             info.cropYoffset > info.outputHeight - info.cropHeight) {
-          errexit(srcinfo.err!, JMessageCode.jerrBadCropSpec);
+          errexit(srcinfo, JMessageCode.jerrBadCropSpec);
         }
       }
     }

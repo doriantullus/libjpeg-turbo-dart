@@ -872,10 +872,9 @@ int _decompressSmoothData(JpegDecompress cinfo, JSampImage outputBuf) {
 
 /// Initialize coefficient buffer controller.
 void jinitDCoefController(JpegDecompress cinfo, bool needFullBuffer) {
-  final err = cinfo.err as JpegErrorMgr;
 
-  if (cinfo.dataPrecision != 8) {
-    errexit1(err, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
+  if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12) {
+    errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
 
   final coef = MyCoefController();

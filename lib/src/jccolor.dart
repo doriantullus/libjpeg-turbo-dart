@@ -29,9 +29,6 @@ import 'jerror.dart';
 /// Speediest right-shift on some machines
 const int scaleBits = 16;
 
-/// Cb/Cr offset pre-shifted
-int get cbcrOffset => centerJsample << scaleBits;
-
 /// One half in fixed-point
 int get oneHalf => 1 << (scaleBits - 1);
 
@@ -42,17 +39,23 @@ int fix(double x) => (x * (1 << scaleBits) + 0.5).toInt();
 // RGB -> YCbCr table offsets (into one big lookup table)
 // ============================================================
 
+// C computes the section offsets at compile time from _MAXJSAMPLE
+// (jccolor.c R_Y_OFF..B_CR_OFF, TABLE_SIZE); the single-pipeline port
+// computes them at runtime from cinfo.dataPrecision in rgbYccStart and
+// stores them on the converter (2048-entry table at 8-bit, 32768 at
+// 12-bit).  Only the R => Y offset is the same at every precision.
 const int rYOff = 0;                              // offset to R => Y section
-const int gYOff = 1 * (maxJsample + 1);           // offset to G => Y section
-const int bYOff = 2 * (maxJsample + 1);           // offset to B => Y section
-const int rCbOff = 3 * (maxJsample + 1);
-const int gCbOff = 4 * (maxJsample + 1);
-const int bCbOff = 5 * (maxJsample + 1);
-// B=>Cb and R=>Cr are the same
-const int rCrOff = bCbOff;
-const int gCrOff = 6 * (maxJsample + 1);
-const int bCrOff = 7 * (maxJsample + 1);
-const int tableSize = 8 * (maxJsample + 1);
+
+// Compile-time 8-bit offsets for the 8-bit-specialized converter bodies
+// (measurably faster than runtime offsets in the per-pixel loops; C gets
+// the same effect by compiling jccolor.c per precision).
+const int _gYOff8 = 1 * (maxJsample + 1);
+const int _bYOff8 = 2 * (maxJsample + 1);
+const int _rCbOff8 = 3 * (maxJsample + 1);
+const int _gCbOff8 = 4 * (maxJsample + 1);
+const int _bCbOff8 = 5 * (maxJsample + 1);        // B=>Cb == R=>Cr
+const int _gCrOff8 = 6 * (maxJsample + 1);
+const int _bCrOff8 = 7 * (maxJsample + 1);
 
 // ============================================================
 // Private subobject
@@ -60,8 +63,26 @@ const int tableSize = 8 * (maxJsample + 1);
 
 /// Private color converter state (mirrors my_color_converter)
 class _MyColorConverter extends JpegColorConverter {
-  /// Table for RGB to YCbCr conversion (length = tableSize)
+  /// Table for RGB to YCbCr conversion (length = 8 * (maxSample + 1))
   List<int>? rgbYccTab;
+
+  /// Runtime table-section offsets, k * (maxSample + 1).  Filled in by
+  /// rgbYccStart; the defaults match the 8-bit layout.
+  int gYOff = 1 * (maxJsample + 1);           // offset to G => Y section
+  int bYOff = 2 * (maxJsample + 1);           // offset to B => Y section
+  int rCbOff = 3 * (maxJsample + 1);
+  int gCbOff = 4 * (maxJsample + 1);
+  int bCbOff = 5 * (maxJsample + 1);          // B=>Cb and R=>Cr are the same
+  int gCrOff = 6 * (maxJsample + 1);
+  int bCrOff = 7 * (maxJsample + 1);
+
+  /// RANGE_LIMIT mask: 12-bit samples ride in 16-bit containers, so C masks
+  /// them with 0xFFF before the table lookups (jccolor.c RANGE_LIMIT).  At
+  /// 8-bit RANGE_LIMIT is the identity, expressed here as an all-ones mask.
+  int rangeMask = -1;
+
+  /// Runtime _MAXJSAMPLE for the CMYK complement.
+  int maxSample = maxJsample;
 }
 
 /// Convenience accessor
@@ -76,13 +97,30 @@ _MyColorConverter _getConverter(JpegCompress cinfo) =>
 void rgbYccStart(JpegCompress cinfo) {
   final _MyColorConverter cconvert = _getConverter(cinfo);
 
+  // Runtime equivalents of C's compile-time constants: _MAXJSAMPLE,
+  // CBCR_OFFSET = _CENTERJSAMPLE << SCALEBITS, TABLE_SIZE, and the section
+  // offsets k * (_MAXJSAMPLE + 1).
+  final int maxSample = (1 << cinfo.dataPrecision) - 1;
+  final int cbcrOffset = (1 << (cinfo.dataPrecision - 1)) << scaleBits;
+  final int tableSize = 8 * (maxSample + 1);
+  cconvert.maxSample = maxSample;
+  cconvert.rangeMask = cinfo.dataPrecision == 12 ? 0xFFF : -1;
+  final int gYOff = cconvert.gYOff = 1 * (maxSample + 1);
+  final int bYOff = cconvert.bYOff = 2 * (maxSample + 1);
+  final int rCbOff = cconvert.rCbOff = 3 * (maxSample + 1);
+  final int gCbOff = cconvert.gCbOff = 4 * (maxSample + 1);
+  final int bCbOff = cconvert.bCbOff = 5 * (maxSample + 1);
+  final int gCrOff = cconvert.gCrOff = 6 * (maxSample + 1);
+  final int bCrOff = cconvert.bCrOff = 7 * (maxSample + 1);
+
   // Allocate and fill in the conversion tables.  Int32List: entries max
-  // out around FIX(0.5)*255 + CBCR_OFFSET + ONE_HALF, well inside 32 bits,
-  // and the typed table keeps the per-pixel loop monomorphic.
+  // out around FIX(0.5)*maxSample + CBCR_OFFSET + ONE_HALF (2^28-1 at
+  // 12-bit), well inside 32 bits, and the typed table keeps the per-pixel
+  // loop monomorphic.
   final Int32List rgbYccTab = Int32List(tableSize);
   cconvert.rgbYccTab = rgbYccTab;
 
-  for (int i = 0; i <= maxJsample; i++) {
+  for (int i = 0; i <= maxSample; i++) {
     rgbYccTab[i + rYOff] = fix(0.29900) * i;
     rgbYccTab[i + gYOff] = fix(0.58700) * i;
     rgbYccTab[i + bYOff] = fix(0.11400) * i + oneHalf;
@@ -116,6 +154,28 @@ void _rgbYccConvertGeneric(
     int gOff,
     int bOff,
     int pixelSize) {
+  // Dispatch once per strip: the 8-bit body keeps compile-time table
+  // offsets and no RANGE_LIMIT mask (C's 8-bit build), the 12-bit body
+  // uses the runtime offsets and the & 0xFFF mask.
+  if (cinfo.dataPrecision == 8) {
+    _rgbYccConvertGeneric8(cinfo, inputBuf, outputBuf, outputRow, numRows,
+        rOff, gOff, bOff, pixelSize);
+  } else {
+    _rgbYccConvertGeneric12(cinfo, inputBuf, outputBuf, outputRow, numRows,
+        rOff, gOff, bOff, pixelSize);
+  }
+}
+
+void _rgbYccConvertGeneric8(
+    JpegCompress cinfo,
+    JSampArray inputBuf,
+    JSampImage outputBuf,
+    int outputRow,
+    int numRows,
+    int rOff,
+    int gOff,
+    int bOff,
+    int pixelSize) {
   final _MyColorConverter cconvert = _getConverter(cinfo);
   final List<int> ctab = cconvert.rgbYccTab!;
   final int numCols = cinfo.imageWidth;
@@ -135,13 +195,61 @@ void _rgbYccConvertGeneric(
       // If the inputs are 0.._MAXJSAMPLE, the outputs of these equations
       // must be too; we do not need an explicit range-limiting operation.
       // Y
+      outptr0[col] = (ctab[r + rYOff] + ctab[g + _gYOff8] + ctab[b + _bYOff8]) >>
+          scaleBits;
+      // Cb
+      outptr1[col] = (ctab[r + _rCbOff8] + ctab[g + _gCbOff8] + ctab[b + _bCbOff8]) >>
+          scaleBits;
+      // Cr
+      outptr2[col] = (ctab[r + _bCbOff8] + ctab[g + _gCrOff8] + ctab[b + _bCrOff8]) >>
+          scaleBits;
+    }
+  }
+}
+
+void _rgbYccConvertGeneric12(
+    JpegCompress cinfo,
+    JSampArray inputBuf,
+    JSampImage outputBuf,
+    int outputRow,
+    int numRows,
+    int rOff,
+    int gOff,
+    int bOff,
+    int pixelSize) {
+  final _MyColorConverter cconvert = _getConverter(cinfo);
+  final List<int> ctab = cconvert.rgbYccTab!;
+  final int numCols = cinfo.imageWidth;
+  // Hoist the runtime table offsets and RANGE_LIMIT mask (& 0xFFF,
+  // jccolor.c) so the per-pixel loop reads only locals.
+  final int gYOff = cconvert.gYOff, bYOff = cconvert.bYOff;
+  final int rCbOff = cconvert.rCbOff, gCbOff = cconvert.gCbOff;
+  final int bCbOff = cconvert.bCbOff; // B=>Cb and R=>Cr are the same
+  final int gCrOff = cconvert.gCrOff, bCrOff = cconvert.bCrOff;
+  final int rangeMask = cconvert.rangeMask;
+
+  for (int row = 0; row < numRows; row++) {
+    final JSampRow inptr = inputBuf[row];
+    final JSampRow outptr0 = outputBuf[0][outputRow];
+    final JSampRow outptr1 = outputBuf[1][outputRow];
+    final JSampRow outptr2 = outputBuf[2][outputRow];
+    outputRow++;
+    int ip = 0;
+    for (int col = 0; col < numCols; col++) {
+      final int r = inptr[ip + rOff] & rangeMask;
+      final int g = inptr[ip + gOff] & rangeMask;
+      final int b = inptr[ip + bOff] & rangeMask;
+      ip += pixelSize;
+      // If the inputs are 0.._MAXJSAMPLE, the outputs of these equations
+      // must be too; we do not need an explicit range-limiting operation.
+      // Y
       outptr0[col] = (ctab[r + rYOff] + ctab[g + gYOff] + ctab[b + bYOff]) >>
           scaleBits;
       // Cb
       outptr1[col] = (ctab[r + rCbOff] + ctab[g + gCbOff] + ctab[b + bCbOff]) >>
           scaleBits;
       // Cr
-      outptr2[col] = (ctab[r + rCrOff] + ctab[g + gCrOff] + ctab[b + bCrOff]) >>
+      outptr2[col] = (ctab[r + bCbOff] + ctab[g + gCrOff] + ctab[b + bCrOff]) >>
           scaleBits;
     }
   }
@@ -161,6 +269,12 @@ void _rgbGrayConvertGeneric(
   final _MyColorConverter cconvert = _getConverter(cinfo);
   final List<int> ctab = cconvert.rgbYccTab!;
   final int numCols = cinfo.imageWidth;
+  // 8-bit: compile-time offsets, no mask (C's 8-bit build); 12-bit:
+  // runtime offsets + & 0xFFF.
+  final bool is8 = cinfo.dataPrecision == 8;
+  final int gYOff = is8 ? _gYOff8 : cconvert.gYOff;
+  final int bYOff = is8 ? _bYOff8 : cconvert.bYOff;
+  final int rangeMask = cconvert.rangeMask;
 
   for (int row = 0; row < numRows; row++) {
     final JSampRow inptr = inputBuf[row];
@@ -168,9 +282,9 @@ void _rgbGrayConvertGeneric(
     outputRow++;
     int ip = 0;
     for (int col = 0; col < numCols; col++) {
-      final int r = inptr[ip + rOff];
-      final int g = inptr[ip + gOff];
-      final int b = inptr[ip + bOff];
+      final int r = inptr[ip + rOff] & rangeMask;
+      final int g = inptr[ip + gOff] & rangeMask;
+      final int b = inptr[ip + bOff] & rangeMask;
       ip += pixelSize;
       // Y
       outptr[col] = (ctab[r + rYOff] + ctab[g + gYOff] + ctab[b + bYOff]) >>
@@ -255,6 +369,19 @@ void extxrgbYccConvert(
 /// jccolext.c.
 void rgbYccConvert(JpegCompress cinfo, JSampArray inputBuf,
     JSampImage outputBuf, int outputRow, int numRows) {
+  // Dispatch once per strip: the 8-bit body keeps compile-time table
+  // offsets and no RANGE_LIMIT mask (C's 8-bit build); the 12-bit body
+  // uses the runtime offsets and the & 0xFFF mask.
+  if (cinfo.dataPrecision == 8) {
+    _rgbYccConvert8(cinfo, inputBuf, outputBuf, outputRow, numRows);
+  } else {
+    _rgbYccConvertGeneric12(
+        cinfo, inputBuf, outputBuf, outputRow, numRows, 0, 1, 2, 3);
+  }
+}
+
+void _rgbYccConvert8(JpegCompress cinfo, JSampArray inputBuf,
+    JSampImage outputBuf, int outputRow, int numRows) {
   final _MyColorConverter cconvert = _getConverter(cinfo);
   final Int32List ctab = cconvert.rgbYccTab! as Int32List;
   final int numCols = cinfo.imageWidth;
@@ -273,10 +400,10 @@ void rgbYccConvert(JpegCompress cinfo, JSampArray inputBuf,
         final int b = inptr[ip + 2];
         ip += 3;
         outptr0[col] =
-            (ctab[r + rYOff] + ctab[g + gYOff] + ctab[b + bYOff]) >> scaleBits;
-        outptr1[col] = (ctab[r + rCbOff] + ctab[g + gCbOff] + ctab[b + bCbOff]) >>
+            (ctab[r + rYOff] + ctab[g + _gYOff8] + ctab[b + _bYOff8]) >> scaleBits;
+        outptr1[col] = (ctab[r + _rCbOff8] + ctab[g + _gCbOff8] + ctab[b + _bCbOff8]) >>
             scaleBits;
-        outptr2[col] = (ctab[r + rCrOff] + ctab[g + gCrOff] + ctab[b + bCrOff]) >>
+        outptr2[col] = (ctab[r + _bCbOff8] + ctab[g + _gCrOff8] + ctab[b + _bCrOff8]) >>
             scaleBits;
       }
     } else {
@@ -286,10 +413,10 @@ void rgbYccConvert(JpegCompress cinfo, JSampArray inputBuf,
         final int b = inptr[ip + 2];
         ip += 3;
         outptr0[col] =
-            (ctab[r + rYOff] + ctab[g + gYOff] + ctab[b + bYOff]) >> scaleBits;
-        outptr1[col] = (ctab[r + rCbOff] + ctab[g + gCbOff] + ctab[b + bCbOff]) >>
+            (ctab[r + rYOff] + ctab[g + _gYOff8] + ctab[b + _bYOff8]) >> scaleBits;
+        outptr1[col] = (ctab[r + _rCbOff8] + ctab[g + _gCbOff8] + ctab[b + _bCbOff8]) >>
             scaleBits;
-        outptr2[col] = (ctab[r + rCrOff] + ctab[g + gCrOff] + ctab[b + bCrOff]) >>
+        outptr2[col] = (ctab[r + _bCbOff8] + ctab[g + _gCrOff8] + ctab[b + _bCrOff8]) >>
             scaleBits;
       }
     }
@@ -402,6 +529,12 @@ void cmykYcckConvert(JpegCompress cinfo, JSampArray inputBuf,
   final _MyColorConverter cconvert = _getConverter(cinfo);
   final List<int> ctab = cconvert.rgbYccTab!;
   final int numCols = cinfo.imageWidth;
+  final int maxSample = cconvert.maxSample;
+  final int gYOff = cconvert.gYOff, bYOff = cconvert.bYOff;
+  final int rCbOff = cconvert.rCbOff, gCbOff = cconvert.gCbOff;
+  final int bCbOff = cconvert.bCbOff; // B=>Cb and R=>Cr are the same
+  final int gCrOff = cconvert.gCrOff, bCrOff = cconvert.bCrOff;
+  final int rangeMask = cconvert.rangeMask;
 
   for (int row = 0; row < numRows; row++) {
     final JSampRow inptr = inputBuf[row];
@@ -412,9 +545,9 @@ void cmykYcckConvert(JpegCompress cinfo, JSampArray inputBuf,
     outputRow++;
     int ip = 0;
     for (int col = 0; col < numCols; col++) {
-      final int r = maxJsample - inptr[ip + 0];
-      final int g = maxJsample - inptr[ip + 1];
-      final int b = maxJsample - inptr[ip + 2];
+      final int r = maxSample - (inptr[ip + 0] & rangeMask);
+      final int g = maxSample - (inptr[ip + 1] & rangeMask);
+      final int b = maxSample - (inptr[ip + 2] & rangeMask);
       // K passes through as-is
       outptr3[col] = inptr[ip + 3];
       ip += 4;
@@ -428,7 +561,7 @@ void cmykYcckConvert(JpegCompress cinfo, JSampArray inputBuf,
       outptr1[col] = (ctab[r + rCbOff] + ctab[g + gCbOff] + ctab[b + bCbOff]) >>
           scaleBits;
       // Cr
-      outptr2[col] = (ctab[r + rCrOff] + ctab[g + gCrOff] + ctab[b + bCrOff]) >>
+      outptr2[col] = (ctab[r + bCbOff] + ctab[g + gCrOff] + ctab[b + bCrOff]) >>
           scaleBits;
     }
   }
@@ -539,7 +672,7 @@ void jinitColorConverter(JpegCompress cinfo) {
       errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
     }
   } else {
-    if (cinfo.dataPrecision != 8) {
+    if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12) {
       errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
     }
   }

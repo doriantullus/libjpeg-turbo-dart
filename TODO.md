@@ -1,9 +1,74 @@
 # TODO
 
-Status as of 2026-07-03.  "Verified" below means byte-for-byte identical
+Status as of 2026-07-08.  "Verified" below means byte-for-byte identical
 output compared against native libjpeg-turbo 3.1.4 (`djpeg`/`cjpeg`) on the
 test corpus (synthetic images in gray/4:4:4/4:2:2/4:4:0/4:2:0, even and odd
 dimensions, plus 10 real-world progressive photos).
+
+## Verified working — 12-bit lossy (decode + encode, battery now 233 tests)
+
+- Decode bit-exact vs djpeg `-precision 12` across
+  baseline/444/422/gray/progressive/arithmetic/optimized/DRI/odd-dims/
+  arithmetic-progressive, N/8 scaling, -nosmooth (merged), color
+  quantization (2-pass and 1-pass, FS/ordered/none), skip/crop, chunk-fed
+  streaming, buffered-image, ifast (`-dct fast`), and grayscale-from-color.
+  Shadow recovery (an 8-bit lossy JPEG decoded at `dataPrecision = 12`,
+  C's IDCT SCALING_FACTOR = 16) implemented by premultiplying the
+  islow/red/float dequant tables ×16 and folding the ×16 into the ifast
+  dequant descale (>>12 → >>8; the ifast table would overflow Int32 if
+  premultiplied), verified vs a 3.2.0 djpeg build.
+- Encode byte-identical vs cjpeg `-precision 12` across the option matrix
+  (qualities 5..100 incl. 16-bit Pq=1 DQT emission, subsamplings, gray,
+  progressive, arithmetic, optimize, restart, smoothing, baseline
+  clamping), plus 12-bit jpegtran transcode (rot90 byte-identical).
+- Mechanism: single int pipeline dispatching on `cinfo.dataPrecision`.
+  Decode: per-precision range-limit tables (post-IDCT tables unified on
+  Uint16List, 1024/16384 entries, mask 1023/16383;
+  `cinfo.sampleRangeLimit` 1408/22528 Int32List entries with
+  `cinfo.sampleRangeLimitBase` replacing the old global getter); IDCT
+  PASS1_BITS 2/1 with per-precision const-specialized islow kernels
+  (jpegIdctIslow/jpegIdctIslow12, mirroring C's per-precision compile —
+  variable shifts measurably slowed 8-bit decode) and hoisted
+  per-invocation context in the scaled/ifast/float kernels
+  (jdct.bindIdctPrecision, bound by the jddctmgr wrappers before every
+  kernel call, never at init — interleaved 8/12-bit decompress objects
+  must not corrupt each other); jdcolor/jdmerge tables sized
+  maxSample+1 centered at 2048; jquant1/jquant2 parameterized (histogram
+  shifts precision-5/6/5, error-limit STEPSIZE (max+1)/16, colorindex
+  pads, MAXNUMCOLORS 4096).  Encode: jchuff maxCoefBits =
+  dataPrecision+2 (WorkingState.dataPrecision was never set from cinfo —
+  latent bug that also broke 12-bit transcode); 12-bit quantization
+  bypasses the 8-bit reciprocal tables entirely (C compiles them
+  8-bit-only; plain divisors quantval<<3 + rounded division); fdct
+  PASS1_BITS 1 via jpegFdctIslow12; jccolor runtime table offsets with
+  per-precision converter bodies (8-bit keeps compile-time offsets and no
+  RANGE_LIMIT mask, 12-bit masks inputs &0xFFF as C does); jcmaster's
+  silent optimize_coding forcing for 12-bit Huffman with empty/Annex-K
+  tables and the Ah/Al<=13 progressive-script bound were already ported.
+- Hostile-input parity: a lossy SOF precision other than 8/12 raises
+  JpegError "Unsupported JPEG data precision N" at jpegReadHeader time,
+  as C (jdinput.c initial_setup).  Fixing this surfaced a repo-wide
+  latent bug: ~67 errexit/warnms call sites passed the error *manager*
+  where the error macros expect the codec object, crashing with
+  NoSuchMethodError instead of raising JpegError on every such error
+  path (incl. transupp's bad-crop-spec errors); all swept.
+- Excluded from the bit-exactness guarantee: `-dct float` at 12-bit
+  differs from the C reference by <=1 LSB on a handful of samples (the
+  port computes in float64, C's FAST_FLOAT is float32; jidctflt.c itself
+  disclaims cross-machine reproducibility).  8-bit float decode is
+  byte-identical.  The float range-limit model was fixed along the way
+  (it modeled the post-IDCT table; the float kernels index the BASE
+  table, so undershoot wrapped to bright values instead of clamping
+  to 0 — pre-existing at 8-bit, invisible because no float battery case
+  existed).
+- Performance re-verified vs pre-12-bit HEAD (AOT A/B, same binary
+  inputs): decode equal or slightly faster, encode equal after the
+  per-precision specializations (the first cut cost ~4% encode / ~2%
+  decode via runtime offsets and variable shifts in hot loops).
+- Tooling gotchas: Homebrew djpeg 3.1.4.1 (build 20260327) DROPPED the
+  `-precision` switch (cjpeg kept it); shadow-recovery refs need a djpeg
+  built from the in-repo 3.2.0 tree.  12-bit PNM I/O is 2-byte
+  big-endian, maxval 4095 (all dec tools now maxval-aware).
 
 ## Verified working — decompression (94-case battery, bit-exact vs djpeg)
 
@@ -182,12 +247,6 @@ the batteries (see `tool/dec_all.dart` and the battery workflow below).
 
 ### Decompression
 
-- **12-bit lossy decode** — fails cleanly with `JpegError(jerrBadPrecision)`.
-  Requires parameterizing by `dataPrecision`: `rangeLimit()` in `jdct.dart`
-  (hardcoded MAXJSAMPLE=255/RANGE_MASK=1023, used by every IDCT kernel),
-  YCC table builders in `jdcolor.dart`/`jdmerge.dart`, and
-  `prepareRangeLimitTable` in `jdmaster.dart`.  (12/16-bit **lossless** is
-  implemented and verified, decode and encode.)
 - **CMYK / YCCK decode** — code paths exist in `jdcolor.dart` but are
   untested (needs an Adobe-marker test corpus).
 - **RGB565 and extended pixel formats** (`extRgb`, `extBgra`, ...) —
@@ -197,7 +256,6 @@ the batteries (see `tool/dec_all.dart` and the battery workflow below).
 ### Compression
 
 - **CMYK/YCCK and extended-format input** — untested (as on decode side).
-- **12-bit lossy encode** — same precision parameterization as decode.
 - **Custom scan scripts** (`scan_info` beyond `jpegSimpleProgression`) —
   validate_script is ported but only exercised via simple progression.
 

@@ -46,7 +46,6 @@ import 'jdsample.dart' show jinitUpsampler, skipResetUpsampler,
 /// Decompression initialization.
 /// Returns false if suspended.
 bool jpegStartDecompress(JpegDecompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
 
   if (cinfo.globalState == dStateReady) {
     // First call: initialize master control, select active modules
@@ -88,7 +87,7 @@ bool jpegStartDecompress(JpegDecompress cinfo) {
     }
     cinfo.outputScanNumber = cinfo.inputScanNumber;
   } else if (cinfo.globalState != dStatePrescan) {
-    errexit1(err, JMessageCode.jerrBadState, cinfo.globalState);
+    errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
   }
 
   // Perform any dummy output passes, and set up for the final pass
@@ -149,20 +148,21 @@ bool _outputPassSetup(JpegDecompress cinfo) {
 /// Read some scanlines of data from the JPEG decompressor.
 /// Returns the number of lines actually read.
 int jpegReadScanlines(JpegDecompress cinfo, JSampArray scanlines, int maxLines) {
-  final err = cinfo.err as JpegErrorMgr;
 
-  // Lossless images may carry 2..16-bit samples; the int-based sample
-  // pipeline of this port handles them in one code path (C uses the
-  // jpeg12_/jpeg16_ entry points for this).
-  if (cinfo.dataPrecision != 8 && !cinfo.master!.lossless) {
-    errexit1(err, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
+  // Lossless images may carry 2..16-bit samples and lossy images 8- or
+  // 12-bit samples; the int-based sample pipeline of this port handles
+  // them in one code path (C uses the jpeg12_/jpeg16_ entry points for
+  // this).
+  if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12 &&
+      !cinfo.master!.lossless) {
+    errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
 
   if (cinfo.globalState != dStateScanning) {
-    errexit1(err, JMessageCode.jerrBadState, cinfo.globalState);
+    errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
   }
   if (cinfo.outputScanline >= cinfo.outputHeight) {
-    warnms(err, JMessageCode.jwrnTooMuchData);
+    warnms(cinfo, JMessageCode.jwrnTooMuchData);
     return 0;
   }
 
@@ -269,26 +269,25 @@ void _incrementSimpleRowgroupCtr(JpegDecompress cinfo, int rows) {
 /// skipping numLines would move beyond the end of the image, then the
 /// actual number of lines remaining in the image is returned.
 int jpegSkipScanlines(JpegDecompress cinfo, int numLines) {
-  final err = cinfo.err as JpegErrorMgr;
   final mainPtr = cinfo.main as MyMainController;
   final coef = cinfo.coef as MyCoefController;
   final master = cinfo.master as MyDecompMaster;
 
-  if (cinfo.dataPrecision != 8) {
-    errexit1(err, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
+  if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12) {
+    errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
 
   if (cinfo.master!.lossless) {
-    errexit(err, JMessageCode.jerrNotimpl);
+    errexit(cinfo, JMessageCode.jerrNotimpl);
   }
 
   // Two-pass color quantization is not supported
   if (cinfo.quantizeColors && cinfo.twoPassQuantize) {
-    errexit(err, JMessageCode.jerrNotimpl);
+    errexit(cinfo, JMessageCode.jerrNotimpl);
   }
 
   if (cinfo.globalState != dStateScanning) {
-    errexit1(err, JMessageCode.jerrBadState, cinfo.globalState);
+    errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
   }
 
   // Do not skip past the bottom of the image
@@ -455,29 +454,28 @@ int jpegSkipScanlines(JpegDecompress cinfo, int numLines) {
 
 /// Enable partial scanline decompression.
 void jpegCropScanline(JpegDecompress cinfo, List<int> xoffset, List<int> width) {
-  final err = cinfo.err as JpegErrorMgr;
 
-  if (cinfo.dataPrecision != 8) {
-    errexit1(err, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
+  if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12) {
+    errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
 
   if (cinfo.master!.lossless || cinfo.rawDataOut) {
-    errexit(err, JMessageCode.jerrNotimpl);
+    errexit(cinfo, JMessageCode.jerrNotimpl);
   }
 
   if ((cinfo.globalState != dStateScanning &&
           cinfo.globalState != dStateBufimage) ||
       cinfo.outputScanline != 0) {
-    errexit1(err, JMessageCode.jerrBadState, cinfo.globalState);
+    errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
   }
 
   if (xoffset.isEmpty || width.isEmpty) {
-    errexit(err, JMessageCode.jerrBadCropSpec);
+    errexit(cinfo, JMessageCode.jerrBadCropSpec);
   }
 
   // xoffset and width must fall within the output image dimensions
   if (width[0] == 0 || xoffset[0] + width[0] > cinfo.outputWidth) {
-    errexit(err, JMessageCode.jerrWidthOverflow);
+    errexit(cinfo, JMessageCode.jerrWidthOverflow);
   }
 
   // No need to do anything if the caller wants the entire width
@@ -549,17 +547,16 @@ void jpegCropScanline(JpegDecompress cinfo, List<int> xoffset, List<int> width) 
 /// Alternate entry point to read raw data.
 /// Processes exactly one iMCU row per call, unless suspended.
 int jpegReadRawData(JpegDecompress cinfo, JSampImage data, int maxLines) {
-  final err = cinfo.err as JpegErrorMgr;
 
-  if (cinfo.dataPrecision != 8) {
-    errexit1(err, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
+  if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12) {
+    errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
 
   if (cinfo.globalState != dStateRawOk) {
-    errexit1(err, JMessageCode.jerrBadState, cinfo.globalState);
+    errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
   }
   if (cinfo.outputScanline >= cinfo.outputHeight) {
-    warnms(err, JMessageCode.jwrnTooMuchData);
+    warnms(cinfo, JMessageCode.jwrnTooMuchData);
     return 0;
   }
 
@@ -574,12 +571,12 @@ int jpegReadRawData(JpegDecompress cinfo, JSampImage data, int maxLines) {
   // Verify that at least one iMCU row can be returned.
   final linesPerImcuRow = cinfo.maxVSampFactor * cinfo.minDctHScaledSize;
   if (maxLines < linesPerImcuRow) {
-    errexit(err, JMessageCode.jerrBufferSize);
+    errexit(cinfo, JMessageCode.jerrBufferSize);
   }
 
   // Decompress directly into user's buffer.
   if (cinfo.coef!.decompressData == null) {
-    errexit1(err, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
+    errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
   if (cinfo.coef!.decompressData!(cinfo, data) == jpegSuspended) {
     return 0; // suspension forced
@@ -596,11 +593,10 @@ int jpegReadRawData(JpegDecompress cinfo, JSampImage data, int maxLines) {
 
 /// Initialize for an output pass in buffered-image mode.
 bool jpegStartOutput(JpegDecompress cinfo, int scanNumber) {
-  final err = cinfo.err as JpegErrorMgr;
 
   if (cinfo.globalState != dStateBufimage &&
       cinfo.globalState != dStatePrescan) {
-    errexit1(err, JMessageCode.jerrBadState, cinfo.globalState);
+    errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
   }
 
   // Limit scan number to valid range
@@ -622,7 +618,6 @@ bool jpegStartOutput(JpegDecompress cinfo, int scanNumber) {
 /// Finish up after an output pass in buffered-image mode.
 /// Returns false if suspended.
 bool jpegFinishOutput(JpegDecompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
 
   if ((cinfo.globalState == dStateScanning ||
           cinfo.globalState == dStateRawOk) &&
@@ -631,7 +626,7 @@ bool jpegFinishOutput(JpegDecompress cinfo) {
     cinfo.master!.finishOutputPass!(cinfo);
     cinfo.globalState = dStateBufpost;
   } else if (cinfo.globalState != dStateBufpost) {
-    errexit1(err, JMessageCode.jerrBadState, cinfo.globalState);
+    errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
   }
 
   // Read markers looking for SOS or EOI

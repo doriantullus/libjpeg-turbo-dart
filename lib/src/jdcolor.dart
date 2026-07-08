@@ -24,7 +24,6 @@ import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jmorecfg.dart';
 import 'jerror.dart';
 import 'jutils.dart';
-import 'jdmaster.dart';
 
 // ============================================================
 // Fixed-point constants
@@ -43,10 +42,13 @@ int dFix(double x) => (x * (1 << dScaleBits) + 0.5).toInt();
 // RGB -> Y table offsets (for decompression rgb_gray_convert)
 // ============================================================
 
-const int dRyOff = 0;                            // offset to R => Y section
-const int dGyOff = 1 * (maxJsample + 1);        // offset to G => Y section
-const int dByOff = 2 * (maxJsample + 1);        // offset to B => Y section
-const int dTableSize = 3 * (maxJsample + 1);
+// The G/B section offsets and total size are multiples of (maxSample + 1),
+// so they depend on the data precision (jdcolor.c R_Y_OFF/G_Y_OFF/B_Y_OFF/
+// TABLE_SIZE with _MAXJSAMPLE).
+const int dRyOff = 0;                                    // R => Y section
+int dGyOff(JpegDecompress cinfo) => 1 * (cinfo.maxSample + 1);  // G => Y
+int dByOff(JpegDecompress cinfo) => 2 * (cinfo.maxSample + 1);  // B => Y
+int dTableSize(JpegDecompress cinfo) => 3 * (cinfo.maxSample + 1);
 
 // ============================================================
 // RGB565 packing macros
@@ -110,19 +112,21 @@ _MyColorDeconverter _getDeconverter(JpegDecompress cinfo) =>
 /// Initialize tables for YCC->RGB colorspace conversion.
 void buildYccRgbTable(JpegDecompress cinfo) {
   final _MyColorDeconverter cconvert = _getDeconverter(cinfo);
+  final int maxSample = cinfo.maxSample;
+  final int centerSample = cinfo.centerSample;
 
-  cconvert.crRTab = Int32List(maxJsample + 1);
-  cconvert.cbBTab = Int32List(maxJsample + 1);
-  cconvert.crGTab = Int32List(maxJsample + 1);
-  cconvert.cbGTab = Int32List(maxJsample + 1);
+  cconvert.crRTab = Int32List(maxSample + 1);
+  cconvert.cbBTab = Int32List(maxSample + 1);
+  cconvert.crGTab = Int32List(maxSample + 1);
+  cconvert.cbGTab = Int32List(maxSample + 1);
 
   final List<int> crRTab = cconvert.crRTab!;
   final List<int> cbBTab = cconvert.cbBTab!;
   final List<int> crGTab = cconvert.crGTab!;
   final List<int> cbGTab = cconvert.cbGTab!;
 
-  int x = -centerJsample;
-  for (int i = 0; i <= maxJsample; i++, x++) {
+  int x = -centerSample;
+  for (int i = 0; i <= maxSample; i++, x++) {
     // i is the actual input pixel value, in the range 0.._MAXJSAMPLE
     // The Cb or Cr value we are thinking of is x = i - _CENTERJSAMPLE
     // Cr=>R value is nearest int to 1.40200 * x
@@ -145,13 +149,16 @@ void buildYccRgbTable(JpegDecompress cinfo) {
 void buildRgbYTable(JpegDecompress cinfo) {
   final _MyColorDeconverter cconvert = _getDeconverter(cinfo);
 
-  final Int32List rgbYTab = Int32List(dTableSize);
+  final int maxSample = cinfo.maxSample;
+  final int gyOff = dGyOff(cinfo);
+  final int byOff = dByOff(cinfo);
+  final Int32List rgbYTab = Int32List(dTableSize(cinfo));
   cconvert.rgbYTab = rgbYTab;
 
-  for (int i = 0; i <= maxJsample; i++) {
+  for (int i = 0; i <= maxSample; i++) {
     rgbYTab[i + dRyOff] = dFix(0.29900) * i;
-    rgbYTab[i + dGyOff] = dFix(0.58700) * i;
-    rgbYTab[i + dByOff] = dFix(0.11400) * i + dOneHalf;
+    rgbYTab[i + gyOff] = dFix(0.58700) * i;
+    rgbYTab[i + byOff] = dFix(0.11400) * i + dOneHalf;
   }
 }
 
@@ -161,7 +168,7 @@ void buildRgbYTable(JpegDecompress cinfo) {
 
 /// Convert YCbCr to extended-RGB output with arbitrary byte offsets.
 /// [rOff], [gOff], [bOff] are the output byte offsets. [pixelSize] is the
-/// output stride. If [alphaOff] >= 0, the alpha byte is set to maxJsample.
+/// output stride. If [alphaOff] >= 0, the alpha byte is set to maxSample.
 void _yccRgbConvertGeneric(
     JpegDecompress cinfo,
     JSampImage inputBuf,
@@ -175,6 +182,8 @@ void _yccRgbConvertGeneric(
     int alphaOff) {
   final _MyColorDeconverter cconvert = _getDeconverter(cinfo);
   final List<int> rangeLimit = cinfo.sampleRangeLimit!;
+  final int rangeLimitBase = cinfo.sampleRangeLimitBase;
+  final int maxSample = cinfo.moduleMaxSample; // alpha fill (C module const)
   final List<int> crRTab = cconvert.crRTab!;
   final List<int> cbBTab = cconvert.cbBTab!;
   final List<int> crGTab = cconvert.crGTab!;
@@ -198,7 +207,7 @@ void _yccRgbConvertGeneric(
           y + rightShift(cbGTab[cb] + crGTab[cr], dScaleBits) + rangeLimitBase];
       outptr[op + bOff] = rangeLimit[y + cbBTab[cb] + rangeLimitBase];
       if (alphaOff >= 0) {
-        outptr[op + alphaOff] = maxJsample;
+        outptr[op + alphaOff] = maxSample;
       }
       op += pixelSize;
     }
@@ -221,6 +230,7 @@ void _grayRgbConvertGeneric(
     int pixelSize,
     int alphaOff) {
   final int numCols = cinfo.outputWidth;
+  final int maxSample = cinfo.moduleMaxSample; // alpha fill (C module const)
 
   for (int row = 0; row < numRows; row++) {
     final JSampRow inptr = inputBuf[0][inputRow++];
@@ -232,7 +242,7 @@ void _grayRgbConvertGeneric(
       outptr[op + gOff] = val;
       outptr[op + bOff] = val;
       if (alphaOff >= 0) {
-        outptr[op + alphaOff] = maxJsample;
+        outptr[op + alphaOff] = maxSample;
       }
       op += pixelSize;
     }
@@ -255,6 +265,7 @@ void _rgbRgbConvertGeneric(
     int pixelSize,
     int alphaOff) {
   final int numCols = cinfo.outputWidth;
+  final int maxSample = cinfo.moduleMaxSample; // alpha fill (C module const)
 
   for (int row = 0; row < numRows; row++) {
     final JSampRow inptr0 = inputBuf[0][inputRow];
@@ -268,7 +279,7 @@ void _rgbRgbConvertGeneric(
       outptr[op + gOff] = inptr1[col];
       outptr[op + bOff] = inptr2[col];
       if (alphaOff >= 0) {
-        outptr[op + alphaOff] = maxJsample;
+        outptr[op + alphaOff] = maxSample;
       }
       op += pixelSize;
     }
@@ -319,6 +330,7 @@ void yccRgbConvert(JpegDecompress cinfo, JSampImage inputBuf,
   // the tables are Int32List.  The output row is the caller's buffer, so
   // it gets a typed fast path per common runtime type.
   final Int32List rangeLimit = cinfo.sampleRangeLimit! as Int32List;
+  final int rangeLimitBase = cinfo.sampleRangeLimitBase;
   final Int32List crRTab = cconvert.crRTab! as Int32List;
   final Int32List cbBTab = cconvert.cbBTab! as Int32List;
   final Int32List crGTab = cconvert.crGTab! as Int32List;
@@ -458,6 +470,8 @@ void rgbGrayConvert(JpegDecompress cinfo, JSampImage inputBuf,
   final _MyColorDeconverter cconvert = _getDeconverter(cinfo);
   final List<int> ctab = cconvert.rgbYTab!;
   final int numCols = cinfo.outputWidth;
+  final int gyOff = dGyOff(cinfo);
+  final int byOff = dByOff(cinfo);
 
   for (int row = 0; row < numRows; row++) {
     final JSampRow inptr0 = inputBuf[0][inputRow];
@@ -470,7 +484,7 @@ void rgbGrayConvert(JpegDecompress cinfo, JSampImage inputBuf,
       final int g = inptr1[col];
       final int b = inptr2[col];
       // Y
-      outptr[col] = (ctab[r + dRyOff] + ctab[g + dGyOff] + ctab[b + dByOff]) >>
+      outptr[col] = (ctab[r + dRyOff] + ctab[g + gyOff] + ctab[b + byOff]) >>
           dScaleBits;
     }
   }
@@ -566,6 +580,8 @@ void ycckCmykConvert(JpegDecompress cinfo, JSampImage inputBuf,
     int inputRow, JSampArray outputBuf, int numRows) {
   final _MyColorDeconverter cconvert = _getDeconverter(cinfo);
   final List<int> rangeLimit = cinfo.sampleRangeLimit!;
+  final int rangeLimitBase = cinfo.sampleRangeLimitBase;
+  final int maxSample = cinfo.maxSample;
   final List<int> crRTab = cconvert.crRTab!;
   final List<int> cbBTab = cconvert.cbBTab!;
   final List<int> crGTab = cconvert.crGTab!;
@@ -585,10 +601,10 @@ void ycckCmykConvert(JpegDecompress cinfo, JSampImage inputBuf,
       final int cb = inptr1[col];
       final int cr = inptr2[col];
       // Range-limiting is essential due to noise introduced by DCT losses.
-      outptr[op + 0] = rangeLimit[maxJsample - (y + crRTab[cr]) + rangeLimitBase];  // red
-      outptr[op + 1] = rangeLimit[maxJsample - (y +  // green
+      outptr[op + 0] = rangeLimit[maxSample - (y + crRTab[cr]) + rangeLimitBase];  // red
+      outptr[op + 1] = rangeLimit[maxSample - (y +  // green
           rightShift(cbGTab[cb] + crGTab[cr], dScaleBits)) + rangeLimitBase];
-      outptr[op + 2] = rangeLimit[maxJsample - (y + cbBTab[cb]) + rangeLimitBase];  // blue
+      outptr[op + 2] = rangeLimit[maxSample - (y + cbBTab[cb]) + rangeLimitBase];  // blue
       // K passes through unchanged
       outptr[op + 3] = inptr3[col];
       op += 4;
@@ -607,6 +623,7 @@ void _yccRgb565ConvertInternal(
     int Function(int, int, int) packShort565) {
   final _MyColorDeconverter cconvert = _getDeconverter(cinfo);
   final List<int> rangeLimit = cinfo.sampleRangeLimit!;
+  final int rangeLimitBase = cinfo.sampleRangeLimitBase;
   final List<int> crRTab = cconvert.crRTab!;
   final List<int> cbBTab = cconvert.cbBTab!;
   final List<int> crGTab = cconvert.crGTab!;
@@ -674,6 +691,7 @@ void _yccRgb565DConvertInternal(
   final List<int> crGTab = cconvert.crGTab!;
   final List<int> cbGTab = cconvert.cbGTab!;
   final int numCols = cinfo.outputWidth;
+  final int rangeLimitBase = cinfo.sampleRangeLimitBase;
   int d0 = ditherMatrix[cinfo.outputScanline & ditherMask];
 
   for (int row = 0; row < numRows; row++) {
@@ -776,6 +794,7 @@ void _rgbRgb565DConvertInternal(
     int inputRow, JSampArray outputBuf, int numRows,
     int Function(int, int, int) packShort565) {
   final List<int> rangeLimit = cinfo.sampleRangeLimit!;
+  final int rangeLimitBase = cinfo.sampleRangeLimitBase;
   final int numCols = cinfo.outputWidth;
   int d0 = ditherMatrix[cinfo.outputScanline & ditherMask];
 
@@ -857,6 +876,7 @@ void _grayRgb565DConvertInternal(
     int inputRow, JSampArray outputBuf, int numRows,
     int Function(int, int, int) packShort565) {
   final List<int> rangeLimit = cinfo.sampleRangeLimit!;
+  final int rangeLimitBase = cinfo.sampleRangeLimitBase;
   final int numCols = cinfo.outputWidth;
   int d0 = ditherMatrix[cinfo.outputScanline & ditherMask];
 
@@ -967,7 +987,7 @@ void jinitColorDeconverter(JpegDecompress cinfo) {
       errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
     }
   } else {
-    if (cinfo.dataPrecision != 8) {
+    if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12) {
       errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
     }
   }

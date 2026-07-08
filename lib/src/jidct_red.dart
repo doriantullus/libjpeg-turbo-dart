@@ -27,7 +27,11 @@ import 'jdct.dart';
 // ============================================================
 
 const int _constBits = 13;
-const int _pass1Bits = 2;
+
+// PASS1_BITS is per-precision (2 at 8-bit, 1 at 12-bit; jidctred.c:45-52 —
+// scaling is the same as in jidctint.c).  All descale amounts in this file
+// are expressed in terms of PASS1_BITS; each kernel hoists it once from the
+// per-invocation context (bound by the jddctmgr wrappers) into a local.
 
 // ============================================================
 // Pre-calculated constants for CONST_BITS == 13
@@ -63,13 +67,19 @@ int _dequantize(int coef, int quantval) {
 /// Perform dequantization and inverse DCT, producing a 1x1 output block.
 void jpegIdct1x1(List<int> coefBlock, List<int> quantTable,
     List<List<int>> outputBuf, int outputCol) {
+  // Hoist the per-invocation precision context into locals: the
+  // module-level values are mutable globals and per-sample reads of
+  // them cost measurably (see jidct_islow for the const-specialized
+  // treatment of the full-size kernel).
+  final Uint16List rl = currentRangeLimitTbl;
+  final int rmask = currentRangeMask;
   /* We hardly need an inverse DCT routine for this: just take the
    * average sample value, which is one-eighth of the DC coefficient.
    */
   int dcval = _dequantize(coefBlock[0], quantTable[0]);
   dcval = descale(dcval, 3);
 
-  outputBuf[0][outputCol] = rangeLimit(dcval);
+  outputBuf[0][outputCol] = rangeLimitP(rl, rmask, dcval);
 }
 
 // ============================================================
@@ -79,6 +89,13 @@ void jpegIdct1x1(List<int> coefBlock, List<int> quantTable,
 /// Perform dequantization and inverse DCT, producing a 2x2 output block.
 void jpegIdct2x2(List<int> coefBlock, List<int> quantTable,
     List<List<int>> outputBuf, int outputCol) {
+  // Hoist the per-invocation precision context into locals: the
+  // module-level values are mutable globals and per-sample reads of
+  // them cost measurably (see jidct_islow for the const-specialized
+  // treatment of the full-size kernel).
+  final int pass1Bits = currentPass1Bits;
+  final Uint16List rl = currentRangeLimitTbl;
+  final int rmask = currentRangeMask;
   int tmp0, tmp10, z1;
 
   // Reused across calls; safe because Dart isolates are single-threaded
@@ -98,7 +115,7 @@ void jpegIdct2x2(List<int> coefBlock, List<int> quantTable,
       /* AC terms all zero */
       int dcval = _dequantize(
           coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0]);
-      dcval = dcval << _pass1Bits;
+      dcval = dcval << pass1Bits;
 
       workspace[ctr + dctSize * 0] = dcval;
       workspace[ctr + dctSize * 1] = dcval;
@@ -124,9 +141,9 @@ void jpegIdct2x2(List<int> coefBlock, List<int> quantTable,
     /* Final output stage */
 
     workspace[ctr + dctSize * 0] =
-        descale(tmp10 + tmp0, _constBits - _pass1Bits + 2);
+        descale(tmp10 + tmp0, _constBits - pass1Bits + 2);
     workspace[ctr + dctSize * 1] =
-        descale(tmp10 - tmp0, _constBits - _pass1Bits + 2);
+        descale(tmp10 - tmp0, _constBits - pass1Bits + 2);
   }
 
   /* Pass 2: process 2 rows from work array, store into output array. */
@@ -140,8 +157,8 @@ void jpegIdct2x2(List<int> coefBlock, List<int> quantTable,
         workspace[wsBase + 5] == 0 &&
         workspace[wsBase + 7] == 0) {
       /* AC terms all zero */
-      int dcval = rangeLimit(
-          descale(workspace[wsBase + 0], _pass1Bits + 3));
+      int dcval = rangeLimitP(rl, rmask, 
+          descale(workspace[wsBase + 0], pass1Bits + 3));
 
       outptr[outputCol + 0] = dcval;
       outptr[outputCol + 1] = dcval;
@@ -161,10 +178,10 @@ void jpegIdct2x2(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    outptr[outputCol + 0] = rangeLimit(
-        descale(tmp10 + tmp0, _constBits + _pass1Bits + 3 + 2));
-    outptr[outputCol + 1] = rangeLimit(
-        descale(tmp10 - tmp0, _constBits + _pass1Bits + 3 + 2));
+    outptr[outputCol + 0] = rangeLimitP(rl, rmask, 
+        descale(tmp10 + tmp0, _constBits + pass1Bits + 3 + 2));
+    outptr[outputCol + 1] = rangeLimitP(rl, rmask, 
+        descale(tmp10 - tmp0, _constBits + pass1Bits + 3 + 2));
   }
 }
 
@@ -175,6 +192,13 @@ void jpegIdct2x2(List<int> coefBlock, List<int> quantTable,
 /// Perform dequantization and inverse DCT, producing a 3x3 output block.
 void jpegIdct3x3(List<int> coefBlock, List<int> quantTable,
     List<List<int>> outputBuf, int outputCol) {
+  // Hoist the per-invocation precision context into locals: the
+  // module-level values are mutable globals and per-sample reads of
+  // them cost measurably (see jidct_islow for the const-specialized
+  // treatment of the full-size kernel).
+  final int pass1Bits = currentPass1Bits;
+  final Uint16List rl = currentRangeLimitTbl;
+  final int rmask = currentRangeMask;
   int tmp0, tmp2, tmp10, tmp12;
 
   // Reused across calls; safe because Dart isolates are single-threaded
@@ -189,7 +213,7 @@ void jpegIdct3x3(List<int> coefBlock, List<int> quantTable,
     tmp0 = _dequantize(coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0]);
     tmp0 = tmp0 << _constBits;
     /* Add fudge factor here for final descale. */
-    tmp0 += 1 << (_constBits - _pass1Bits - 1);
+    tmp0 += 1 << (_constBits - pass1Bits - 1);
     tmp2 = _dequantize(coefBlock[ctr + dctSize * 2], quantTable[ctr + dctSize * 2]);
     tmp12 = tmp2 * fix(0.707106781, _constBits); /* c2 */
     tmp10 = tmp0 + tmp12;
@@ -202,9 +226,9 @@ void jpegIdct3x3(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    workspace[ctr + 3 * 0] = (tmp10 + tmp0) >> (_constBits - _pass1Bits);
-    workspace[ctr + 3 * 2] = (tmp10 - tmp0) >> (_constBits - _pass1Bits);
-    workspace[ctr + 3 * 1] = tmp2 >> (_constBits - _pass1Bits);
+    workspace[ctr + 3 * 0] = (tmp10 + tmp0) >> (_constBits - pass1Bits);
+    workspace[ctr + 3 * 2] = (tmp10 - tmp0) >> (_constBits - pass1Bits);
+    workspace[ctr + 3 * 1] = tmp2 >> (_constBits - pass1Bits);
   }
 
   /* Pass 2: process 3 rows from work array, store into output array. */
@@ -216,7 +240,7 @@ void jpegIdct3x3(List<int> coefBlock, List<int> quantTable,
     /* Even part */
 
     /* Add fudge factor here for final descale. */
-    tmp0 = workspace[wsBase + 0] + (1 << (_pass1Bits + 2));
+    tmp0 = workspace[wsBase + 0] + (1 << (pass1Bits + 2));
     tmp0 = tmp0 << _constBits;
     tmp2 = workspace[wsBase + 2];
     tmp12 = tmp2 * fix(0.707106781, _constBits); /* c2 */
@@ -230,12 +254,12 @@ void jpegIdct3x3(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    outptr[outputCol + 0] = rangeLimit(
-        (tmp10 + tmp0) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 2] = rangeLimit(
-        (tmp10 - tmp0) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 1] = rangeLimit(
-        tmp2 >> (_constBits + _pass1Bits + 3));
+    outptr[outputCol + 0] = rangeLimitP(rl, rmask, 
+        (tmp10 + tmp0) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 2] = rangeLimitP(rl, rmask, 
+        (tmp10 - tmp0) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 1] = rangeLimitP(rl, rmask, 
+        tmp2 >> (_constBits + pass1Bits + 3));
   }
 }
 
@@ -246,6 +270,13 @@ void jpegIdct3x3(List<int> coefBlock, List<int> quantTable,
 /// Perform dequantization and inverse DCT, producing a 4x4 output block.
 void jpegIdct4x4(List<int> coefBlock, List<int> quantTable,
     List<List<int>> outputBuf, int outputCol) {
+  // Hoist the per-invocation precision context into locals: the
+  // module-level values are mutable globals and per-sample reads of
+  // them cost measurably (see jidct_islow for the const-specialized
+  // treatment of the full-size kernel).
+  final int pass1Bits = currentPass1Bits;
+  final Uint16List rl = currentRangeLimitTbl;
+  final int rmask = currentRangeMask;
   int tmp0, tmp2, tmp10, tmp12;
   int z1, z2, z3, z4;
 
@@ -268,7 +299,7 @@ void jpegIdct4x4(List<int> coefBlock, List<int> quantTable,
       /* AC terms all zero */
       int dcval = _dequantize(
           coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0]);
-      dcval = dcval << _pass1Bits;
+      dcval = dcval << pass1Bits;
 
       workspace[ctr + dctSize * 0] = dcval;
       workspace[ctr + dctSize * 1] = dcval;
@@ -310,13 +341,13 @@ void jpegIdct4x4(List<int> coefBlock, List<int> quantTable,
     /* Final output stage */
 
     workspace[ctr + dctSize * 0] =
-        descale(tmp10 + tmp2, _constBits - _pass1Bits + 1);
+        descale(tmp10 + tmp2, _constBits - pass1Bits + 1);
     workspace[ctr + dctSize * 3] =
-        descale(tmp10 - tmp2, _constBits - _pass1Bits + 1);
+        descale(tmp10 - tmp2, _constBits - pass1Bits + 1);
     workspace[ctr + dctSize * 1] =
-        descale(tmp12 + tmp0, _constBits - _pass1Bits + 1);
+        descale(tmp12 + tmp0, _constBits - pass1Bits + 1);
     workspace[ctr + dctSize * 2] =
-        descale(tmp12 - tmp0, _constBits - _pass1Bits + 1);
+        descale(tmp12 - tmp0, _constBits - pass1Bits + 1);
   }
 
   /* Pass 2: process 4 rows from work array, store into output array. */
@@ -332,8 +363,8 @@ void jpegIdct4x4(List<int> coefBlock, List<int> quantTable,
         workspace[wsBase + 6] == 0 &&
         workspace[wsBase + 7] == 0) {
       /* AC terms all zero */
-      int dcval = rangeLimit(
-          descale(workspace[wsBase + 0], _pass1Bits + 3));
+      int dcval = rangeLimitP(rl, rmask, 
+          descale(workspace[wsBase + 0], pass1Bits + 3));
 
       outptr[outputCol + 0] = dcval;
       outptr[outputCol + 1] = dcval;
@@ -371,14 +402,14 @@ void jpegIdct4x4(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    outptr[outputCol + 0] = rangeLimit(
-        descale(tmp10 + tmp2, _constBits + _pass1Bits + 3 + 1));
-    outptr[outputCol + 3] = rangeLimit(
-        descale(tmp10 - tmp2, _constBits + _pass1Bits + 3 + 1));
-    outptr[outputCol + 1] = rangeLimit(
-        descale(tmp12 + tmp0, _constBits + _pass1Bits + 3 + 1));
-    outptr[outputCol + 2] = rangeLimit(
-        descale(tmp12 - tmp0, _constBits + _pass1Bits + 3 + 1));
+    outptr[outputCol + 0] = rangeLimitP(rl, rmask, 
+        descale(tmp10 + tmp2, _constBits + pass1Bits + 3 + 1));
+    outptr[outputCol + 3] = rangeLimitP(rl, rmask, 
+        descale(tmp10 - tmp2, _constBits + pass1Bits + 3 + 1));
+    outptr[outputCol + 1] = rangeLimitP(rl, rmask, 
+        descale(tmp12 + tmp0, _constBits + pass1Bits + 3 + 1));
+    outptr[outputCol + 2] = rangeLimitP(rl, rmask, 
+        descale(tmp12 - tmp0, _constBits + pass1Bits + 3 + 1));
   }
 }
 
@@ -389,6 +420,13 @@ void jpegIdct4x4(List<int> coefBlock, List<int> quantTable,
 /// Perform dequantization and inverse DCT, producing a 5x5 output block.
 void jpegIdct5x5(List<int> coefBlock, List<int> quantTable,
     List<List<int>> outputBuf, int outputCol) {
+  // Hoist the per-invocation precision context into locals: the
+  // module-level values are mutable globals and per-sample reads of
+  // them cost measurably (see jidct_islow for the const-specialized
+  // treatment of the full-size kernel).
+  final int pass1Bits = currentPass1Bits;
+  final Uint16List rl = currentRangeLimitTbl;
+  final int rmask = currentRangeMask;
   int tmp0, tmp1, tmp10, tmp11, tmp12;
   int z1, z2, z3;
 
@@ -404,7 +442,7 @@ void jpegIdct5x5(List<int> coefBlock, List<int> quantTable,
     tmp12 = _dequantize(coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0]);
     tmp12 = tmp12 << _constBits;
     /* Add fudge factor here for final descale. */
-    tmp12 += 1 << (_constBits - _pass1Bits - 1);
+    tmp12 += 1 << (_constBits - pass1Bits - 1);
     tmp0 = _dequantize(coefBlock[ctr + dctSize * 2], quantTable[ctr + dctSize * 2]);
     tmp1 = _dequantize(coefBlock[ctr + dctSize * 4], quantTable[ctr + dctSize * 4]);
     z1 = (tmp0 + tmp1) * fix(0.790569415, _constBits); /* (c2+c4)/2 */
@@ -425,11 +463,11 @@ void jpegIdct5x5(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    workspace[ctr + 5 * 0] = (tmp10 + tmp0) >> (_constBits - _pass1Bits);
-    workspace[ctr + 5 * 4] = (tmp10 - tmp0) >> (_constBits - _pass1Bits);
-    workspace[ctr + 5 * 1] = (tmp11 + tmp1) >> (_constBits - _pass1Bits);
-    workspace[ctr + 5 * 3] = (tmp11 - tmp1) >> (_constBits - _pass1Bits);
-    workspace[ctr + 5 * 2] = tmp12 >> (_constBits - _pass1Bits);
+    workspace[ctr + 5 * 0] = (tmp10 + tmp0) >> (_constBits - pass1Bits);
+    workspace[ctr + 5 * 4] = (tmp10 - tmp0) >> (_constBits - pass1Bits);
+    workspace[ctr + 5 * 1] = (tmp11 + tmp1) >> (_constBits - pass1Bits);
+    workspace[ctr + 5 * 3] = (tmp11 - tmp1) >> (_constBits - pass1Bits);
+    workspace[ctr + 5 * 2] = tmp12 >> (_constBits - pass1Bits);
   }
 
   /* Pass 2: process 5 rows from work array, store into output array. */
@@ -441,7 +479,7 @@ void jpegIdct5x5(List<int> coefBlock, List<int> quantTable,
     /* Even part */
 
     /* Add fudge factor here for final descale. */
-    tmp12 = workspace[wsBase + 0] + (1 << (_pass1Bits + 2));
+    tmp12 = workspace[wsBase + 0] + (1 << (pass1Bits + 2));
     tmp12 = tmp12 << _constBits;
     tmp0 = workspace[wsBase + 2];
     tmp1 = workspace[wsBase + 4];
@@ -463,16 +501,16 @@ void jpegIdct5x5(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    outptr[outputCol + 0] = rangeLimit(
-        (tmp10 + tmp0) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 4] = rangeLimit(
-        (tmp10 - tmp0) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 1] = rangeLimit(
-        (tmp11 + tmp1) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 3] = rangeLimit(
-        (tmp11 - tmp1) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 2] = rangeLimit(
-        tmp12 >> (_constBits + _pass1Bits + 3));
+    outptr[outputCol + 0] = rangeLimitP(rl, rmask, 
+        (tmp10 + tmp0) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 4] = rangeLimitP(rl, rmask, 
+        (tmp10 - tmp0) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 1] = rangeLimitP(rl, rmask, 
+        (tmp11 + tmp1) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 3] = rangeLimitP(rl, rmask, 
+        (tmp11 - tmp1) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 2] = rangeLimitP(rl, rmask, 
+        tmp12 >> (_constBits + pass1Bits + 3));
   }
 }
 
@@ -483,6 +521,13 @@ void jpegIdct5x5(List<int> coefBlock, List<int> quantTable,
 /// Perform dequantization and inverse DCT, producing a 6x6 output block.
 void jpegIdct6x6(List<int> coefBlock, List<int> quantTable,
     List<List<int>> outputBuf, int outputCol) {
+  // Hoist the per-invocation precision context into locals: the
+  // module-level values are mutable globals and per-sample reads of
+  // them cost measurably (see jidct_islow for the const-specialized
+  // treatment of the full-size kernel).
+  final int pass1Bits = currentPass1Bits;
+  final Uint16List rl = currentRangeLimitTbl;
+  final int rmask = currentRangeMask;
   int tmp0, tmp1, tmp2, tmp10, tmp11, tmp12;
   int z1, z2, z3;
 
@@ -498,11 +543,11 @@ void jpegIdct6x6(List<int> coefBlock, List<int> quantTable,
     tmp0 = _dequantize(coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0]);
     tmp0 = tmp0 << _constBits;
     /* Add fudge factor here for final descale. */
-    tmp0 += 1 << (_constBits - _pass1Bits - 1);
+    tmp0 += 1 << (_constBits - pass1Bits - 1);
     tmp2 = _dequantize(coefBlock[ctr + dctSize * 4], quantTable[ctr + dctSize * 4]);
     tmp10 = tmp2 * fix(0.707106781, _constBits);  /* c4 */
     tmp1 = tmp0 + tmp10;
-    tmp11 = (tmp0 - tmp10 - tmp10) >> (_constBits - _pass1Bits);
+    tmp11 = (tmp0 - tmp10 - tmp10) >> (_constBits - pass1Bits);
     tmp10 = _dequantize(coefBlock[ctr + dctSize * 2], quantTable[ctr + dctSize * 2]);
     tmp0 = tmp10 * fix(1.224744871, _constBits);  /* c2 */
     tmp10 = tmp1 + tmp0;
@@ -516,16 +561,16 @@ void jpegIdct6x6(List<int> coefBlock, List<int> quantTable,
     tmp1 = (z1 + z3) * fix(0.366025404, _constBits);  /* c5 */
     tmp0 = tmp1 + ((z1 + z2) << _constBits);
     tmp2 = tmp1 + ((z3 - z2) << _constBits);
-    tmp1 = (z1 - z2 - z3) << _pass1Bits;
+    tmp1 = (z1 - z2 - z3) << pass1Bits;
 
     /* Final output stage */
 
-    workspace[ctr + 6 * 0] = (tmp10 + tmp0) >> (_constBits - _pass1Bits);
-    workspace[ctr + 6 * 5] = (tmp10 - tmp0) >> (_constBits - _pass1Bits);
+    workspace[ctr + 6 * 0] = (tmp10 + tmp0) >> (_constBits - pass1Bits);
+    workspace[ctr + 6 * 5] = (tmp10 - tmp0) >> (_constBits - pass1Bits);
     workspace[ctr + 6 * 1] = tmp11 + tmp1;
     workspace[ctr + 6 * 4] = tmp11 - tmp1;
-    workspace[ctr + 6 * 2] = (tmp12 + tmp2) >> (_constBits - _pass1Bits);
-    workspace[ctr + 6 * 3] = (tmp12 - tmp2) >> (_constBits - _pass1Bits);
+    workspace[ctr + 6 * 2] = (tmp12 + tmp2) >> (_constBits - pass1Bits);
+    workspace[ctr + 6 * 3] = (tmp12 - tmp2) >> (_constBits - pass1Bits);
   }
 
   /* Pass 2: process 6 rows from work array, store into output array. */
@@ -537,7 +582,7 @@ void jpegIdct6x6(List<int> coefBlock, List<int> quantTable,
     /* Even part */
 
     /* Add fudge factor here for final descale. */
-    tmp0 = workspace[wsBase + 0] + (1 << (_pass1Bits + 2));
+    tmp0 = workspace[wsBase + 0] + (1 << (pass1Bits + 2));
     tmp0 = tmp0 << _constBits;
     tmp2 = workspace[wsBase + 4];
     tmp10 = tmp2 * fix(0.707106781, _constBits);  /* c4 */
@@ -560,18 +605,18 @@ void jpegIdct6x6(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    outptr[outputCol + 0] = rangeLimit(
-        (tmp10 + tmp0) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 5] = rangeLimit(
-        (tmp10 - tmp0) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 1] = rangeLimit(
-        (tmp11 + tmp1) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 4] = rangeLimit(
-        (tmp11 - tmp1) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 2] = rangeLimit(
-        (tmp12 + tmp2) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 3] = rangeLimit(
-        (tmp12 - tmp2) >> (_constBits + _pass1Bits + 3));
+    outptr[outputCol + 0] = rangeLimitP(rl, rmask, 
+        (tmp10 + tmp0) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 5] = rangeLimitP(rl, rmask, 
+        (tmp10 - tmp0) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 1] = rangeLimitP(rl, rmask, 
+        (tmp11 + tmp1) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 4] = rangeLimitP(rl, rmask, 
+        (tmp11 - tmp1) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 2] = rangeLimitP(rl, rmask, 
+        (tmp12 + tmp2) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 3] = rangeLimitP(rl, rmask, 
+        (tmp12 - tmp2) >> (_constBits + pass1Bits + 3));
   }
 }
 
@@ -582,6 +627,13 @@ void jpegIdct6x6(List<int> coefBlock, List<int> quantTable,
 /// Perform dequantization and inverse DCT, producing a 7x7 output block.
 void jpegIdct7x7(List<int> coefBlock, List<int> quantTable,
     List<List<int>> outputBuf, int outputCol) {
+  // Hoist the per-invocation precision context into locals: the
+  // module-level values are mutable globals and per-sample reads of
+  // them cost measurably (see jidct_islow for the const-specialized
+  // treatment of the full-size kernel).
+  final int pass1Bits = currentPass1Bits;
+  final Uint16List rl = currentRangeLimitTbl;
+  final int rmask = currentRangeMask;
   int tmp0, tmp1, tmp2, tmp10, tmp11, tmp12, tmp13;
   int z1, z2, z3;
 
@@ -597,7 +649,7 @@ void jpegIdct7x7(List<int> coefBlock, List<int> quantTable,
     tmp13 = _dequantize(coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0]);
     tmp13 = tmp13 << _constBits;
     /* Add fudge factor here for final descale. */
-    tmp13 += 1 << (_constBits - _pass1Bits - 1);
+    tmp13 += 1 << (_constBits - pass1Bits - 1);
 
     z1 = _dequantize(coefBlock[ctr + dctSize * 2], quantTable[ctr + dctSize * 2]);
     z2 = _dequantize(coefBlock[ctr + dctSize * 4], quantTable[ctr + dctSize * 4]);
@@ -631,13 +683,13 @@ void jpegIdct7x7(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    workspace[ctr + 7 * 0] = (tmp10 + tmp0) >> (_constBits - _pass1Bits);
-    workspace[ctr + 7 * 6] = (tmp10 - tmp0) >> (_constBits - _pass1Bits);
-    workspace[ctr + 7 * 1] = (tmp11 + tmp1) >> (_constBits - _pass1Bits);
-    workspace[ctr + 7 * 5] = (tmp11 - tmp1) >> (_constBits - _pass1Bits);
-    workspace[ctr + 7 * 2] = (tmp12 + tmp2) >> (_constBits - _pass1Bits);
-    workspace[ctr + 7 * 4] = (tmp12 - tmp2) >> (_constBits - _pass1Bits);
-    workspace[ctr + 7 * 3] = tmp13 >> (_constBits - _pass1Bits);
+    workspace[ctr + 7 * 0] = (tmp10 + tmp0) >> (_constBits - pass1Bits);
+    workspace[ctr + 7 * 6] = (tmp10 - tmp0) >> (_constBits - pass1Bits);
+    workspace[ctr + 7 * 1] = (tmp11 + tmp1) >> (_constBits - pass1Bits);
+    workspace[ctr + 7 * 5] = (tmp11 - tmp1) >> (_constBits - pass1Bits);
+    workspace[ctr + 7 * 2] = (tmp12 + tmp2) >> (_constBits - pass1Bits);
+    workspace[ctr + 7 * 4] = (tmp12 - tmp2) >> (_constBits - pass1Bits);
+    workspace[ctr + 7 * 3] = tmp13 >> (_constBits - pass1Bits);
   }
 
   /* Pass 2: process 7 rows from work array, store into output array. */
@@ -649,7 +701,7 @@ void jpegIdct7x7(List<int> coefBlock, List<int> quantTable,
     /* Even part */
 
     /* Add fudge factor here for final descale. */
-    tmp13 = workspace[wsBase + 0] + (1 << (_pass1Bits + 2));
+    tmp13 = workspace[wsBase + 0] + (1 << (pass1Bits + 2));
     tmp13 = tmp13 << _constBits;
 
     z1 = workspace[wsBase + 2];
@@ -684,20 +736,20 @@ void jpegIdct7x7(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    outptr[outputCol + 0] = rangeLimit(
-        (tmp10 + tmp0) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 6] = rangeLimit(
-        (tmp10 - tmp0) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 1] = rangeLimit(
-        (tmp11 + tmp1) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 5] = rangeLimit(
-        (tmp11 - tmp1) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 2] = rangeLimit(
-        (tmp12 + tmp2) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 4] = rangeLimit(
-        (tmp12 - tmp2) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 3] = rangeLimit(
-        tmp13 >> (_constBits + _pass1Bits + 3));
+    outptr[outputCol + 0] = rangeLimitP(rl, rmask, 
+        (tmp10 + tmp0) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 6] = rangeLimitP(rl, rmask, 
+        (tmp10 - tmp0) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 1] = rangeLimitP(rl, rmask, 
+        (tmp11 + tmp1) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 5] = rangeLimitP(rl, rmask, 
+        (tmp11 - tmp1) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 2] = rangeLimitP(rl, rmask, 
+        (tmp12 + tmp2) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 4] = rangeLimitP(rl, rmask, 
+        (tmp12 - tmp2) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 3] = rangeLimitP(rl, rmask, 
+        tmp13 >> (_constBits + pass1Bits + 3));
   }
 }
 
@@ -708,6 +760,13 @@ void jpegIdct7x7(List<int> coefBlock, List<int> quantTable,
 /// Perform dequantization and inverse DCT, producing a 9x9 output block.
 void jpegIdct9x9(List<int> coefBlock, List<int> quantTable,
     List<List<int>> outputBuf, int outputCol) {
+  // Hoist the per-invocation precision context into locals: the
+  // module-level values are mutable globals and per-sample reads of
+  // them cost measurably (see jidct_islow for the const-specialized
+  // treatment of the full-size kernel).
+  final int pass1Bits = currentPass1Bits;
+  final Uint16List rl = currentRangeLimitTbl;
+  final int rmask = currentRangeMask;
   int tmp0, tmp1, tmp2, tmp3, tmp10, tmp11, tmp12, tmp13, tmp14;
   int z1, z2, z3, z4;
 
@@ -723,7 +782,7 @@ void jpegIdct9x9(List<int> coefBlock, List<int> quantTable,
     tmp0 = _dequantize(coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0]);
     tmp0 = tmp0 << _constBits;
     /* Add fudge factor here for final descale. */
-    tmp0 += 1 << (_constBits - _pass1Bits - 1);
+    tmp0 += 1 << (_constBits - pass1Bits - 1);
 
     z1 = _dequantize(coefBlock[ctr + dctSize * 2], quantTable[ctr + dctSize * 2]);
     z2 = _dequantize(coefBlock[ctr + dctSize * 4], quantTable[ctr + dctSize * 4]);
@@ -764,15 +823,15 @@ void jpegIdct9x9(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    workspace[ctr + 8 * 0] = (tmp10 + tmp0) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 8] = (tmp10 - tmp0) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 1] = (tmp11 + tmp1) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 7] = (tmp11 - tmp1) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 2] = (tmp12 + tmp2) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 6] = (tmp12 - tmp2) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 3] = (tmp13 + tmp3) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 5] = (tmp13 - tmp3) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 4] = tmp14 >> (_constBits - _pass1Bits);
+    workspace[ctr + 8 * 0] = (tmp10 + tmp0) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 8] = (tmp10 - tmp0) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 1] = (tmp11 + tmp1) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 7] = (tmp11 - tmp1) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 2] = (tmp12 + tmp2) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 6] = (tmp12 - tmp2) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 3] = (tmp13 + tmp3) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 5] = (tmp13 - tmp3) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 4] = tmp14 >> (_constBits - pass1Bits);
   }
 
   /* Pass 2: process 9 rows from work array, store into output array. */
@@ -784,7 +843,7 @@ void jpegIdct9x9(List<int> coefBlock, List<int> quantTable,
     /* Even part */
 
     /* Add fudge factor here for final descale. */
-    tmp0 = workspace[wsBase + 0] + (1 << (_pass1Bits + 2));
+    tmp0 = workspace[wsBase + 0] + (1 << (pass1Bits + 2));
     tmp0 = tmp0 << _constBits;
 
     z1 = workspace[wsBase + 2];
@@ -826,24 +885,24 @@ void jpegIdct9x9(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    outptr[outputCol + 0] = rangeLimit(
-        (tmp10 + tmp0) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 8] = rangeLimit(
-        (tmp10 - tmp0) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 1] = rangeLimit(
-        (tmp11 + tmp1) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 7] = rangeLimit(
-        (tmp11 - tmp1) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 2] = rangeLimit(
-        (tmp12 + tmp2) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 6] = rangeLimit(
-        (tmp12 - tmp2) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 3] = rangeLimit(
-        (tmp13 + tmp3) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 5] = rangeLimit(
-        (tmp13 - tmp3) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 4] = rangeLimit(
-        tmp14 >> (_constBits + _pass1Bits + 3));
+    outptr[outputCol + 0] = rangeLimitP(rl, rmask, 
+        (tmp10 + tmp0) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 8] = rangeLimitP(rl, rmask, 
+        (tmp10 - tmp0) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 1] = rangeLimitP(rl, rmask, 
+        (tmp11 + tmp1) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 7] = rangeLimitP(rl, rmask, 
+        (tmp11 - tmp1) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 2] = rangeLimitP(rl, rmask, 
+        (tmp12 + tmp2) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 6] = rangeLimitP(rl, rmask, 
+        (tmp12 - tmp2) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 3] = rangeLimitP(rl, rmask, 
+        (tmp13 + tmp3) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 5] = rangeLimitP(rl, rmask, 
+        (tmp13 - tmp3) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 4] = rangeLimitP(rl, rmask, 
+        tmp14 >> (_constBits + pass1Bits + 3));
   }
 }
 
@@ -854,6 +913,13 @@ void jpegIdct9x9(List<int> coefBlock, List<int> quantTable,
 /// Perform dequantization and inverse DCT, producing a 10x10 output block.
 void jpegIdct10x10(List<int> coefBlock, List<int> quantTable,
     List<List<int>> outputBuf, int outputCol) {
+  // Hoist the per-invocation precision context into locals: the
+  // module-level values are mutable globals and per-sample reads of
+  // them cost measurably (see jidct_islow for the const-specialized
+  // treatment of the full-size kernel).
+  final int pass1Bits = currentPass1Bits;
+  final Uint16List rl = currentRangeLimitTbl;
+  final int rmask = currentRangeMask;
   int tmp10, tmp11, tmp12, tmp13, tmp14;
   int tmp20, tmp21, tmp22, tmp23, tmp24;
   int z1, z2, z3, z4, z5;
@@ -870,14 +936,14 @@ void jpegIdct10x10(List<int> coefBlock, List<int> quantTable,
     z3 = _dequantize(coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0]);
     z3 = z3 << _constBits;
     /* Add fudge factor here for final descale. */
-    z3 += 1 << (_constBits - _pass1Bits - 1);
+    z3 += 1 << (_constBits - pass1Bits - 1);
     z4 = _dequantize(coefBlock[ctr + dctSize * 4], quantTable[ctr + dctSize * 4]);
     z1 = z4 * fix(1.144122806, _constBits);  /* c4 */
     z2 = z4 * fix(0.437016024, _constBits);  /* c8 */
     tmp10 = z3 + z1;
     tmp11 = z3 - z2;
 
-    tmp22 = (z3 - ((z1 - z2) << 1)) >> (_constBits - _pass1Bits); /* c0 = (c4-c8)*2 */
+    tmp22 = (z3 - ((z1 - z2) << 1)) >> (_constBits - pass1Bits); /* c0 = (c4-c8)*2 */
 
     z2 = _dequantize(coefBlock[ctr + dctSize * 2], quantTable[ctr + dctSize * 2]);
     z3 = _dequantize(coefBlock[ctr + dctSize * 6], quantTable[ctr + dctSize * 6]);
@@ -913,23 +979,23 @@ void jpegIdct10x10(List<int> coefBlock, List<int> quantTable,
     z2 = tmp11 * fix(0.587785252, _constBits);            /* (c1-c9)/2 */
     z4 = z5 - tmp12 - (tmp13 << (_constBits - 1));
 
-    tmp12 = (z1 - tmp13 - z3) << _pass1Bits;
+    tmp12 = (z1 - tmp13 - z3) << pass1Bits;
 
     tmp11 = z1 * fix(1.260073511, _constBits) - z2 - z4;  /* c3 */
     tmp13 = z1 * fix(0.642039522, _constBits) - z2 + z4;  /* c7 */
 
     /* Final output stage */
 
-    workspace[ctr + 8 * 0] = (tmp20 + tmp10) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 9] = (tmp20 - tmp10) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 1] = (tmp21 + tmp11) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 8] = (tmp21 - tmp11) >> (_constBits - _pass1Bits);
+    workspace[ctr + 8 * 0] = (tmp20 + tmp10) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 9] = (tmp20 - tmp10) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 1] = (tmp21 + tmp11) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 8] = (tmp21 - tmp11) >> (_constBits - pass1Bits);
     workspace[ctr + 8 * 2] = tmp22 + tmp12;
     workspace[ctr + 8 * 7] = tmp22 - tmp12;
-    workspace[ctr + 8 * 3] = (tmp23 + tmp13) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 6] = (tmp23 - tmp13) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 4] = (tmp24 + tmp14) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 5] = (tmp24 - tmp14) >> (_constBits - _pass1Bits);
+    workspace[ctr + 8 * 3] = (tmp23 + tmp13) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 6] = (tmp23 - tmp13) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 4] = (tmp24 + tmp14) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 5] = (tmp24 - tmp14) >> (_constBits - pass1Bits);
   }
 
   /* Pass 2: process 10 rows from work array, store into output array. */
@@ -941,7 +1007,7 @@ void jpegIdct10x10(List<int> coefBlock, List<int> quantTable,
     /* Even part */
 
     /* Add fudge factor here for final descale. */
-    z3 = workspace[wsBase + 0] + (1 << (_pass1Bits + 2));
+    z3 = workspace[wsBase + 0] + (1 << (pass1Bits + 2));
     z3 = z3 << _constBits;
     z4 = workspace[wsBase + 4];
     z1 = z4 * fix(1.144122806, _constBits);  /* c4 */
@@ -992,26 +1058,26 @@ void jpegIdct10x10(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    outptr[outputCol + 0] = rangeLimit(
-        (tmp20 + tmp10) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 9] = rangeLimit(
-        (tmp20 - tmp10) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 1] = rangeLimit(
-        (tmp21 + tmp11) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 8] = rangeLimit(
-        (tmp21 - tmp11) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 2] = rangeLimit(
-        (tmp22 + tmp12) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 7] = rangeLimit(
-        (tmp22 - tmp12) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 3] = rangeLimit(
-        (tmp23 + tmp13) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 6] = rangeLimit(
-        (tmp23 - tmp13) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 4] = rangeLimit(
-        (tmp24 + tmp14) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 5] = rangeLimit(
-        (tmp24 - tmp14) >> (_constBits + _pass1Bits + 3));
+    outptr[outputCol + 0] = rangeLimitP(rl, rmask, 
+        (tmp20 + tmp10) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 9] = rangeLimitP(rl, rmask, 
+        (tmp20 - tmp10) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 1] = rangeLimitP(rl, rmask, 
+        (tmp21 + tmp11) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 8] = rangeLimitP(rl, rmask, 
+        (tmp21 - tmp11) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 2] = rangeLimitP(rl, rmask, 
+        (tmp22 + tmp12) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 7] = rangeLimitP(rl, rmask, 
+        (tmp22 - tmp12) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 3] = rangeLimitP(rl, rmask, 
+        (tmp23 + tmp13) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 6] = rangeLimitP(rl, rmask, 
+        (tmp23 - tmp13) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 4] = rangeLimitP(rl, rmask, 
+        (tmp24 + tmp14) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 5] = rangeLimitP(rl, rmask, 
+        (tmp24 - tmp14) >> (_constBits + pass1Bits + 3));
   }
 }
 
@@ -1022,6 +1088,13 @@ void jpegIdct10x10(List<int> coefBlock, List<int> quantTable,
 /// Perform dequantization and inverse DCT, producing an 11x11 output block.
 void jpegIdct11x11(List<int> coefBlock, List<int> quantTable,
     List<List<int>> outputBuf, int outputCol) {
+  // Hoist the per-invocation precision context into locals: the
+  // module-level values are mutable globals and per-sample reads of
+  // them cost measurably (see jidct_islow for the const-specialized
+  // treatment of the full-size kernel).
+  final int pass1Bits = currentPass1Bits;
+  final Uint16List rl = currentRangeLimitTbl;
+  final int rmask = currentRangeMask;
   int tmp10, tmp11, tmp12, tmp13, tmp14;
   int tmp20, tmp21, tmp22, tmp23, tmp24, tmp25;
   int z1, z2, z3, z4;
@@ -1038,7 +1111,7 @@ void jpegIdct11x11(List<int> coefBlock, List<int> quantTable,
     tmp10 = _dequantize(coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0]);
     tmp10 = tmp10 << _constBits;
     /* Add fudge factor here for final descale. */
-    tmp10 += 1 << (_constBits - _pass1Bits - 1);
+    tmp10 += 1 << (_constBits - pass1Bits - 1);
 
     z1 = _dequantize(coefBlock[ctr + dctSize * 2], quantTable[ctr + dctSize * 2]);
     z2 = _dequantize(coefBlock[ctr + dctSize * 4], quantTable[ctr + dctSize * 4]);
@@ -1086,17 +1159,17 @@ void jpegIdct11x11(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    workspace[ctr + 8 * 0]  = (tmp20 + tmp10) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 10] = (tmp20 - tmp10) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 1]  = (tmp21 + tmp11) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 9]  = (tmp21 - tmp11) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 2]  = (tmp22 + tmp12) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 8]  = (tmp22 - tmp12) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 3]  = (tmp23 + tmp13) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 7]  = (tmp23 - tmp13) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 4]  = (tmp24 + tmp14) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 6]  = (tmp24 - tmp14) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 5]  = tmp25 >> (_constBits - _pass1Bits);
+    workspace[ctr + 8 * 0]  = (tmp20 + tmp10) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 10] = (tmp20 - tmp10) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 1]  = (tmp21 + tmp11) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 9]  = (tmp21 - tmp11) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 2]  = (tmp22 + tmp12) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 8]  = (tmp22 - tmp12) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 3]  = (tmp23 + tmp13) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 7]  = (tmp23 - tmp13) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 4]  = (tmp24 + tmp14) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 6]  = (tmp24 - tmp14) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 5]  = tmp25 >> (_constBits - pass1Bits);
   }
 
   /* Pass 2: process 11 rows from work array, store into output array. */
@@ -1108,7 +1181,7 @@ void jpegIdct11x11(List<int> coefBlock, List<int> quantTable,
     /* Even part */
 
     /* Add fudge factor here for final descale. */
-    tmp10 = workspace[wsBase + 0] + (1 << (_pass1Bits + 2));
+    tmp10 = workspace[wsBase + 0] + (1 << (pass1Bits + 2));
     tmp10 = tmp10 << _constBits;
 
     z1 = workspace[wsBase + 2];
@@ -1157,28 +1230,28 @@ void jpegIdct11x11(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    outptr[outputCol + 0]  = rangeLimit(
-        (tmp20 + tmp10) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 10] = rangeLimit(
-        (tmp20 - tmp10) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 1]  = rangeLimit(
-        (tmp21 + tmp11) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 9]  = rangeLimit(
-        (tmp21 - tmp11) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 2]  = rangeLimit(
-        (tmp22 + tmp12) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 8]  = rangeLimit(
-        (tmp22 - tmp12) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 3]  = rangeLimit(
-        (tmp23 + tmp13) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 7]  = rangeLimit(
-        (tmp23 - tmp13) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 4]  = rangeLimit(
-        (tmp24 + tmp14) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 6]  = rangeLimit(
-        (tmp24 - tmp14) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 5]  = rangeLimit(
-        tmp25 >> (_constBits + _pass1Bits + 3));
+    outptr[outputCol + 0]  = rangeLimitP(rl, rmask, 
+        (tmp20 + tmp10) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 10] = rangeLimitP(rl, rmask, 
+        (tmp20 - tmp10) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 1]  = rangeLimitP(rl, rmask, 
+        (tmp21 + tmp11) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 9]  = rangeLimitP(rl, rmask, 
+        (tmp21 - tmp11) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 2]  = rangeLimitP(rl, rmask, 
+        (tmp22 + tmp12) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 8]  = rangeLimitP(rl, rmask, 
+        (tmp22 - tmp12) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 3]  = rangeLimitP(rl, rmask, 
+        (tmp23 + tmp13) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 7]  = rangeLimitP(rl, rmask, 
+        (tmp23 - tmp13) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 4]  = rangeLimitP(rl, rmask, 
+        (tmp24 + tmp14) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 6]  = rangeLimitP(rl, rmask, 
+        (tmp24 - tmp14) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 5]  = rangeLimitP(rl, rmask, 
+        tmp25 >> (_constBits + pass1Bits + 3));
   }
 }
 
@@ -1189,6 +1262,13 @@ void jpegIdct11x11(List<int> coefBlock, List<int> quantTable,
 /// Perform dequantization and inverse DCT, producing a 12x12 output block.
 void jpegIdct12x12(List<int> coefBlock, List<int> quantTable,
     List<List<int>> outputBuf, int outputCol) {
+  // Hoist the per-invocation precision context into locals: the
+  // module-level values are mutable globals and per-sample reads of
+  // them cost measurably (see jidct_islow for the const-specialized
+  // treatment of the full-size kernel).
+  final int pass1Bits = currentPass1Bits;
+  final Uint16List rl = currentRangeLimitTbl;
+  final int rmask = currentRangeMask;
   int tmp10, tmp11, tmp12, tmp13, tmp14, tmp15;
   int tmp20, tmp21, tmp22, tmp23, tmp24, tmp25;
   int z1, z2, z3, z4;
@@ -1205,7 +1285,7 @@ void jpegIdct12x12(List<int> coefBlock, List<int> quantTable,
     z3 = _dequantize(coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0]);
     z3 = z3 << _constBits;
     /* Add fudge factor here for final descale. */
-    z3 += 1 << (_constBits - _pass1Bits - 1);
+    z3 += 1 << (_constBits - pass1Bits - 1);
 
     z4 = _dequantize(coefBlock[ctr + dctSize * 4], quantTable[ctr + dctSize * 4]);
     z4 = z4 * fix(1.224744871, _constBits); /* c4 */
@@ -1262,18 +1342,18 @@ void jpegIdct12x12(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    workspace[ctr + 8 * 0]  = (tmp20 + tmp10) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 11] = (tmp20 - tmp10) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 1]  = (tmp21 + tmp11) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 10] = (tmp21 - tmp11) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 2]  = (tmp22 + tmp12) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 9]  = (tmp22 - tmp12) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 3]  = (tmp23 + tmp13) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 8]  = (tmp23 - tmp13) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 4]  = (tmp24 + tmp14) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 7]  = (tmp24 - tmp14) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 5]  = (tmp25 + tmp15) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 6]  = (tmp25 - tmp15) >> (_constBits - _pass1Bits);
+    workspace[ctr + 8 * 0]  = (tmp20 + tmp10) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 11] = (tmp20 - tmp10) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 1]  = (tmp21 + tmp11) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 10] = (tmp21 - tmp11) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 2]  = (tmp22 + tmp12) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 9]  = (tmp22 - tmp12) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 3]  = (tmp23 + tmp13) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 8]  = (tmp23 - tmp13) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 4]  = (tmp24 + tmp14) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 7]  = (tmp24 - tmp14) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 5]  = (tmp25 + tmp15) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 6]  = (tmp25 - tmp15) >> (_constBits - pass1Bits);
   }
 
   /* Pass 2: process 12 rows from work array, store into output array. */
@@ -1285,7 +1365,7 @@ void jpegIdct12x12(List<int> coefBlock, List<int> quantTable,
     /* Even part */
 
     /* Add fudge factor here for final descale. */
-    z3 = workspace[wsBase + 0] + (1 << (_pass1Bits + 2));
+    z3 = workspace[wsBase + 0] + (1 << (pass1Bits + 2));
     z3 = z3 << _constBits;
 
     z4 = workspace[wsBase + 4];
@@ -1343,30 +1423,30 @@ void jpegIdct12x12(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    outptr[outputCol + 0]  = rangeLimit(
-        (tmp20 + tmp10) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 11] = rangeLimit(
-        (tmp20 - tmp10) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 1]  = rangeLimit(
-        (tmp21 + tmp11) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 10] = rangeLimit(
-        (tmp21 - tmp11) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 2]  = rangeLimit(
-        (tmp22 + tmp12) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 9]  = rangeLimit(
-        (tmp22 - tmp12) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 3]  = rangeLimit(
-        (tmp23 + tmp13) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 8]  = rangeLimit(
-        (tmp23 - tmp13) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 4]  = rangeLimit(
-        (tmp24 + tmp14) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 7]  = rangeLimit(
-        (tmp24 - tmp14) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 5]  = rangeLimit(
-        (tmp25 + tmp15) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 6]  = rangeLimit(
-        (tmp25 - tmp15) >> (_constBits + _pass1Bits + 3));
+    outptr[outputCol + 0]  = rangeLimitP(rl, rmask, 
+        (tmp20 + tmp10) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 11] = rangeLimitP(rl, rmask, 
+        (tmp20 - tmp10) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 1]  = rangeLimitP(rl, rmask, 
+        (tmp21 + tmp11) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 10] = rangeLimitP(rl, rmask, 
+        (tmp21 - tmp11) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 2]  = rangeLimitP(rl, rmask, 
+        (tmp22 + tmp12) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 9]  = rangeLimitP(rl, rmask, 
+        (tmp22 - tmp12) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 3]  = rangeLimitP(rl, rmask, 
+        (tmp23 + tmp13) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 8]  = rangeLimitP(rl, rmask, 
+        (tmp23 - tmp13) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 4]  = rangeLimitP(rl, rmask, 
+        (tmp24 + tmp14) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 7]  = rangeLimitP(rl, rmask, 
+        (tmp24 - tmp14) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 5]  = rangeLimitP(rl, rmask, 
+        (tmp25 + tmp15) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 6]  = rangeLimitP(rl, rmask, 
+        (tmp25 - tmp15) >> (_constBits + pass1Bits + 3));
   }
 }
 
@@ -1377,6 +1457,13 @@ void jpegIdct12x12(List<int> coefBlock, List<int> quantTable,
 /// Perform dequantization and inverse DCT, producing a 13x13 output block.
 void jpegIdct13x13(List<int> coefBlock, List<int> quantTable,
     List<List<int>> outputBuf, int outputCol) {
+  // Hoist the per-invocation precision context into locals: the
+  // module-level values are mutable globals and per-sample reads of
+  // them cost measurably (see jidct_islow for the const-specialized
+  // treatment of the full-size kernel).
+  final int pass1Bits = currentPass1Bits;
+  final Uint16List rl = currentRangeLimitTbl;
+  final int rmask = currentRangeMask;
   int tmp10, tmp11, tmp12, tmp13, tmp14, tmp15;
   int tmp20, tmp21, tmp22, tmp23, tmp24, tmp25, tmp26;
   int z1, z2, z3, z4;
@@ -1393,7 +1480,7 @@ void jpegIdct13x13(List<int> coefBlock, List<int> quantTable,
     z1 = _dequantize(coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0]);
     z1 = z1 << _constBits;
     /* Add fudge factor here for final descale. */
-    z1 += 1 << (_constBits - _pass1Bits - 1);
+    z1 += 1 << (_constBits - pass1Bits - 1);
 
     z2 = _dequantize(coefBlock[ctr + dctSize * 2], quantTable[ctr + dctSize * 2]);
     z3 = _dequantize(coefBlock[ctr + dctSize * 4], quantTable[ctr + dctSize * 4]);
@@ -1454,19 +1541,19 @@ void jpegIdct13x13(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    workspace[ctr + 8 * 0]  = (tmp20 + tmp10) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 12] = (tmp20 - tmp10) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 1]  = (tmp21 + tmp11) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 11] = (tmp21 - tmp11) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 2]  = (tmp22 + tmp12) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 10] = (tmp22 - tmp12) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 3]  = (tmp23 + tmp13) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 9]  = (tmp23 - tmp13) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 4]  = (tmp24 + tmp14) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 8]  = (tmp24 - tmp14) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 5]  = (tmp25 + tmp15) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 7]  = (tmp25 - tmp15) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 6]  = tmp26 >> (_constBits - _pass1Bits);
+    workspace[ctr + 8 * 0]  = (tmp20 + tmp10) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 12] = (tmp20 - tmp10) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 1]  = (tmp21 + tmp11) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 11] = (tmp21 - tmp11) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 2]  = (tmp22 + tmp12) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 10] = (tmp22 - tmp12) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 3]  = (tmp23 + tmp13) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 9]  = (tmp23 - tmp13) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 4]  = (tmp24 + tmp14) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 8]  = (tmp24 - tmp14) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 5]  = (tmp25 + tmp15) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 7]  = (tmp25 - tmp15) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 6]  = tmp26 >> (_constBits - pass1Bits);
   }
 
   /* Pass 2: process 13 rows from work array, store into output array. */
@@ -1478,7 +1565,7 @@ void jpegIdct13x13(List<int> coefBlock, List<int> quantTable,
     /* Even part */
 
     /* Add fudge factor here for final descale. */
-    z1 = workspace[wsBase + 0] + (1 << (_pass1Bits + 2));
+    z1 = workspace[wsBase + 0] + (1 << (pass1Bits + 2));
     z1 = z1 << _constBits;
 
     z2 = workspace[wsBase + 2];
@@ -1540,32 +1627,32 @@ void jpegIdct13x13(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    outptr[outputCol + 0]  = rangeLimit(
-        (tmp20 + tmp10) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 12] = rangeLimit(
-        (tmp20 - tmp10) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 1]  = rangeLimit(
-        (tmp21 + tmp11) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 11] = rangeLimit(
-        (tmp21 - tmp11) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 2]  = rangeLimit(
-        (tmp22 + tmp12) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 10] = rangeLimit(
-        (tmp22 - tmp12) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 3]  = rangeLimit(
-        (tmp23 + tmp13) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 9]  = rangeLimit(
-        (tmp23 - tmp13) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 4]  = rangeLimit(
-        (tmp24 + tmp14) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 8]  = rangeLimit(
-        (tmp24 - tmp14) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 5]  = rangeLimit(
-        (tmp25 + tmp15) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 7]  = rangeLimit(
-        (tmp25 - tmp15) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 6]  = rangeLimit(
-        tmp26 >> (_constBits + _pass1Bits + 3));
+    outptr[outputCol + 0]  = rangeLimitP(rl, rmask, 
+        (tmp20 + tmp10) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 12] = rangeLimitP(rl, rmask, 
+        (tmp20 - tmp10) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 1]  = rangeLimitP(rl, rmask, 
+        (tmp21 + tmp11) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 11] = rangeLimitP(rl, rmask, 
+        (tmp21 - tmp11) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 2]  = rangeLimitP(rl, rmask, 
+        (tmp22 + tmp12) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 10] = rangeLimitP(rl, rmask, 
+        (tmp22 - tmp12) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 3]  = rangeLimitP(rl, rmask, 
+        (tmp23 + tmp13) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 9]  = rangeLimitP(rl, rmask, 
+        (tmp23 - tmp13) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 4]  = rangeLimitP(rl, rmask, 
+        (tmp24 + tmp14) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 8]  = rangeLimitP(rl, rmask, 
+        (tmp24 - tmp14) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 5]  = rangeLimitP(rl, rmask, 
+        (tmp25 + tmp15) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 7]  = rangeLimitP(rl, rmask, 
+        (tmp25 - tmp15) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 6]  = rangeLimitP(rl, rmask, 
+        tmp26 >> (_constBits + pass1Bits + 3));
   }
 }
 
@@ -1576,6 +1663,13 @@ void jpegIdct13x13(List<int> coefBlock, List<int> quantTable,
 /// Perform dequantization and inverse DCT, producing a 14x14 output block.
 void jpegIdct14x14(List<int> coefBlock, List<int> quantTable,
     List<List<int>> outputBuf, int outputCol) {
+  // Hoist the per-invocation precision context into locals: the
+  // module-level values are mutable globals and per-sample reads of
+  // them cost measurably (see jidct_islow for the const-specialized
+  // treatment of the full-size kernel).
+  final int pass1Bits = currentPass1Bits;
+  final Uint16List rl = currentRangeLimitTbl;
+  final int rmask = currentRangeMask;
   int tmp10, tmp11, tmp12, tmp13, tmp14, tmp15, tmp16;
   int tmp20, tmp21, tmp22, tmp23, tmp24, tmp25, tmp26;
   int z1, z2, z3, z4;
@@ -1592,7 +1686,7 @@ void jpegIdct14x14(List<int> coefBlock, List<int> quantTable,
     z1 = _dequantize(coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0]);
     z1 = z1 << _constBits;
     /* Add fudge factor here for final descale. */
-    z1 += 1 << (_constBits - _pass1Bits - 1);
+    z1 += 1 << (_constBits - pass1Bits - 1);
     z4 = _dequantize(coefBlock[ctr + dctSize * 4], quantTable[ctr + dctSize * 4]);
     z2 = z4 * fix(1.274162392, _constBits);  /* c4 */
     z3 = z4 * fix(0.314692123, _constBits);  /* c12 */
@@ -1602,7 +1696,7 @@ void jpegIdct14x14(List<int> coefBlock, List<int> quantTable,
     tmp11 = z1 + z3;
     tmp12 = z1 - z4;
 
-    tmp23 = (z1 - ((z2 + z3 - z4) << 1)) >> (_constBits - _pass1Bits); /* c0 = (c4+c12-c8)*2 */
+    tmp23 = (z1 - ((z2 + z3 - z4) << 1)) >> (_constBits - pass1Bits); /* c0 = (c4+c12-c8)*2 */
 
     z1 = _dequantize(coefBlock[ctr + dctSize * 2], quantTable[ctr + dctSize * 2]);
     z2 = _dequantize(coefBlock[ctr + dctSize * 6], quantTable[ctr + dctSize * 6]);
@@ -1646,24 +1740,24 @@ void jpegIdct14x14(List<int> coefBlock, List<int> quantTable,
     tmp14 += z4 + tmp13 - z3 * fix(1.6906431334, _constBits);  /* c1+c9-c11 */
     tmp15 += z4 + z2 * fix(0.674957567, _constBits);           /* c1+c11-c5 */
 
-    tmp13 = (z1 - z3) << _pass1Bits;
+    tmp13 = (z1 - z3) << pass1Bits;
 
     /* Final output stage */
 
-    workspace[ctr + 8 * 0]  = (tmp20 + tmp10) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 13] = (tmp20 - tmp10) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 1]  = (tmp21 + tmp11) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 12] = (tmp21 - tmp11) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 2]  = (tmp22 + tmp12) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 11] = (tmp22 - tmp12) >> (_constBits - _pass1Bits);
+    workspace[ctr + 8 * 0]  = (tmp20 + tmp10) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 13] = (tmp20 - tmp10) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 1]  = (tmp21 + tmp11) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 12] = (tmp21 - tmp11) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 2]  = (tmp22 + tmp12) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 11] = (tmp22 - tmp12) >> (_constBits - pass1Bits);
     workspace[ctr + 8 * 3]  = tmp23 + tmp13;
     workspace[ctr + 8 * 10] = tmp23 - tmp13;
-    workspace[ctr + 8 * 4]  = (tmp24 + tmp14) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 9]  = (tmp24 - tmp14) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 5]  = (tmp25 + tmp15) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 8]  = (tmp25 - tmp15) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 6]  = (tmp26 + tmp16) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 7]  = (tmp26 - tmp16) >> (_constBits - _pass1Bits);
+    workspace[ctr + 8 * 4]  = (tmp24 + tmp14) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 9]  = (tmp24 - tmp14) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 5]  = (tmp25 + tmp15) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 8]  = (tmp25 - tmp15) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 6]  = (tmp26 + tmp16) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 7]  = (tmp26 - tmp16) >> (_constBits - pass1Bits);
   }
 
   /* Pass 2: process 14 rows from work array, store into output array. */
@@ -1675,7 +1769,7 @@ void jpegIdct14x14(List<int> coefBlock, List<int> quantTable,
     /* Even part */
 
     /* Add fudge factor here for final descale. */
-    z1 = workspace[wsBase + 0] + (1 << (_pass1Bits + 2));
+    z1 = workspace[wsBase + 0] + (1 << (pass1Bits + 2));
     z1 = z1 << _constBits;
     z4 = workspace[wsBase + 4];
     z2 = z4 * fix(1.274162392, _constBits);  /* c4 */
@@ -1733,34 +1827,34 @@ void jpegIdct14x14(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    outptr[outputCol + 0]  = rangeLimit(
-        (tmp20 + tmp10) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 13] = rangeLimit(
-        (tmp20 - tmp10) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 1]  = rangeLimit(
-        (tmp21 + tmp11) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 12] = rangeLimit(
-        (tmp21 - tmp11) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 2]  = rangeLimit(
-        (tmp22 + tmp12) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 11] = rangeLimit(
-        (tmp22 - tmp12) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 3]  = rangeLimit(
-        (tmp23 + tmp13) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 10] = rangeLimit(
-        (tmp23 - tmp13) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 4]  = rangeLimit(
-        (tmp24 + tmp14) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 9]  = rangeLimit(
-        (tmp24 - tmp14) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 5]  = rangeLimit(
-        (tmp25 + tmp15) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 8]  = rangeLimit(
-        (tmp25 - tmp15) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 6]  = rangeLimit(
-        (tmp26 + tmp16) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 7]  = rangeLimit(
-        (tmp26 - tmp16) >> (_constBits + _pass1Bits + 3));
+    outptr[outputCol + 0]  = rangeLimitP(rl, rmask, 
+        (tmp20 + tmp10) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 13] = rangeLimitP(rl, rmask, 
+        (tmp20 - tmp10) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 1]  = rangeLimitP(rl, rmask, 
+        (tmp21 + tmp11) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 12] = rangeLimitP(rl, rmask, 
+        (tmp21 - tmp11) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 2]  = rangeLimitP(rl, rmask, 
+        (tmp22 + tmp12) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 11] = rangeLimitP(rl, rmask, 
+        (tmp22 - tmp12) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 3]  = rangeLimitP(rl, rmask, 
+        (tmp23 + tmp13) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 10] = rangeLimitP(rl, rmask, 
+        (tmp23 - tmp13) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 4]  = rangeLimitP(rl, rmask, 
+        (tmp24 + tmp14) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 9]  = rangeLimitP(rl, rmask, 
+        (tmp24 - tmp14) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 5]  = rangeLimitP(rl, rmask, 
+        (tmp25 + tmp15) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 8]  = rangeLimitP(rl, rmask, 
+        (tmp25 - tmp15) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 6]  = rangeLimitP(rl, rmask, 
+        (tmp26 + tmp16) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 7]  = rangeLimitP(rl, rmask, 
+        (tmp26 - tmp16) >> (_constBits + pass1Bits + 3));
   }
 }
 
@@ -1771,6 +1865,13 @@ void jpegIdct14x14(List<int> coefBlock, List<int> quantTable,
 /// Perform dequantization and inverse DCT, producing a 15x15 output block.
 void jpegIdct15x15(List<int> coefBlock, List<int> quantTable,
     List<List<int>> outputBuf, int outputCol) {
+  // Hoist the per-invocation precision context into locals: the
+  // module-level values are mutable globals and per-sample reads of
+  // them cost measurably (see jidct_islow for the const-specialized
+  // treatment of the full-size kernel).
+  final int pass1Bits = currentPass1Bits;
+  final Uint16List rl = currentRangeLimitTbl;
+  final int rmask = currentRangeMask;
   int tmp10, tmp11, tmp12, tmp13, tmp14, tmp15, tmp16;
   int tmp20, tmp21, tmp22, tmp23, tmp24, tmp25, tmp26, tmp27;
   int z1, z2, z3, z4;
@@ -1787,7 +1888,7 @@ void jpegIdct15x15(List<int> coefBlock, List<int> quantTable,
     z1 = _dequantize(coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0]);
     z1 = z1 << _constBits;
     /* Add fudge factor here for final descale. */
-    z1 += 1 << (_constBits - _pass1Bits - 1);
+    z1 += 1 << (_constBits - pass1Bits - 1);
 
     z2 = _dequantize(coefBlock[ctr + dctSize * 2], quantTable[ctr + dctSize * 2]);
     z3 = _dequantize(coefBlock[ctr + dctSize * 4], quantTable[ctr + dctSize * 4]);
@@ -1851,21 +1952,21 @@ void jpegIdct15x15(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    workspace[ctr + 8 * 0]  = (tmp20 + tmp10) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 14] = (tmp20 - tmp10) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 1]  = (tmp21 + tmp11) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 13] = (tmp21 - tmp11) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 2]  = (tmp22 + tmp12) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 12] = (tmp22 - tmp12) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 3]  = (tmp23 + tmp13) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 11] = (tmp23 - tmp13) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 4]  = (tmp24 + tmp14) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 10] = (tmp24 - tmp14) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 5]  = (tmp25 + tmp15) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 9]  = (tmp25 - tmp15) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 6]  = (tmp26 + tmp16) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 8]  = (tmp26 - tmp16) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 7]  = tmp27 >> (_constBits - _pass1Bits);
+    workspace[ctr + 8 * 0]  = (tmp20 + tmp10) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 14] = (tmp20 - tmp10) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 1]  = (tmp21 + tmp11) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 13] = (tmp21 - tmp11) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 2]  = (tmp22 + tmp12) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 12] = (tmp22 - tmp12) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 3]  = (tmp23 + tmp13) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 11] = (tmp23 - tmp13) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 4]  = (tmp24 + tmp14) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 10] = (tmp24 - tmp14) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 5]  = (tmp25 + tmp15) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 9]  = (tmp25 - tmp15) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 6]  = (tmp26 + tmp16) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 8]  = (tmp26 - tmp16) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 7]  = tmp27 >> (_constBits - pass1Bits);
   }
 
   /* Pass 2: process 15 rows from work array, store into output array. */
@@ -1877,7 +1978,7 @@ void jpegIdct15x15(List<int> coefBlock, List<int> quantTable,
     /* Even part */
 
     /* Add fudge factor here for final descale. */
-    z1 = workspace[wsBase + 0] + (1 << (_pass1Bits + 2));
+    z1 = workspace[wsBase + 0] + (1 << (pass1Bits + 2));
     z1 = z1 << _constBits;
 
     z2 = workspace[wsBase + 2];
@@ -1942,36 +2043,36 @@ void jpegIdct15x15(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    outptr[outputCol + 0]  = rangeLimit(
-        (tmp20 + tmp10) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 14] = rangeLimit(
-        (tmp20 - tmp10) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 1]  = rangeLimit(
-        (tmp21 + tmp11) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 13] = rangeLimit(
-        (tmp21 - tmp11) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 2]  = rangeLimit(
-        (tmp22 + tmp12) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 12] = rangeLimit(
-        (tmp22 - tmp12) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 3]  = rangeLimit(
-        (tmp23 + tmp13) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 11] = rangeLimit(
-        (tmp23 - tmp13) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 4]  = rangeLimit(
-        (tmp24 + tmp14) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 10] = rangeLimit(
-        (tmp24 - tmp14) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 5]  = rangeLimit(
-        (tmp25 + tmp15) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 9]  = rangeLimit(
-        (tmp25 - tmp15) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 6]  = rangeLimit(
-        (tmp26 + tmp16) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 8]  = rangeLimit(
-        (tmp26 - tmp16) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 7]  = rangeLimit(
-        tmp27 >> (_constBits + _pass1Bits + 3));
+    outptr[outputCol + 0]  = rangeLimitP(rl, rmask, 
+        (tmp20 + tmp10) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 14] = rangeLimitP(rl, rmask, 
+        (tmp20 - tmp10) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 1]  = rangeLimitP(rl, rmask, 
+        (tmp21 + tmp11) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 13] = rangeLimitP(rl, rmask, 
+        (tmp21 - tmp11) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 2]  = rangeLimitP(rl, rmask, 
+        (tmp22 + tmp12) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 12] = rangeLimitP(rl, rmask, 
+        (tmp22 - tmp12) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 3]  = rangeLimitP(rl, rmask, 
+        (tmp23 + tmp13) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 11] = rangeLimitP(rl, rmask, 
+        (tmp23 - tmp13) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 4]  = rangeLimitP(rl, rmask, 
+        (tmp24 + tmp14) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 10] = rangeLimitP(rl, rmask, 
+        (tmp24 - tmp14) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 5]  = rangeLimitP(rl, rmask, 
+        (tmp25 + tmp15) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 9]  = rangeLimitP(rl, rmask, 
+        (tmp25 - tmp15) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 6]  = rangeLimitP(rl, rmask, 
+        (tmp26 + tmp16) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 8]  = rangeLimitP(rl, rmask, 
+        (tmp26 - tmp16) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 7]  = rangeLimitP(rl, rmask, 
+        tmp27 >> (_constBits + pass1Bits + 3));
   }
 }
 
@@ -1982,6 +2083,13 @@ void jpegIdct15x15(List<int> coefBlock, List<int> quantTable,
 /// Perform dequantization and inverse DCT, producing a 16x16 output block.
 void jpegIdct16x16(List<int> coefBlock, List<int> quantTable,
     List<List<int>> outputBuf, int outputCol) {
+  // Hoist the per-invocation precision context into locals: the
+  // module-level values are mutable globals and per-sample reads of
+  // them cost measurably (see jidct_islow for the const-specialized
+  // treatment of the full-size kernel).
+  final int pass1Bits = currentPass1Bits;
+  final Uint16List rl = currentRangeLimitTbl;
+  final int rmask = currentRangeMask;
   int tmp0, tmp1, tmp2, tmp3, tmp10, tmp11, tmp12, tmp13;
   int tmp20, tmp21, tmp22, tmp23, tmp24, tmp25, tmp26, tmp27;
   int z1, z2, z3, z4;
@@ -1998,7 +2106,7 @@ void jpegIdct16x16(List<int> coefBlock, List<int> quantTable,
     tmp0 = _dequantize(coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0]);
     tmp0 = tmp0 << _constBits;
     /* Add fudge factor here for final descale. */
-    tmp0 += 1 << (_constBits - _pass1Bits - 1);
+    tmp0 += 1 << (_constBits - pass1Bits - 1);
 
     z1 = _dequantize(coefBlock[ctr + dctSize * 4], quantTable[ctr + dctSize * 4]);
     tmp1 = z1 * fix(1.306562965, _constBits);       /* c4[16] = c2[8] */
@@ -2070,22 +2178,22 @@ void jpegIdct16x16(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    workspace[ctr + 8 * 0]  = (tmp20 + tmp0)  >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 15] = (tmp20 - tmp0)  >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 1]  = (tmp21 + tmp1)  >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 14] = (tmp21 - tmp1)  >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 2]  = (tmp22 + tmp2)  >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 13] = (tmp22 - tmp2)  >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 3]  = (tmp23 + tmp3)  >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 12] = (tmp23 - tmp3)  >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 4]  = (tmp24 + tmp10) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 11] = (tmp24 - tmp10) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 5]  = (tmp25 + tmp11) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 10] = (tmp25 - tmp11) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 6]  = (tmp26 + tmp12) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 9]  = (tmp26 - tmp12) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 7]  = (tmp27 + tmp13) >> (_constBits - _pass1Bits);
-    workspace[ctr + 8 * 8]  = (tmp27 - tmp13) >> (_constBits - _pass1Bits);
+    workspace[ctr + 8 * 0]  = (tmp20 + tmp0)  >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 15] = (tmp20 - tmp0)  >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 1]  = (tmp21 + tmp1)  >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 14] = (tmp21 - tmp1)  >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 2]  = (tmp22 + tmp2)  >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 13] = (tmp22 - tmp2)  >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 3]  = (tmp23 + tmp3)  >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 12] = (tmp23 - tmp3)  >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 4]  = (tmp24 + tmp10) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 11] = (tmp24 - tmp10) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 5]  = (tmp25 + tmp11) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 10] = (tmp25 - tmp11) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 6]  = (tmp26 + tmp12) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 9]  = (tmp26 - tmp12) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 7]  = (tmp27 + tmp13) >> (_constBits - pass1Bits);
+    workspace[ctr + 8 * 8]  = (tmp27 - tmp13) >> (_constBits - pass1Bits);
   }
 
   /* Pass 2: process 16 rows from work array, store into output array. */
@@ -2097,7 +2205,7 @@ void jpegIdct16x16(List<int> coefBlock, List<int> quantTable,
     /* Even part */
 
     /* Add fudge factor here for final descale. */
-    tmp0 = workspace[wsBase + 0] + (1 << (_pass1Bits + 2));
+    tmp0 = workspace[wsBase + 0] + (1 << (pass1Bits + 2));
     tmp0 = tmp0 << _constBits;
 
     z1 = workspace[wsBase + 4];
@@ -2170,38 +2278,38 @@ void jpegIdct16x16(List<int> coefBlock, List<int> quantTable,
 
     /* Final output stage */
 
-    outptr[outputCol + 0]  = rangeLimit(
-        (tmp20 + tmp0) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 15] = rangeLimit(
-        (tmp20 - tmp0) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 1]  = rangeLimit(
-        (tmp21 + tmp1) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 14] = rangeLimit(
-        (tmp21 - tmp1) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 2]  = rangeLimit(
-        (tmp22 + tmp2) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 13] = rangeLimit(
-        (tmp22 - tmp2) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 3]  = rangeLimit(
-        (tmp23 + tmp3) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 12] = rangeLimit(
-        (tmp23 - tmp3) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 4]  = rangeLimit(
-        (tmp24 + tmp10) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 11] = rangeLimit(
-        (tmp24 - tmp10) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 5]  = rangeLimit(
-        (tmp25 + tmp11) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 10] = rangeLimit(
-        (tmp25 - tmp11) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 6]  = rangeLimit(
-        (tmp26 + tmp12) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 9]  = rangeLimit(
-        (tmp26 - tmp12) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 7]  = rangeLimit(
-        (tmp27 + tmp13) >> (_constBits + _pass1Bits + 3));
-    outptr[outputCol + 8]  = rangeLimit(
-        (tmp27 - tmp13) >> (_constBits + _pass1Bits + 3));
+    outptr[outputCol + 0]  = rangeLimitP(rl, rmask, 
+        (tmp20 + tmp0) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 15] = rangeLimitP(rl, rmask, 
+        (tmp20 - tmp0) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 1]  = rangeLimitP(rl, rmask, 
+        (tmp21 + tmp1) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 14] = rangeLimitP(rl, rmask, 
+        (tmp21 - tmp1) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 2]  = rangeLimitP(rl, rmask, 
+        (tmp22 + tmp2) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 13] = rangeLimitP(rl, rmask, 
+        (tmp22 - tmp2) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 3]  = rangeLimitP(rl, rmask, 
+        (tmp23 + tmp3) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 12] = rangeLimitP(rl, rmask, 
+        (tmp23 - tmp3) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 4]  = rangeLimitP(rl, rmask, 
+        (tmp24 + tmp10) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 11] = rangeLimitP(rl, rmask, 
+        (tmp24 - tmp10) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 5]  = rangeLimitP(rl, rmask, 
+        (tmp25 + tmp11) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 10] = rangeLimitP(rl, rmask, 
+        (tmp25 - tmp11) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 6]  = rangeLimitP(rl, rmask, 
+        (tmp26 + tmp12) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 9]  = rangeLimitP(rl, rmask, 
+        (tmp26 - tmp12) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 7]  = rangeLimitP(rl, rmask, 
+        (tmp27 + tmp13) >> (_constBits + pass1Bits + 3));
+    outptr[outputCol + 8]  = rangeLimitP(rl, rmask, 
+        (tmp27 - tmp13) >> (_constBits + pass1Bits + 3));
   }
 }
 // Module-level IDCT work arrays (see notes at each use site).

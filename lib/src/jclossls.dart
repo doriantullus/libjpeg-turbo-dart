@@ -197,7 +197,6 @@ void jpegDifference7(JpegCompress cinfo, int ci, JSampRow inputBuf,
 void jpegDifferenceFirstRow(JpegCompress cinfo, int ci, JSampRow inputBuf,
     JSampRow prevRow, List<int> diffBuf, int width) {
   final losslessc = _getLossless(cinfo);
-  final err = cinfo.err as JpegErrorMgr;
   var restart = false;
 
   var samp = inputBuf[0];
@@ -246,7 +245,7 @@ void jpegDifferenceFirstRow(JpegCompress cinfo, int ci, JSampRow inputBuf,
         losslessc.predictDifference[ci] = jpegDifference7;
         break;
       default:
-        errexit(err, JMessageCode.jerrBadProgression);
+        errexit(cinfo, JMessageCode.jerrBadProgression);
     }
   }
 }
@@ -288,7 +287,6 @@ void _noscale(
 /// Initialize for a processing pass.
 void startPassLosslessC(JpegCompress cinfo) {
   final losslessc = _getLossless(cinfo);
-  final err = cinfo.err as JpegErrorMgr;
 
   // Set scaler function based on Pt.
   if (cinfo.al != 0) {
@@ -300,7 +298,7 @@ void startPassLosslessC(JpegCompress cinfo) {
   // Check that the restart interval is an integer multiple of the number
   // of MCUs in an MCU row.
   if (cinfo.restartInterval % cinfo.mcusPerRow != 0) {
-    errexit2(err, JMessageCode.jerrBadRestart, cinfo.restartInterval,
+    errexit2(cinfo, JMessageCode.jerrBadRestart, cinfo.restartInterval,
         cinfo.mcusPerRow);
   }
 
@@ -316,11 +314,10 @@ void startPassLosslessC(JpegCompress cinfo) {
 
 /// Initialize the lossless compressor.
 void jinitLosslessCompressor(JpegCompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
 
   // Lossless JPEG images can have 2 to 16 bits per sample.
   if (cinfo.dataPrecision > 16 || cinfo.dataPrecision < 2) {
-    errexit1(err, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
+    errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
 
   final losslessc = JpegLosslessCompressor();

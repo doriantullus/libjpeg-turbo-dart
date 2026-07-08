@@ -878,6 +878,9 @@ bool _encodeMcuHuff(JpegCompress cinfo, List<JBlockRow> mcuData) {
   if (st.state == null) {
     st.state = WorkingState(
         dest.buffer, dest.nextOutputByte, dest.freeInBuffer);
+    // C reads state->cinfo->data_precision live (jchuff.c:553); bind it
+    // here so encodeOneBlock computes max_coef_bits = data_precision + 2.
+    st.state!.dataPrecision = cinfo.dataPrecision;
     st.state!.dumpBuffer = () {
       // Flush the output buffer via the destination manager.
       if (dest.emptyOutputBuffer!(cinfo)) {

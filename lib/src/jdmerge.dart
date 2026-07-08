@@ -44,7 +44,6 @@ import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jmorecfg.dart';
 import 'jerror.dart';
 import 'jutils.dart';
-import 'jdmaster.dart';
 
 // ============================================================
 // Fixed-point constants
@@ -90,13 +89,15 @@ class MyMergedUpsampler extends JpegUpsampler {
 /// Initialize tables for YCC->RGB colorspace conversion.
 void _buildYccRgbTable(JpegDecompress cinfo) {
   final upsample = cinfo.upsample as MyMergedUpsampler;
+  final int maxSample = cinfo.maxSample;
+  final int centerSample = cinfo.centerSample;
 
-  upsample.crRTab = Int32List(maxJsample + 1);
-  upsample.cbBTab = Int32List(maxJsample + 1);
-  upsample.crGTab = Int32List(maxJsample + 1);
-  upsample.cbGTab = Int32List(maxJsample + 1);
+  upsample.crRTab = Int32List(maxSample + 1);
+  upsample.cbBTab = Int32List(maxSample + 1);
+  upsample.crGTab = Int32List(maxSample + 1);
+  upsample.cbGTab = Int32List(maxSample + 1);
 
-  for (int i = 0, x = -centerJsample; i <= maxJsample; i++, x++) {
+  for (int i = 0, x = -centerSample; i <= maxSample; i++, x++) {
     // Cr=>R value is nearest int to 1.40200 * x
     upsample.crRTab![i] = (_fix(1.40200) * x + _oneHalf) >> _scaleBits;
     // Cb=>B value is nearest int to 1.77200 * x
@@ -129,6 +130,7 @@ void _h2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
     int inRowGroupCtr, JSampArray outputBuf) {
   final upsample = cinfo.upsample as MyMergedUpsampler;
   final Int32List rangeLimit = cinfo.sampleRangeLimit! as Int32List;
+  final int rangeLimitBase = cinfo.sampleRangeLimitBase;
   final Int32List crRTab = upsample.crRTab! as Int32List;
   final Int32List cbBTab = upsample.cbBTab! as Int32List;
   final Int32List crGTab = upsample.crGTab! as Int32List;
@@ -193,6 +195,7 @@ void _h2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
     int inRowGroupCtr, JSampArray outputBuf) {
   final upsample = cinfo.upsample as MyMergedUpsampler;
   final Int32List rangeLimit = cinfo.sampleRangeLimit! as Int32List;
+  final int rangeLimitBase = cinfo.sampleRangeLimitBase;
   final Int32List crRTab = upsample.crRTab! as Int32List;
   final Int32List cbBTab = upsample.cbBTab! as Int32List;
   final Int32List crGTab = upsample.crGTab! as Int32List;
@@ -357,10 +360,9 @@ void _merged1vUpsample(
 
 /// Module initialization routine for merged upsampling/color conversion.
 void jinitMergedUpsampler(JpegDecompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
 
-  if (cinfo.dataPrecision != 8) {
-    errexit1(err, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
+  if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12) {
+    errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
 
   final upsample = MyMergedUpsampler();

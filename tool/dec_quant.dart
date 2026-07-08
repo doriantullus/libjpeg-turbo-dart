@@ -61,8 +61,10 @@ void _addMapEntry(JpegDecompress cinfo, int r, int g, int b) {
   for (int i = 0; i < ncolors; i++) {
     if (cmap[0][i] == r && cmap[1][i] == g && cmap[2][i] == b) return;
   }
-  // Check for map overflow.
-  if (ncolors >= 256) throw const FormatException('too many colors');
+  // Check for map overflow (rdcolmap.c MAXNUMCOLORS = _MAXJSAMPLE + 1).
+  if (ncolors >= cinfo.maxSample + 1) {
+    throw const FormatException('too many colors');
+  }
   cmap[0][ncolors] = r;
   cmap[1][ncolors] = g;
   cmap[2][ncolors] = b;
@@ -71,7 +73,8 @@ void _addMapEntry(JpegDecompress cinfo, int r, int g, int b) {
 
 /// Set cinfo.colormap/actualNumberOfColors from a PPM file (djpeg -map).
 void readColorMap(JpegDecompress cinfo, Uint8List mapBytes) {
-  cinfo.colormap = List.generate(3, (_) => List<int>.filled(256, 0));
+  cinfo.colormap =
+      List.generate(3, (_) => List<int>.filled(cinfo.maxSample + 1, 0));
   cinfo.actualNumberOfColors = 0;
 
   final f = _MapReader(mapBytes);
@@ -82,7 +85,9 @@ void readColorMap(JpegDecompress cinfo, Uint8List mapBytes) {
   final w = f.readPbmInteger(65535);
   final h = f.readPbmInteger(65535);
   final maxval = f.readPbmInteger(65535);
-  if (w <= 0 || h <= 0 || maxval != 255) {
+  // rdcolmap.c requires maxval == _MAXJSAMPLE (255 at 8-bit, 4095 at
+  // 12-bit; only text-format P3 maps actually work above 8-bit).
+  if (w <= 0 || h <= 0 || maxval != cinfo.maxSample) {
     throw const FormatException('bad colormap file');
   }
   for (int row = 0; row < h; row++) {
@@ -133,7 +138,8 @@ void main(List<String> args) {
   stderr.writeln(
       'quantized: ${w}x$h outputComponents=${cinfo.outputComponents} actualColors=${cinfo.actualNumberOfColors}');
   final ncomp = cinfo.outColorComponents; // colormap rows
-  final pixels = Uint8List(w * h * ncomp);
+  final maxval = (1 << cinfo.dataPrecision) - 1;
+  final pixels = List<int>.filled(w * h * ncomp, 0);
   int row = 0;
   while (cinfo.outputScanline < h) {
     final r = List<int>.filled(w, 0);
@@ -147,8 +153,20 @@ void main(List<String> args) {
     row++;
   }
   final out = File(args[1]).openSync(mode: FileMode.write);
-  out.writeStringSync(ncomp == 3 ? 'P6\n$w $h\n255\n' : 'P5\n$w $h\n255\n');
-  out.writeFromSync(pixels);
+  // Match djpeg's PNM output: quantized output is demapped through the
+  // colormap and written as 2-byte big-endian samples when maxval > 255.
+  out.writeStringSync(
+      ncomp == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n');
+  if (maxval > 255) {
+    final buf = Uint8List(pixels.length * 2);
+    for (int i = 0; i < pixels.length; i++) {
+      buf[i * 2] = (pixels[i] >> 8) & 0xFF;
+      buf[i * 2 + 1] = pixels[i] & 0xFF;
+    }
+    out.writeFromSync(buf);
+  } else {
+    out.writeFromSync(Uint8List.fromList(pixels));
+  }
   out.closeSync();
   jpegFinishDecompress(cinfo);
   jpegDestroyDecompress(cinfo);

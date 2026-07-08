@@ -53,7 +53,6 @@ class MyPostController extends JpegDPostController {
 
 /// Initialize for a processing pass.
 void _startPassDpost(JpegDecompress cinfo, JBufMode passMode) {
-  final err = cinfo.err as JpegErrorMgr;
   final post = cinfo.post as MyPostController;
 
   switch (passMode) {
@@ -77,19 +76,19 @@ void _startPassDpost(JpegDecompress cinfo, JBufMode passMode) {
     case JBufMode.saveAndPass:
       // First pass of 2-pass quantization
       if (post.wholeImage == null) {
-        errexit(err, JMessageCode.jerrBadBufferMode);
+        errexit(cinfo, JMessageCode.jerrBadBufferMode);
       }
       post.postData = _postProcessPrepass;
       break;
     case JBufMode.crankDest:
       // Second pass of 2-pass quantization
       if (post.wholeImage == null) {
-        errexit(err, JMessageCode.jerrBadBufferMode);
+        errexit(cinfo, JMessageCode.jerrBadBufferMode);
       }
       post.postData = _postProcess2pass;
       break;
     default:
-      errexit(err, JMessageCode.jerrBadBufferMode);
+      errexit(cinfo, JMessageCode.jerrBadBufferMode);
   }
   post.startingRow = 0;
   post.nextRow = 0;
@@ -217,10 +216,10 @@ void _postProcess2pass(
 
 /// Initialize postprocessing controller.
 void jinitDPostController(JpegDecompress cinfo, bool needFullBuffer) {
-  final err = cinfo.err as JpegErrorMgr;
 
-  if (cinfo.dataPrecision != 8 && !cinfo.master!.lossless) {
-    errexit1(err, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
+  if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12 &&
+      !cinfo.master!.lossless) {
+    errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
 
   final post = MyPostController();

@@ -9,9 +9,9 @@
  * is synthesized and compressed with cjpeg at setup, then
  *
  *  1. decode battery  — library output must be bit-exact vs djpeg
- *     (baseline/progressive/arithmetic/lossless 8..16-bit, DRI, odd
- *     dims, all subsamplings, truncated/corrupt, N/8 scaling, -nosmooth,
- *     color quantization),
+ *     (baseline/progressive/arithmetic lossy 8/12-bit, lossless
+ *     8..16-bit, DRI, odd dims, all subsamplings, truncated/corrupt,
+ *     N/8 scaling, -nosmooth, color quantization),
  *  2. encoder battery — library output must be byte-identical vs cjpeg
  *     across the option matrix,
  *  3. transform battery — library output must be byte-identical vs
@@ -30,6 +30,7 @@ import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
 import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
 import 'package:test/test.dart';
 
+import '../tool/dec16.dart' as dec16_tool;
 import '../tool/dec_all.dart' as dec_all;
 import '../tool/dec_buf.dart' as dec_buf;
 import '../tool/dec_partial.dart' as dec_partial;
@@ -169,6 +170,18 @@ const List<(String, String, List<String>)> _corpus = [
   ('smooth422odd', 'odd.ppm', ['-smooth', '50', '-sample', '2x1']),
   ('smoothgray', 'gray.pgm', ['-smooth', '100']),
   ('smoothprog', 'img.ppm', ['-smooth', '15', '-progressive']),
+  // 12-bit lossy (cjpeg/djpeg -precision 12; 2-byte big-endian PNM).
+  ('p12_q85', 'img12L.ppm', ['-quality', '85', '-precision', '12']),
+  ('p12_444', 'img12L.ppm',
+      ['-quality', '95', '-sample', '1x1', '-precision', '12']),
+  ('p12_422', 'img12L.ppm', ['-sample', '2x1', '-precision', '12']),
+  ('p12_gray', 'gray12.pgm', ['-precision', '12']),
+  ('p12_prog', 'img12L.ppm', ['-progressive', '-precision', '12']),
+  ('p12_arith', 'img12L.ppm', ['-arithmetic', '-precision', '12']),
+  ('p12_opt', 'img12L.ppm', ['-optimize', '-precision', '12']),
+  ('p12_dri', 'img12L.ppm', ['-restart', '2', '-precision', '12']),
+  ('p12_odd', 'odd12.ppm', ['-quality', '90', '-precision', '12']),
+  ('p12_smooth', 'img12L.ppm', ['-smooth', '50', '-precision', '12']),
 ];
 
 // Decode battery cases: (case name, corpus jpg, dec_all mode, djpeg flags).
@@ -181,11 +194,15 @@ List<(String, String, String, List<String>)> _decodeCases() {
     ('corrupt', 'corrupt.jpg', 'plain', []),
     ('ns_base', 'base420.jpg', 'ns', ['-nosmooth']),
     ('ns_422', 'base422.jpg', 'ns', ['-nosmooth']),
+    ('ns_p12', 'p12_q85.jpg', 'ns', ['-nosmooth']),
   ];
   for (final n in [1, 3, 8, 11, 16]) {
     cases.add(('scale${n}b', 'base420.jpg', 's$n', ['-scale', '$n/8']));
     cases.add(('scale${n}p', 'prog.jpg', 's$n', ['-scale', '$n/8']));
   }
+  // 12-bit scaled decoding (reduced-size and expanding IDCTs).
+  cases.add(('scale4_p12', 'p12_q85.jpg', 's4', ['-scale', '4/8']));
+  cases.add(('scale15_p12', 'p12_q85.jpg', 's15', ['-scale', '15/8']));
   return cases;
 }
 
@@ -210,6 +227,7 @@ const List<(String, String, List<String>)> _transformCases = [
   ('recode_arith', 'base420.jpg', ['-arithmetic']),
   ('rot90_dri', 'dri.jpg', ['-rotate', '90']),
   ('copy_none', 'base420.jpg', ['-copy', 'none']),
+  ('rot90_p12', 'p12_q85.jpg', ['-rotate', '90']),
 ];
 
 void main() {
@@ -221,6 +239,10 @@ void main() {
 
   // Probe once whether the installed jpegtran supports -roll (3.2+).
   late final bool haveRoll;
+  // Probe once whether the installed djpeg supports -precision (present in
+  // 3.2 builds; dropped from the 3.1.4.1 Homebrew djpeg, though cjpeg keeps
+  // it).  Needed only for the shadow-recovery reference.
+  late final bool haveDjpegPrecision;
 
   setUpAll(() {
     _tmp = Directory.systemTemp.createTempSync('ljt_battery_');
@@ -232,6 +254,9 @@ void main() {
     File(_p('gray.pgm')).writeAsBytesSync(_makePnm(80, 64, 1, 255, 17));
     File(_p('img12.ppm')).writeAsBytesSync(_makePnm(32, 24, 3, 4095, 19));
     File(_p('img16.ppm')).writeAsBytesSync(_makePnm(24, 16, 3, 65535, 23));
+    File(_p('img12L.ppm')).writeAsBytesSync(_makePnm(96, 112, 3, 4095, 29));
+    File(_p('odd12.ppm')).writeAsBytesSync(_makePnm(61, 45, 3, 4095, 31));
+    File(_p('gray12.pgm')).writeAsBytesSync(_makePnm(80, 64, 1, 4095, 37));
 
     // Corpus JPEGs via cjpeg.
     for (final (name, input, flags) in _corpus) {
@@ -294,6 +319,12 @@ void main() {
     final probe = Process.runSync('jpegtran',
         ['-roll', '+1+1', '-outfile', _p('rollprobe.jpg'), _p('base420.jpg')]);
     haveRoll = probe.exitCode == 0;
+
+    final precProbe = Process.runSync('djpeg', [
+      '-precision', '12',
+      '-outfile', _p('precprobe.pnm'), _p('base420.jpg'),
+    ]);
+    haveDjpegPrecision = precProbe.exitCode == 0;
   });
 
   tearDownAll(() {
@@ -327,6 +358,40 @@ void main() {
         _expectFilesEqual(_p('ref_$name.ppm'), _p('out_$name.ppm'));
       });
     }
+
+    // 12-bit color quantization: two-pass and one-pass (djpeg demaps the
+    // quantized rows through the colormap, so output is maxval-4095 PNM).
+    for (final (name, flags, quantArgs) in [
+      ('quant32_p12_2pass', ['-colors', '32'], ['32']),
+      ('quant32_p12_1pass', ['-colors', '32', '-onepass'], ['32', 'onepass']),
+    ]) {
+      test(name, () {
+        _run('djpeg',
+            [...flags, '-outfile', _p('ref_$name.ppm'), _p('p12_q85.jpg')]);
+        dec_quant.main([_p('p12_q85.jpg'), _p('out_$name.ppm'), ...quantArgs]);
+        _expectFilesEqual(_p('ref_$name.ppm'), _p('out_$name.ppm'));
+      });
+    }
+
+    // Shadow recovery: djpeg -precision 12 on an 8-bit lossy JPEG decodes
+    // at 12-bit depth (the IDCT scales samples x16 instead of clamping).
+    // Verified bit-exact against a djpeg-static built from the in-repo
+    // 3.2.0 sources; skipped when the installed djpeg lacks -precision.
+    test('shadow12_base420', () {
+      if (!haveDjpegPrecision) {
+        markTestSkipped('installed djpeg lacks -precision (needs a 3.2 build)');
+        return;
+      }
+      _run('djpeg', [
+        '-precision', '12',
+        '-outfile', _p('ref_shadow12_base420.pnm'), _p('base420.jpg'),
+      ]);
+      dec16_tool.main([
+        _p('base420.jpg'), _p('out_shadow12_base420.pnm'), '-precision', '12',
+      ]);
+      _expectFilesEqual(
+          _p('ref_shadow12_base420.pnm'), _p('out_shadow12_base420.pnm'));
+    });
 
     // External colormap quantization (djpeg -map): the PPM's unique pixels
     // become the colormap; mapping runs through the 2-pass quantizer's
@@ -401,6 +466,8 @@ void main() {
       ('cropscale', 'base420.jpg', ['-scale', '4/8', '-crop', '20x20+3+2']),
       ('cropquant', 'base420.jpg',
           ['-colors', '32', '-onepass', '-crop', '30x30+7+9']),
+      ('skip_p12', 'p12_q85.jpg', ['-skip', '5,59']),
+      ('crop_p12', 'p12_q85.jpg', ['-crop', '30x30+7+9']),
     ]) {
       test(name, () {
         _run('djpeg',
@@ -574,6 +641,7 @@ void main() {
       ('ll1', 7),
       ('lldri', 3),
       ('ll16', 7),
+      ('p12_q85', 7),
     ]) {
       test('${name}_chunk$chunk', () {
         final rc = dec_stream.runMain([

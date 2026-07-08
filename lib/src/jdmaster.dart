@@ -227,11 +227,10 @@ void jpegCoreOutputDimensions(JpegDecompress cinfo) {
 
 /// Compute output image dimensions and related values.
 void jpegCalcOutputDimensions(JpegDecompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
 
   // Prevent application from calling me at wrong times
   if (cinfo.globalState != dStateReady) {
-    errexit1(err, JMessageCode.jerrBadState, cinfo.globalState);
+    errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
   }
 
   // Compute core output image dimensions and DCT scaling choices
@@ -321,64 +320,78 @@ void jpegCalcOutputDimensions(JpegDecompress cinfo) {
 // ============================================================
 
 /// Allocate and fill in the sample_range_limit table.
+///
+/// Mirrors C jdmaster.c prepare_range_limit_table (lines 428-500): the table
+/// is built per data precision (dataPrecision <= 8, <= 12, else 16) with the
+/// same fill pattern and per-precision MAX/CENTER.  It stays Int32List at
+/// every precision — existing hard casts in jdcolor/jdmerge depend on it.
+///
+/// Callers access it via sampleRangeLimit![x + cinfo.sampleRangeLimitBase]
+/// where sampleRangeLimitBase = maxSample + 1, matching C's pointer advance
+/// that allows negative subscripts of the simple table.
 void prepareRangeLimitTable(JpegDecompress cinfo) {
-  // For 8-bit precision (the standard case)
-  final table = Int32List(5 * (maxJsample + 1) + centerJsample);
+  final int maxSample;
+  final int centerSample;
+  if (cinfo.dataPrecision <= 8) {
+    maxSample = maxJsample;
+    centerSample = centerJsample;
+  } else if (cinfo.dataPrecision <= 12) {
+    maxSample = maxJ12sample;
+    centerSample = centerJ12sample;
+  } else {
+    maxSample = maxJ16sample;
+    centerSample = centerJ16sample;
+  }
+
+  final table = Int32List(5 * (maxSample + 1) + centerSample);
 
   // Allow negative subscripts via offset
-  final baseIndex = maxJsample + 1;
+  final baseIndex = maxSample + 1;
 
   // First segment of "simple" table: limit[x] = 0 for x < 0
   // (already zero from initialization)
 
   // Main part of "simple" table: limit[x] = x
-  for (int i = 0; i <= maxJsample; i++) {
+  for (int i = 0; i <= maxSample; i++) {
     table[baseIndex + i] = i;
   }
 
   // Point to where post-IDCT table starts
-  var idx = baseIndex + centerJsample;
+  var idx = baseIndex + centerSample;
 
   // End of simple table, rest of first half of post-IDCT table
-  for (int i = centerJsample; i < 2 * (maxJsample + 1); i++) {
-    table[idx + i] = maxJsample;
+  for (int i = centerSample; i < 2 * (maxSample + 1); i++) {
+    table[idx + i] = maxSample;
   }
 
   // Second half of post-IDCT table
-  final zeroStart = idx + 2 * (maxJsample + 1);
-  for (int i = 0; i < 2 * (maxJsample + 1) - centerJsample; i++) {
+  final zeroStart = idx + 2 * (maxSample + 1);
+  for (int i = 0; i < 2 * (maxSample + 1) - centerSample; i++) {
     table[zeroStart + i] = 0;
   }
 
   // Copy CENTERJSAMPLE entries from start of simple table
-  final copyStart = idx + 4 * (maxJsample + 1) - centerJsample;
-  for (int i = 0; i < centerJsample; i++) {
+  final copyStart = idx + 4 * (maxSample + 1) - centerSample;
+  for (int i = 0; i < centerSample; i++) {
     table[copyStart + i] = table[baseIndex + i];
   }
 
-  // Store the full table. Callers access it via sampleRangeLimit![x + rangeLimitBase]
-  // where rangeLimitBase = (MAXJSAMPLE+1) + CENTERJSAMPLE, matching C pointer arithmetic.
   cinfo.sampleRangeLimit = table;
+  cinfo.sampleRangeLimitBase = baseIndex;
 }
-
-/// The base offset for sampleRangeLimit access, matching C's pointer arithmetic
-/// where the table pointer is advanced by (MAXJSAMPLE+1).
-/// This provides identity mapping for 0..255 and clamping for out-of-range values.
-int get rangeLimitBase => maxJsample + 1;
 
 // ============================================================
 // Master selection of decompression modules
 // ============================================================
 
 void _masterSelection(JpegDecompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
   final master = cinfo.master as dynamic;
 
   // Check data precision
   if (master.jpegDataPrecision != 0 &&
       cinfo.dataPrecision != master.jpegDataPrecision &&
       (master.lossless || cinfo.dataPrecision != 12)) {
-    errexit1(err, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
+    errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
 
   // Disable IDCT scaling and raw data output in lossless mode
@@ -412,7 +425,7 @@ void _masterSelection(JpegDecompress cinfo) {
 
   if (cinfo.quantizeColors) {
     if (cinfo.rawDataOut) {
-      errexit(err, JMessageCode.jerrNotimpl);
+      errexit(cinfo, JMessageCode.jerrNotimpl);
     }
     // 2-pass quantizer only works in 3-component color space
     if (cinfo.outColorComponents != 3 ||
@@ -460,7 +473,7 @@ void _masterSelection(JpegDecompress cinfo) {
     jinitLosslessDecompressor(cinfo);
     // Entropy decoding: arithmetic coding is not supported for lossless
     if (cinfo.arithCode) {
-      errexit(err, JMessageCode.jerrNotimpl);
+      errexit(cinfo, JMessageCode.jerrNotimpl);
     }
     jinitLhuffDecoder(cinfo);
 
@@ -527,7 +540,6 @@ void _masterSelection(JpegDecompress cinfo) {
 
 /// Per-pass setup, called at the beginning of each output pass.
 void prepareForOutputPass(JpegDecompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
   final master = cinfo.master as dynamic;
 
   if (cinfo.master!.isDummyPass) {
@@ -545,7 +557,7 @@ void prepareForOutputPass(JpegDecompress cinfo) {
       } else if (cinfo.enable1passQuant) {
         cinfo.cquantize = master.quantizer1pass;
       } else {
-        errexit(err, JMessageCode.jerrModeChange);
+        errexit(cinfo, JMessageCode.jerrModeChange);
       }
     }
 
@@ -598,11 +610,10 @@ void finishOutputPass(JpegDecompress cinfo) {
 
 /// Switch to a new external colormap between output passes.
 void jpegNewColormap(JpegDecompress cinfo) {
-  final err = cinfo.err as JpegErrorMgr;
   final master = cinfo.master as dynamic;
 
   if (cinfo.globalState != dStateBufimage) {
-    errexit1(err, JMessageCode.jerrBadState, cinfo.globalState);
+    errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
   }
 
   if (cinfo.quantizeColors &&
@@ -614,7 +625,7 @@ void jpegNewColormap(JpegDecompress cinfo) {
     cinfo.cquantize!.newColorMap!(cinfo);
     cinfo.master!.isDummyPass = false; // just in case
   } else {
-    errexit(err, JMessageCode.jerrModeChange);
+    errexit(cinfo, JMessageCode.jerrModeChange);
   }
 }
 

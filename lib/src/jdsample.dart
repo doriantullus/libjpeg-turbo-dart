@@ -470,7 +470,7 @@ void jinitUpsampler(JpegDecompress cinfo) {
       errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
     }
   } else {
-    if (cinfo.dataPrecision != 8) {
+    if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12) {
       errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
     }
   }
