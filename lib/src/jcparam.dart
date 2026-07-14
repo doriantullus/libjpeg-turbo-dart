@@ -32,8 +32,13 @@ import 'jstdhuff.dart';
 /// a scale factor (given as a percentage).
 /// If force_baseline is true, the computed quantization table entries
 /// are limited to 1..255 for JPEG baseline compatibility.
-void jpegAddQuantTable(JpegCompress cinfo, int whichTbl,
-    List<int> basicTable, int scaleFactor, bool forceBaseline) {
+void jpegAddQuantTable(
+  JpegCompress cinfo,
+  int whichTbl,
+  List<int> basicTable,
+  int scaleFactor,
+  bool forceBaseline,
+) {
   // Safety check to ensure start_compress not called yet.
   if (cinfo.globalState != cStateStart) {
     errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
@@ -70,26 +75,138 @@ void jpegAddQuantTable(JpegCompress cinfo, int whichTbl,
 
 /// Sample luminance quantization table (ITU-T T.81 Annex K, Clause K.1)
 const List<int> stdLuminanceQuantTbl = [
-  16, 11, 10, 16, 24, 40, 51, 61,
-  12, 12, 14, 19, 26, 58, 60, 55,
-  14, 13, 16, 24, 40, 57, 69, 56,
-  14, 17, 22, 29, 51, 87, 80, 62,
-  18, 22, 37, 56, 68, 109, 103, 77,
-  24, 35, 55, 64, 81, 104, 113, 92,
-  49, 64, 78, 87, 103, 121, 120, 101,
-  72, 92, 95, 98, 112, 100, 103, 99
+  16,
+  11,
+  10,
+  16,
+  24,
+  40,
+  51,
+  61,
+  12,
+  12,
+  14,
+  19,
+  26,
+  58,
+  60,
+  55,
+  14,
+  13,
+  16,
+  24,
+  40,
+  57,
+  69,
+  56,
+  14,
+  17,
+  22,
+  29,
+  51,
+  87,
+  80,
+  62,
+  18,
+  22,
+  37,
+  56,
+  68,
+  109,
+  103,
+  77,
+  24,
+  35,
+  55,
+  64,
+  81,
+  104,
+  113,
+  92,
+  49,
+  64,
+  78,
+  87,
+  103,
+  121,
+  120,
+  101,
+  72,
+  92,
+  95,
+  98,
+  112,
+  100,
+  103,
+  99,
 ];
 
 /// Sample chrominance quantization table (ITU-T T.81 Annex K, Clause K.1)
 const List<int> stdChrominanceQuantTbl = [
-  17, 18, 24, 47, 99, 99, 99, 99,
-  18, 21, 26, 66, 99, 99, 99, 99,
-  24, 26, 56, 99, 99, 99, 99, 99,
-  47, 66, 99, 99, 99, 99, 99, 99,
-  99, 99, 99, 99, 99, 99, 99, 99,
-  99, 99, 99, 99, 99, 99, 99, 99,
-  99, 99, 99, 99, 99, 99, 99, 99,
-  99, 99, 99, 99, 99, 99, 99, 99
+  17,
+  18,
+  24,
+  47,
+  99,
+  99,
+  99,
+  99,
+  18,
+  21,
+  26,
+  66,
+  99,
+  99,
+  99,
+  99,
+  24,
+  26,
+  56,
+  99,
+  99,
+  99,
+  99,
+  99,
+  47,
+  66,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
+  99,
 ];
 
 /// Set or change the 'quality' (quantization) setting, using default tables
@@ -97,22 +214,40 @@ const List<int> stdChrominanceQuantTbl = [
 /// This entry point allows different scalings for luminance and chrominance.
 void jpegDefaultQtables(JpegCompress cinfo, bool forceBaseline) {
   // Set up two quantization tables using the specified scaling
-  jpegAddQuantTable(cinfo, 0, stdLuminanceQuantTbl, cinfo.qScaleFactor[0],
-      forceBaseline);
-  jpegAddQuantTable(cinfo, 1, stdChrominanceQuantTbl, cinfo.qScaleFactor[1],
-      forceBaseline);
+  jpegAddQuantTable(
+    cinfo,
+    0,
+    stdLuminanceQuantTbl,
+    cinfo.qScaleFactor[0],
+    forceBaseline,
+  );
+  jpegAddQuantTable(
+    cinfo,
+    1,
+    stdChrominanceQuantTbl,
+    cinfo.qScaleFactor[1],
+    forceBaseline,
+  );
 }
 
 /// Set or change the 'quality' (quantization) setting, using default tables
 /// and a straight percentage-scaling quality scale.  In most cases it's better
 /// to use jpeg_set_quality (below); this entry point is provided for
 /// applications that insist on a linear percentage scaling.
-void jpegSetLinearQuality(JpegCompress cinfo, int scaleFactor,
-    bool forceBaseline) {
+void jpegSetLinearQuality(
+  JpegCompress cinfo,
+  int scaleFactor,
+  bool forceBaseline,
+) {
   // Set up two quantization tables using the specified scaling
   jpegAddQuantTable(cinfo, 0, stdLuminanceQuantTbl, scaleFactor, forceBaseline);
-  jpegAddQuantTable(cinfo, 1, stdChrominanceQuantTbl, scaleFactor,
-      forceBaseline);
+  jpegAddQuantTable(
+    cinfo,
+    1,
+    stdChrominanceQuantTbl,
+    scaleFactor,
+    forceBaseline,
+  );
 }
 
 /// Convert a user-specified quality rating to a percentage scaling factor
@@ -170,8 +305,10 @@ void jpegSetDefaults(JpegCompress cinfo) {
   // Array is made permanent in case application wants to compress
   // multiple images at same param settings.
   if (cinfo.compInfo.isEmpty) {
-    cinfo.compInfo = List<JpegComponentInfo>.generate(maxComponents,
-        (_) => JpegComponentInfo());
+    cinfo.compInfo = List<JpegComponentInfo>.generate(
+      maxComponents,
+      (_) => JpegComponentInfo(),
+    );
   }
 
   // Initialize everything not dependent on the color space
@@ -301,8 +438,15 @@ void jpegSetColorspace(JpegCompress cinfo, JColorSpace colorspace) {
   cinfo.writeJfifHeader = false; // No marker for non-JFIF colorspaces
   cinfo.writeAdobeMarker = false; // write no Adobe marker by default
 
-  void setComp(int index, int id, int hsamp, int vsamp, int quant, int dctbl,
-      int actbl) {
+  void setComp(
+    int index,
+    int id,
+    int hsamp,
+    int vsamp,
+    int quant,
+    int dctbl,
+    int actbl,
+  ) {
     final compptr = cinfo.compInfo[index];
     compptr.componentId = id;
     compptr.hSampFactor = hsamp;
@@ -354,8 +498,12 @@ void jpegSetColorspace(JpegCompress cinfo, JColorSpace colorspace) {
     case JColorSpace.unknown:
       cinfo.numComponents = cinfo.inputComponents;
       if (cinfo.numComponents < 1 || cinfo.numComponents > maxComponents) {
-        errexit2(cinfo, JMessageCode.jerrComponentCount,
-            cinfo.numComponents, maxComponents);
+        errexit2(
+          cinfo,
+          JMessageCode.jerrComponentCount,
+          cinfo.numComponents,
+          maxComponents,
+        );
       }
       for (int ci = 0; ci < cinfo.numComponents; ci++) {
         setComp(ci, ci, 1, 1, 0, 0, 0);
@@ -375,8 +523,15 @@ void jpegSetColorspace(JpegCompress cinfo, JColorSpace colorspace) {
 // return the index after the scans they filled.
 
 /// Support routine: generate one scan for specified component.
-int _fillAScan(List<JpegScanInfo> script, int idx, int ci, int ss, int se,
-    int ah, int al) {
+int _fillAScan(
+  List<JpegScanInfo> script,
+  int idx,
+  int ci,
+  int ss,
+  int se,
+  int ah,
+  int al,
+) {
   final scanptr = script[idx];
   scanptr.compsInScan = 1;
   scanptr.componentIndex[0] = ci;
@@ -388,8 +543,15 @@ int _fillAScan(List<JpegScanInfo> script, int idx, int ci, int ss, int se,
 }
 
 /// Support routine: generate one scan for each component.
-int _fillScans(List<JpegScanInfo> script, int idx, int ncomps, int ss,
-    int se, int ah, int al) {
+int _fillScans(
+  List<JpegScanInfo> script,
+  int idx,
+  int ncomps,
+  int ss,
+  int se,
+  int ah,
+  int al,
+) {
   for (int ci = 0; ci < ncomps; ci++) {
     final scanptr = script[idx++];
     scanptr.compsInScan = 1;
@@ -403,8 +565,13 @@ int _fillScans(List<JpegScanInfo> script, int idx, int ncomps, int ss,
 }
 
 /// Support routine: generate interleaved DC scan if possible, else N scans.
-int _fillDcScans(List<JpegScanInfo> script, int idx, int ncomps, int ah,
-    int al) {
+int _fillDcScans(
+  List<JpegScanInfo> script,
+  int idx,
+  int ncomps,
+  int ah,
+  int al,
+) {
   if (ncomps <= maxCompsInScan) {
     // Single interleaved DC scan
     final scanptr = script[idx];
@@ -500,8 +667,11 @@ void jpegSimpleProgression(JpegCompress cinfo) {
 // ============================================================
 
 /// Enable lossless mode.
-void jpegEnableLossless(JpegCompress cinfo, int predictorSelectionValue,
-    int pointTransform) {
+void jpegEnableLossless(
+  JpegCompress cinfo,
+  int predictorSelectionValue,
+  int pointTransform,
+) {
   // Safety check to ensure start_compress not called yet.
   if (cinfo.globalState != cStateStart) {
     errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
@@ -518,10 +688,18 @@ void jpegEnableLossless(JpegCompress cinfo, int predictorSelectionValue,
   // really meant 0..N-1 for N-bit precision, which is what we allow here.
   // Values greater than or equal to the data precision will result in a blank
   // image.
-  if (cinfo.ss < 1 || cinfo.ss > 7 ||
-      cinfo.al < 0 || cinfo.al >= cinfo.dataPrecision) {
-    errexit4(cinfo, JMessageCode.jerrBadProgression,
-        cinfo.ss, cinfo.se, cinfo.ah, cinfo.al);
+  if (cinfo.ss < 1 ||
+      cinfo.ss > 7 ||
+      cinfo.al < 0 ||
+      cinfo.al >= cinfo.dataPrecision) {
+    errexit4(
+      cinfo,
+      JMessageCode.jerrBadProgression,
+      cinfo.ss,
+      cinfo.se,
+      cinfo.ah,
+      cinfo.al,
+    );
   }
 }
 

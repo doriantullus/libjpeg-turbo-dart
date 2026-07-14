@@ -53,7 +53,8 @@ List<JvirtBarrayPtr?>? jpegReadCoefficients(JpegDecompress cinfo) {
   // standalone, or in state DSTATE_BUFIMAGE if being invoked to get access
   // to the coefficients during a full buffered-image-mode decompression.
   if ((cinfo.globalState == dStateStopping ||
-       cinfo.globalState == dStateBufimage) && cinfo.bufferedImage) {
+          cinfo.globalState == dStateBufimage) &&
+      cinfo.bufferedImage) {
     return cinfo.coef!.coefArrays;
   }
 

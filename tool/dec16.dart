@@ -49,7 +49,9 @@ void main(List<String> args) {
     rows.add(r);
   }
   final out = File(positional[1]).openSync(mode: FileMode.write);
-  out.writeStringSync(nc == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n');
+  out.writeStringSync(
+    nc == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n',
+  );
   if (maxval > 255) {
     final buf = Uint8List(w * nc * 2);
     for (final r in rows) {

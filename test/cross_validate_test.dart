@@ -29,11 +29,13 @@ final String picDir =
 List<String> getJpegFiles() {
   final dir = Directory(picDir);
   if (!dir.existsSync()) return const [];
-  final files = dir.listSync()
-      .where((f) => f.path.endsWith('.jpg'))
-      .map((f) => f.path)
-      .toList()
-    ..sort();
+  final files =
+      dir
+          .listSync()
+          .where((f) => f.path.endsWith('.jpg'))
+          .map((f) => f.path)
+          .toList()
+        ..sort();
   return files.take(10).toList();
 }
 
@@ -58,24 +60,27 @@ Uint8List dartDecompress(Uint8List jpegBuf, int expectedW, int expectedH) {
 
 /// Decompress a JPEG to PPM using djpeg (C library).
 ({Uint8List pixels, int width, int height, int channels}) djpegDecompress(
-    String jpegPath) {
-  final result = Process.runSync(
-    'djpeg',
-    ['-dct', 'islow', '-ppm'],
-    stdoutEncoding: null,
-  );
+  String jpegPath,
+) {
+  final result = Process.runSync('djpeg', [
+    '-dct',
+    'islow',
+    '-ppm',
+  ], stdoutEncoding: null);
   // Actually we need to feed the file to djpeg
   final jpegBytes = File(jpegPath).readAsBytesSync();
   final tmp = Directory.systemTemp.createTempSync('crossval');
   final jpegFile = File('${tmp.path}/input.jpg');
   jpegFile.writeAsBytesSync(jpegBytes);
 
-  final proc = Process.runSync(
-    'djpeg',
-    ['-dct', 'int', '-pnm',
-     '-outfile', '${tmp.path}/output.ppm',
-     jpegPath],
-  );
+  final proc = Process.runSync('djpeg', [
+    '-dct',
+    'int',
+    '-pnm',
+    '-outfile',
+    '${tmp.path}/output.ppm',
+    jpegPath,
+  ]);
 
   final ppmFile = File('${tmp.path}/output.ppm');
   if (!ppmFile.existsSync()) {
@@ -96,7 +101,8 @@ Uint8List dartDecompress(Uint8List jpegBuf, int expectedW, int expectedH) {
   int readToken() {
     while (pos < ppmBytes.length) {
       final c = ppmBytes[pos];
-      if (c == 0x23) { // # comment
+      if (c == 0x23) {
+        // # comment
         while (pos < ppmBytes.length && ppmBytes[pos] != 0x0A) pos++;
       } else if (c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D) {
         pos++;
@@ -130,8 +136,11 @@ Uint8List dartDecompress(Uint8List jpegBuf, int expectedW, int expectedH) {
 void main() {
   final jpegFiles = getJpegFiles();
   if (jpegFiles.isEmpty) {
-    test('cross-validation against real photos', () {},
-        skip: 'no .jpg files under $picDir');
+    test(
+      'cross-validation against real photos',
+      () {},
+      skip: 'no .jpg files under $picDir',
+    );
     return;
   }
 
@@ -151,7 +160,10 @@ void main() {
 
         // Decompress with Dart
         final dartPixels = dartDecompress(
-            jpegBytes, djpegResult.width, djpegResult.height);
+          jpegBytes,
+          djpegResult.width,
+          djpegResult.height,
+        );
 
         // Compare dimensions
         // Dart output might be RGB (3 channels) or gray (1 channel)
@@ -182,8 +194,12 @@ void main() {
           }
           meanDiff /= n;
           // Allow small differences due to DCT implementation differences
-          expect(maxDiff, lessThanOrEqualTo(2),
-              reason: 'Grayscale maxDiff=$maxDiff meanDiff=${meanDiff.toStringAsFixed(2)}');
+          expect(
+            maxDiff,
+            lessThanOrEqualTo(2),
+            reason:
+                'Grayscale maxDiff=$maxDiff meanDiff=${meanDiff.toStringAsFixed(2)}',
+          );
         } else {
           // RGB: compare all 3 channels
           expect(w, equals(djpegResult.width));
@@ -199,8 +215,12 @@ void main() {
           }
           meanDiff /= n;
           // Allow small differences due to DCT implementation differences
-          expect(maxDiff, lessThanOrEqualTo(2),
-              reason: 'RGB maxDiff=$maxDiff meanDiff=${meanDiff.toStringAsFixed(2)}');
+          expect(
+            maxDiff,
+            lessThanOrEqualTo(2),
+            reason:
+                'RGB maxDiff=$maxDiff meanDiff=${meanDiff.toStringAsFixed(2)}',
+          );
         }
       });
     }

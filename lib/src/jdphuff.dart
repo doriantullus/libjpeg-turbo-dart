@@ -80,8 +80,10 @@ class PhuffEntropyDecoder {
   int restartsToGo = 0;
 
   /// Derived tables (image lifespan).
-  final List<DDerivedTbl?> derivedTbls =
-      List<DDerivedTbl?>.filled(numHuffTbls, null);
+  final List<DDerivedTbl?> derivedTbls = List<DDerivedTbl?>.filled(
+    numHuffTbls,
+    null,
+  );
 
   /// Active table during an AC scan.
   DDerivedTbl? acDerivedTbl;
@@ -118,7 +120,9 @@ bool processRestart(JpegDecompress cinfo) {
 
   // Advance past the RSTn marker.
   if (cinfo.marker!.readRestartMarker == null ||
-      !(cinfo.marker!.readRestartMarker as bool Function(JpegDecompress))(cinfo)) {
+      !(cinfo.marker!.readRestartMarker as bool Function(JpegDecompress))(
+        cinfo,
+      )) {
     return false;
   }
 
@@ -170,8 +174,9 @@ void startPassPhuffDecoder(JpegDecompress cinfo) {
 
   if (bad) {
     throw JpegError(
-        'Invalid progressive scan parameters: Ss=${cinfo.ss}, Se=${cinfo.se}, Ah=${cinfo.ah}, Al=${cinfo.al}',
-        JMessageCode.jerrBadProgression);
+      'Invalid progressive scan parameters: Ss=${cinfo.ss}, Se=${cinfo.se}, Ah=${cinfo.ah}, Al=${cinfo.al}',
+      JMessageCode.jerrBadProgression,
+    );
   }
 
   // Update progression status, and verify that scan order is legal.
@@ -223,14 +228,20 @@ void startPassPhuffDecoder(JpegDecompress cinfo) {
         // DC refinement needs no table.
         final tbl = compptr.dcTblNo;
         final htbl = cinfo.dcHuffTblPtrs[tbl]!;
-        entropy.derivedTbls[tbl] =
-            jpegMakeDDerivedTbl(true, htbl, dtbl: entropy.derivedTbls[tbl]);
+        entropy.derivedTbls[tbl] = jpegMakeDDerivedTbl(
+          true,
+          htbl,
+          dtbl: entropy.derivedTbls[tbl],
+        );
       }
     } else {
       final tbl = compptr.acTblNo;
       final htbl = cinfo.acHuffTblPtrs[tbl]!;
-      entropy.derivedTbls[tbl] =
-          jpegMakeDDerivedTbl(false, htbl, dtbl: entropy.derivedTbls[tbl]);
+      entropy.derivedTbls[tbl] = jpegMakeDDerivedTbl(
+        false,
+        htbl,
+        dtbl: entropy.derivedTbls[tbl],
+      );
       // Remember the single active table.
       entropy.acDerivedTbl = entropy.derivedTbls[tbl];
     }
@@ -258,7 +269,10 @@ void startPassPhuffDecoder(JpegDecompress cinfo) {
 /// Set up a [BitreadWorkingState] from the entropy decoder's permanent state.
 /// The state object and fill callback are cached on the decoder and reused
 /// across MCUs (C keeps this state on the stack).
-BitreadWorkingState _loadBitState(JpegDecompress cinfo, PhuffEntropyDecoder entropy) {
+BitreadWorkingState _loadBitState(
+  JpegDecompress cinfo,
+  PhuffEntropyDecoder entropy,
+) {
   final state = entropy.workState;
   state.getBuffer = entropy.bitstate.getBuffer;
   state.bitsLeft = entropy.bitstate.bitsLeft;
@@ -288,8 +302,13 @@ BitreadWorkingState _loadBitState(JpegDecompress cinfo, PhuffEntropyDecoder entr
 /// [getBuffer]/[bitsLeft] are the local register values, which have the
 /// latest bit positions (the state object is only updated by
 /// jpegFillBitBuffer).
-void _saveBitState(JpegDecompress cinfo, PhuffEntropyDecoder entropy,
-    BitreadWorkingState state, int getBuffer, int bitsLeft) {
+void _saveBitState(
+  JpegDecompress cinfo,
+  PhuffEntropyDecoder entropy,
+  BitreadWorkingState state,
+  int getBuffer,
+  int bitsLeft,
+) {
   entropy.bitstate.getBuffer = getBuffer;
   entropy.bitstate.bitsLeft = bitsLeft;
   entropy.insufficientData = state.insufficientData;

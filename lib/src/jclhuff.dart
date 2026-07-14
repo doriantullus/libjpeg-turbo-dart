@@ -91,20 +91,25 @@ class LhuffEntropyEncoder extends JpegEntropyEncoder {
   int nextRestartNum = 0;
 
   /// Derived tables (image lifespan).
-  final List<CDerivedTbl?> derivedTbls =
-      List<CDerivedTbl?>.filled(numHuffTbls, null);
+  final List<CDerivedTbl?> derivedTbls = List<CDerivedTbl?>.filled(
+    numHuffTbls,
+    null,
+  );
 
   /// Derived tables to be used for each data unit within an MCU.
-  final List<CDerivedTbl?> curTbls =
-      List<CDerivedTbl?>.filled(cMaxBlocksInMcu, null);
+  final List<CDerivedTbl?> curTbls = List<CDerivedTbl?>.filled(
+    cMaxBlocksInMcu,
+    null,
+  );
 
   /// Statistics tables for optimization.
-  final List<List<int>?> countPtrs =
-      List<List<int>?>.filled(numHuffTbls, null);
+  final List<List<int>?> countPtrs = List<List<int>?>.filled(numHuffTbls, null);
 
   /// Pointers to stats tables for each data unit within an MCU.
-  final List<List<int>?> curCounts =
-      List<List<int>?>.filled(cMaxBlocksInMcu, null);
+  final List<List<int>?> curCounts = List<List<int>?>.filled(
+    cMaxBlocksInMcu,
+    null,
+  );
 
   /// Input difference row/column positions for each group of data units
   /// within an MCU (the row index and column offset into diff_buf[ci]).
@@ -113,15 +118,19 @@ class LhuffEntropyEncoder extends JpegEntropyEncoder {
 
   /// Per-pointer resolved source rows for the current encode_mcus call
   /// (each is diffBuf[ci][rowIdx], an Int32List).
-  final List<Int32List?> inputRows =
-      List<Int32List?>.filled(cMaxBlocksInMcu, null);
+  final List<Int32List?> inputRows = List<Int32List?>.filled(
+    cMaxBlocksInMcu,
+    null,
+  );
 
   /// Number of input pointers in use for the current MCU.
   int numInputPtrs = 0;
 
   /// Input pointer positioning info.
-  final List<LheInputPtrInfo> inputPtrInfo =
-      List<LheInputPtrInfo>.generate(cMaxBlocksInMcu, (_) => LheInputPtrInfo());
+  final List<LheInputPtrInfo> inputPtrInfo = List<LheInputPtrInfo>.generate(
+    cMaxBlocksInMcu,
+    (_) => LheInputPtrInfo(),
+  );
 
   /// Index of the proper input pointer for each data unit within an MCU.
   final Int32List inputPtrIndex = Int32List(cMaxBlocksInMcu);
@@ -184,8 +193,10 @@ bool _dumpBuffer(LhuffWorkingState state, JpegCompress cinfo) {
 /// Emit some bits; return true if successful, false if must suspend.
 bool _emitBits(LhuffWorkingState state, int code, int size) {
   if (size == 0) {
-    throw JpegError('Missing Huffman code table entry',
-        JMessageCode.jerrHuffMissingCode);
+    throw JpegError(
+      'Missing Huffman code table entry',
+      JMessageCode.jerrHuffMissingCode,
+    );
   }
 
   var putBuffer = code;
@@ -263,7 +274,10 @@ void startPassLhuff(JpegCompress cinfo, bool gatherStatistics) {
     if (gatherStatistics) {
       // Check for invalid table indexes.
       if (dctbl < 0 || dctbl >= numHuffTbls) {
-        throw JpegError('No Huffman table $dctbl', JMessageCode.jerrNoHuffTable);
+        throw JpegError(
+          'No Huffman table $dctbl',
+          JMessageCode.jerrNoHuffTable,
+        );
       }
       // Allocate and zero the statistics tables (257 entries each).
       if (entropy.countPtrs[dctbl] == null) {
@@ -274,8 +288,11 @@ void startPassLhuff(JpegCompress cinfo, bool gatherStatistics) {
     } else {
       // Compute derived values for Huffman tables.
       final htbl = cinfo.dcHuffTblPtrs[dctbl]!;
-      entropy.derivedTbls[dctbl] =
-          jpegMakeCDerivedTbl(true, htbl, dtbl: entropy.derivedTbls[dctbl]);
+      entropy.derivedTbls[dctbl] = jpegMakeCDerivedTbl(
+        true,
+        htbl,
+        dtbl: entropy.derivedTbls[dctbl],
+      );
     }
   }
 
@@ -410,8 +427,10 @@ int encodeMcusHuff(
       // nbits == 16 is the special case where no value bits are emitted.
       final int size = dctbl.ehufsi[nbits];
       if (size == 0) {
-        throw JpegError('Missing Huffman code table entry',
-            JMessageCode.jerrHuffMissingCode);
+        throw JpegError(
+          'Missing Huffman code table entry',
+          JMessageCode.jerrHuffMissingCode,
+        );
       }
       putBits += size;
       putBuffer |= (dctbl.ehufco[nbits] & ((1 << size) - 1)) << (24 - putBits);

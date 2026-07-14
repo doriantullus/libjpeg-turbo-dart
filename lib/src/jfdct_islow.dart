@@ -50,12 +50,12 @@ const int _pass1Bits12 = 1;
 // Pre-calculated constants for CONST_BITS == 13
 // ============================================================
 
-const int _fix0_298631336 = 2446;  // FIX(0.298631336)
-const int _fix0_390180644 = 3196;  // FIX(0.390180644)
-const int _fix0_541196100 = 4433;  // FIX(0.541196100)
-const int _fix0_765366865 = 6270;  // FIX(0.765366865)
-const int _fix0_899976223 = 7373;  // FIX(0.899976223)
-const int _fix1_175875602 = 9633;  // FIX(1.175875602)
+const int _fix0_298631336 = 2446; // FIX(0.298631336)
+const int _fix0_390180644 = 3196; // FIX(0.390180644)
+const int _fix0_541196100 = 4433; // FIX(0.541196100)
+const int _fix0_765366865 = 6270; // FIX(0.765366865)
+const int _fix0_899976223 = 7373; // FIX(0.899976223)
+const int _fix1_175875602 = 9633; // FIX(1.175875602)
 const int _fix1_501321110 = 12299; // FIX(1.501321110)
 const int _fix1_847759065 = 15137; // FIX(1.847759065)
 const int _fix1_961570560 = 16069; // FIX(1.961570560)
@@ -108,10 +108,14 @@ void _fdctIslowTyped(Int32List data) {
     data[base + 4] = (tmp10 - tmp11) << _pass1Bits;
 
     z1 = (tmp12 + tmp13) * _fix0_541196100;
-    data[base + 2] = descale(z1 + tmp13 * _fix0_765366865,
-        _constBits - _pass1Bits);
-    data[base + 6] = descale(z1 + tmp12 * (-_fix1_847759065),
-        _constBits - _pass1Bits);
+    data[base + 2] = descale(
+      z1 + tmp13 * _fix0_765366865,
+      _constBits - _pass1Bits,
+    );
+    data[base + 6] = descale(
+      z1 + tmp12 * (-_fix1_847759065),
+      _constBits - _pass1Bits,
+    );
 
     /* Odd part per figure 8 --- note paper omits factor of sqrt(2).
      * cK represents cos(K*pi/16).
@@ -124,14 +128,14 @@ void _fdctIslowTyped(Int32List data) {
     z4 = tmp5 + tmp7;
     z5 = (z3 + z4) * _fix1_175875602; /* sqrt(2) * c3 */
 
-    tmp4 = tmp4 * _fix0_298631336;  /* sqrt(2) * (-c1+c3+c5-c7) */
-    tmp5 = tmp5 * _fix2_053119869;  /* sqrt(2) * ( c1+c3-c5+c7) */
-    tmp6 = tmp6 * _fix3_072711026;  /* sqrt(2) * ( c1+c3+c5-c7) */
-    tmp7 = tmp7 * _fix1_501321110;  /* sqrt(2) * ( c1+c3-c5-c7) */
-    z1 = z1 * (-_fix0_899976223);   /* sqrt(2) * ( c7-c3) */
-    z2 = z2 * (-_fix2_562915447);   /* sqrt(2) * (-c1-c3) */
-    z3 = z3 * (-_fix1_961570560);   /* sqrt(2) * (-c3-c5) */
-    z4 = z4 * (-_fix0_390180644);   /* sqrt(2) * ( c5-c3) */
+    tmp4 = tmp4 * _fix0_298631336; /* sqrt(2) * (-c1+c3+c5-c7) */
+    tmp5 = tmp5 * _fix2_053119869; /* sqrt(2) * ( c1+c3-c5+c7) */
+    tmp6 = tmp6 * _fix3_072711026; /* sqrt(2) * ( c1+c3+c5-c7) */
+    tmp7 = tmp7 * _fix1_501321110; /* sqrt(2) * ( c1+c3-c5-c7) */
+    z1 = z1 * (-_fix0_899976223); /* sqrt(2) * ( c7-c3) */
+    z2 = z2 * (-_fix2_562915447); /* sqrt(2) * (-c1-c3) */
+    z3 = z3 * (-_fix1_961570560); /* sqrt(2) * (-c3-c5) */
+    z4 = z4 * (-_fix0_390180644); /* sqrt(2) * ( c5-c3) */
 
     z3 += z5;
     z4 += z5;
@@ -170,10 +174,14 @@ void _fdctIslowTyped(Int32List data) {
     data[col + dctSize * 4] = descale(tmp10 - tmp11, _pass1Bits);
 
     z1 = (tmp12 + tmp13) * _fix0_541196100;
-    data[col + dctSize * 2] =
-        descale(z1 + tmp13 * _fix0_765366865, _constBits + _pass1Bits);
-    data[col + dctSize * 6] =
-        descale(z1 + tmp12 * (-_fix1_847759065), _constBits + _pass1Bits);
+    data[col + dctSize * 2] = descale(
+      z1 + tmp13 * _fix0_765366865,
+      _constBits + _pass1Bits,
+    );
+    data[col + dctSize * 6] = descale(
+      z1 + tmp12 * (-_fix1_847759065),
+      _constBits + _pass1Bits,
+    );
 
     /* Odd part per figure 8 --- note paper omits factor of sqrt(2).
      * cK represents cos(K*pi/16).
@@ -186,26 +194,22 @@ void _fdctIslowTyped(Int32List data) {
     z4 = tmp5 + tmp7;
     z5 = (z3 + z4) * _fix1_175875602; /* sqrt(2) * c3 */
 
-    tmp4 = tmp4 * _fix0_298631336;  /* sqrt(2) * (-c1+c3+c5-c7) */
-    tmp5 = tmp5 * _fix2_053119869;  /* sqrt(2) * ( c1+c3-c5+c7) */
-    tmp6 = tmp6 * _fix3_072711026;  /* sqrt(2) * ( c1+c3+c5-c7) */
-    tmp7 = tmp7 * _fix1_501321110;  /* sqrt(2) * ( c1+c3-c5-c7) */
-    z1 = z1 * (-_fix0_899976223);   /* sqrt(2) * ( c7-c3) */
-    z2 = z2 * (-_fix2_562915447);   /* sqrt(2) * (-c1-c3) */
-    z3 = z3 * (-_fix1_961570560);   /* sqrt(2) * (-c3-c5) */
-    z4 = z4 * (-_fix0_390180644);   /* sqrt(2) * ( c5-c3) */
+    tmp4 = tmp4 * _fix0_298631336; /* sqrt(2) * (-c1+c3+c5-c7) */
+    tmp5 = tmp5 * _fix2_053119869; /* sqrt(2) * ( c1+c3-c5+c7) */
+    tmp6 = tmp6 * _fix3_072711026; /* sqrt(2) * ( c1+c3+c5-c7) */
+    tmp7 = tmp7 * _fix1_501321110; /* sqrt(2) * ( c1+c3-c5-c7) */
+    z1 = z1 * (-_fix0_899976223); /* sqrt(2) * ( c7-c3) */
+    z2 = z2 * (-_fix2_562915447); /* sqrt(2) * (-c1-c3) */
+    z3 = z3 * (-_fix1_961570560); /* sqrt(2) * (-c3-c5) */
+    z4 = z4 * (-_fix0_390180644); /* sqrt(2) * ( c5-c3) */
 
     z3 += z5;
     z4 += z5;
 
-    data[col + dctSize * 7] =
-        descale(tmp4 + z1 + z3, _constBits + _pass1Bits);
-    data[col + dctSize * 5] =
-        descale(tmp5 + z2 + z4, _constBits + _pass1Bits);
-    data[col + dctSize * 3] =
-        descale(tmp6 + z2 + z3, _constBits + _pass1Bits);
-    data[col + dctSize * 1] =
-        descale(tmp7 + z1 + z4, _constBits + _pass1Bits);
+    data[col + dctSize * 7] = descale(tmp4 + z1 + z3, _constBits + _pass1Bits);
+    data[col + dctSize * 5] = descale(tmp5 + z2 + z4, _constBits + _pass1Bits);
+    data[col + dctSize * 3] = descale(tmp6 + z2 + z3, _constBits + _pass1Bits);
+    data[col + dctSize * 1] = descale(tmp7 + z1 + z4, _constBits + _pass1Bits);
   }
 }
 
@@ -254,10 +258,14 @@ void _fdctIslow12Typed(Int32List data) {
     data[base + 4] = (tmp10 - tmp11) << _pass1Bits12;
 
     z1 = (tmp12 + tmp13) * _fix0_541196100;
-    data[base + 2] = descale(z1 + tmp13 * _fix0_765366865,
-        _constBits - _pass1Bits12);
-    data[base + 6] = descale(z1 + tmp12 * (-_fix1_847759065),
-        _constBits - _pass1Bits12);
+    data[base + 2] = descale(
+      z1 + tmp13 * _fix0_765366865,
+      _constBits - _pass1Bits12,
+    );
+    data[base + 6] = descale(
+      z1 + tmp12 * (-_fix1_847759065),
+      _constBits - _pass1Bits12,
+    );
 
     /* Odd part per figure 8 --- note paper omits factor of sqrt(2).
      * cK represents cos(K*pi/16).
@@ -270,14 +278,14 @@ void _fdctIslow12Typed(Int32List data) {
     z4 = tmp5 + tmp7;
     z5 = (z3 + z4) * _fix1_175875602; /* sqrt(2) * c3 */
 
-    tmp4 = tmp4 * _fix0_298631336;  /* sqrt(2) * (-c1+c3+c5-c7) */
-    tmp5 = tmp5 * _fix2_053119869;  /* sqrt(2) * ( c1+c3-c5+c7) */
-    tmp6 = tmp6 * _fix3_072711026;  /* sqrt(2) * ( c1+c3+c5-c7) */
-    tmp7 = tmp7 * _fix1_501321110;  /* sqrt(2) * ( c1+c3-c5-c7) */
-    z1 = z1 * (-_fix0_899976223);   /* sqrt(2) * ( c7-c3) */
-    z2 = z2 * (-_fix2_562915447);   /* sqrt(2) * (-c1-c3) */
-    z3 = z3 * (-_fix1_961570560);   /* sqrt(2) * (-c3-c5) */
-    z4 = z4 * (-_fix0_390180644);   /* sqrt(2) * ( c5-c3) */
+    tmp4 = tmp4 * _fix0_298631336; /* sqrt(2) * (-c1+c3+c5-c7) */
+    tmp5 = tmp5 * _fix2_053119869; /* sqrt(2) * ( c1+c3-c5+c7) */
+    tmp6 = tmp6 * _fix3_072711026; /* sqrt(2) * ( c1+c3+c5-c7) */
+    tmp7 = tmp7 * _fix1_501321110; /* sqrt(2) * ( c1+c3-c5-c7) */
+    z1 = z1 * (-_fix0_899976223); /* sqrt(2) * ( c7-c3) */
+    z2 = z2 * (-_fix2_562915447); /* sqrt(2) * (-c1-c3) */
+    z3 = z3 * (-_fix1_961570560); /* sqrt(2) * (-c3-c5) */
+    z4 = z4 * (-_fix0_390180644); /* sqrt(2) * ( c5-c3) */
 
     z3 += z5;
     z4 += z5;
@@ -316,10 +324,14 @@ void _fdctIslow12Typed(Int32List data) {
     data[col + dctSize * 4] = descale(tmp10 - tmp11, _pass1Bits12);
 
     z1 = (tmp12 + tmp13) * _fix0_541196100;
-    data[col + dctSize * 2] =
-        descale(z1 + tmp13 * _fix0_765366865, _constBits + _pass1Bits12);
-    data[col + dctSize * 6] =
-        descale(z1 + tmp12 * (-_fix1_847759065), _constBits + _pass1Bits12);
+    data[col + dctSize * 2] = descale(
+      z1 + tmp13 * _fix0_765366865,
+      _constBits + _pass1Bits12,
+    );
+    data[col + dctSize * 6] = descale(
+      z1 + tmp12 * (-_fix1_847759065),
+      _constBits + _pass1Bits12,
+    );
 
     /* Odd part per figure 8 --- note paper omits factor of sqrt(2).
      * cK represents cos(K*pi/16).
@@ -332,25 +344,33 @@ void _fdctIslow12Typed(Int32List data) {
     z4 = tmp5 + tmp7;
     z5 = (z3 + z4) * _fix1_175875602; /* sqrt(2) * c3 */
 
-    tmp4 = tmp4 * _fix0_298631336;  /* sqrt(2) * (-c1+c3+c5-c7) */
-    tmp5 = tmp5 * _fix2_053119869;  /* sqrt(2) * ( c1+c3-c5+c7) */
-    tmp6 = tmp6 * _fix3_072711026;  /* sqrt(2) * ( c1+c3+c5-c7) */
-    tmp7 = tmp7 * _fix1_501321110;  /* sqrt(2) * ( c1+c3-c5-c7) */
-    z1 = z1 * (-_fix0_899976223);   /* sqrt(2) * ( c7-c3) */
-    z2 = z2 * (-_fix2_562915447);   /* sqrt(2) * (-c1-c3) */
-    z3 = z3 * (-_fix1_961570560);   /* sqrt(2) * (-c3-c5) */
-    z4 = z4 * (-_fix0_390180644);   /* sqrt(2) * ( c5-c3) */
+    tmp4 = tmp4 * _fix0_298631336; /* sqrt(2) * (-c1+c3+c5-c7) */
+    tmp5 = tmp5 * _fix2_053119869; /* sqrt(2) * ( c1+c3-c5+c7) */
+    tmp6 = tmp6 * _fix3_072711026; /* sqrt(2) * ( c1+c3+c5-c7) */
+    tmp7 = tmp7 * _fix1_501321110; /* sqrt(2) * ( c1+c3-c5-c7) */
+    z1 = z1 * (-_fix0_899976223); /* sqrt(2) * ( c7-c3) */
+    z2 = z2 * (-_fix2_562915447); /* sqrt(2) * (-c1-c3) */
+    z3 = z3 * (-_fix1_961570560); /* sqrt(2) * (-c3-c5) */
+    z4 = z4 * (-_fix0_390180644); /* sqrt(2) * ( c5-c3) */
 
     z3 += z5;
     z4 += z5;
 
-    data[col + dctSize * 7] =
-        descale(tmp4 + z1 + z3, _constBits + _pass1Bits12);
-    data[col + dctSize * 5] =
-        descale(tmp5 + z2 + z4, _constBits + _pass1Bits12);
-    data[col + dctSize * 3] =
-        descale(tmp6 + z2 + z3, _constBits + _pass1Bits12);
-    data[col + dctSize * 1] =
-        descale(tmp7 + z1 + z4, _constBits + _pass1Bits12);
+    data[col + dctSize * 7] = descale(
+      tmp4 + z1 + z3,
+      _constBits + _pass1Bits12,
+    );
+    data[col + dctSize * 5] = descale(
+      tmp5 + z2 + z4,
+      _constBits + _pass1Bits12,
+    );
+    data[col + dctSize * 3] = descale(
+      tmp6 + z2 + z3,
+      _constBits + _pass1Bits12,
+    );
+    data[col + dctSize * 1] = descale(
+      tmp7 + z1 + z4,
+      _constBits + _pass1Bits12,
+    );
   }
 }

@@ -36,8 +36,7 @@ void main(List<String> args) {
         skipEnd = int.parse(m.group(2)!);
         break;
       case '-crop':
-        final m =
-            RegExp(r'^(\d+)x(\d+)\+(\d+)\+(\d+)$').firstMatch(args[++i])!;
+        final m = RegExp(r'^(\d+)x(\d+)\+(\d+)\+(\d+)$').firstMatch(args[++i])!;
         crop = true;
         cropWidth = int.parse(m.group(1)!);
         cropHeight = int.parse(m.group(2)!);
@@ -72,8 +71,9 @@ void main(List<String> args) {
 
   final sink = File(out).openSync(mode: FileMode.write);
   // Expand quantized rows through the colormap, as djpeg's PNM writer does.
-  final ncomp =
-      cinfo.quantizeColors ? cinfo.outColorComponents : cinfo.outputComponents;
+  final ncomp = cinfo.quantizeColors
+      ? cinfo.outColorComponents
+      : cinfo.outputComponents;
   final maxval = (1 << cinfo.dataPrecision) - 1;
 
   void writeRows(int numRows) {
@@ -81,8 +81,7 @@ void main(List<String> args) {
     // List<int> rows: a Uint8List row buffer would silently truncate
     // 12-bit samples at read time.
     final row = List<int>.filled(w * cinfo.outputComponents, 0);
-    final outRow =
-        cinfo.quantizeColors ? List<int>.filled(w * ncomp, 0) : row;
+    final outRow = cinfo.quantizeColors ? List<int>.filled(w * ncomp, 0) : row;
     final byteRow = Uint8List(outRow.length * (maxval > 255 ? 2 : 1));
     for (int n = 0; n < numRows; n++) {
       jpegReadScanlines(cinfo, [row], 1);
@@ -112,7 +111,8 @@ void main(List<String> args) {
 
   void writeHeader(int w, int h) {
     sink.writeStringSync(
-        ncomp == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n');
+      ncomp == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n',
+    );
   }
 
   if (skip) {
@@ -121,12 +121,15 @@ void main(List<String> args) {
       exit(2);
     }
     writeHeader(
-        cinfo.outputWidth, cinfo.outputHeight - (skipEnd - skipStart + 1));
+      cinfo.outputWidth,
+      cinfo.outputHeight - (skipEnd - skipStart + 1),
+    );
     writeRows(skipStart - cinfo.outputScanline);
     final tmp = jpegSkipScanlines(cinfo, skipEnd - skipStart + 1);
     if (tmp != skipEnd - skipStart + 1) {
       stderr.writeln(
-          'jpegSkipScanlines() returned $tmp rather than ${skipEnd - skipStart + 1}');
+        'jpegSkipScanlines() returned $tmp rather than ${skipEnd - skipStart + 1}',
+      );
       exit(1);
     }
     writeRows(cinfo.outputHeight - cinfo.outputScanline);

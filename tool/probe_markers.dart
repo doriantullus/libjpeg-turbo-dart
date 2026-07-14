@@ -17,7 +17,9 @@ void main(List<String> args) {
   var m = cinfo.markerList;
   int n = 0;
   while (m != null) {
-    print('marker 0x${m.marker.toRadixString(16)} origLen=${m.originalLength} dataLen=${m.dataLength}');
+    print(
+      'marker 0x${m.marker.toRadixString(16)} origLen=${m.originalLength} dataLen=${m.dataLength}',
+    );
     n++;
     m = m.next;
   }

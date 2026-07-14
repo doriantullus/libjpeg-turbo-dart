@@ -48,8 +48,12 @@ import '../tool/tran.dart' as tran_tool;
 
 bool _haveTool(String name) {
   try {
-    Process.runSync(name, ['-version'], stdoutEncoding: null,
-        stderrEncoding: null);
+    Process.runSync(
+      name,
+      ['-version'],
+      stdoutEncoding: null,
+      stderrEncoding: null,
+    );
     return true;
   } on ProcessException {
     return false;
@@ -171,12 +175,16 @@ typedef _Pnm = ({int w, int h, int ncomp, int maxval, Uint16List samples});
 _Pnm _parsePnm(Uint8List bytes) {
   int pos = 0;
   String token() {
-    while (bytes[pos] == 0x20 || bytes[pos] == 0x0A || bytes[pos] == 0x0D ||
+    while (bytes[pos] == 0x20 ||
+        bytes[pos] == 0x0A ||
+        bytes[pos] == 0x0D ||
         bytes[pos] == 0x09) {
       pos++;
     }
     final start = pos;
-    while (bytes[pos] != 0x20 && bytes[pos] != 0x0A && bytes[pos] != 0x0D &&
+    while (bytes[pos] != 0x20 &&
+        bytes[pos] != 0x0A &&
+        bytes[pos] != 0x0D &&
         bytes[pos] != 0x09) {
       pos++;
     }
@@ -215,8 +223,7 @@ Uint8List _expectedExtDump(String refPnmPath, String space) {
   final header = ascii.encode('RAW ${pnm.w} ${pnm.h} $ps ${pnm.maxval}\n');
   final bytesPerSample = pnm.maxval > 255 ? 2 : 1;
   final npix = pnm.w * pnm.h;
-  final body = Uint8List(
-      is565 ? npix * 2 : npix * ps * bytesPerSample);
+  final body = Uint8List(is565 ? npix * 2 : npix * ps * bytesPerSample);
   int op = 0;
   for (int i = 0; i < npix; i++) {
     final int r = pnm.samples[i * pnm.ncomp];
@@ -252,8 +259,13 @@ Uint8List _expectedExtDump(String refPnmPath, String space) {
 /// Encode a PPM through the library with extended-layout input rows.
 /// The alpha/X slots are filled with rotating garbage — the encoder must
 /// ignore them.  [target]: 'ycc' (default), 'gray', or 'rgb'.
-Uint8List _encodeExtFromPpm(String ppmPath, String space,
-    {String target = 'ycc', int quality = 85, int precision = 8}) {
+Uint8List _encodeExtFromPpm(
+  String ppmPath,
+  String space, {
+  String target = 'ycc',
+  int quality = 85,
+  int precision = 8,
+}) {
   final (cs, ps, rOff, gOff, bOff, aOff) = _extLayouts[space]!;
   final pnm = _parsePnm(File(ppmPath).readAsBytesSync());
 
@@ -338,8 +350,11 @@ const List<(String, String, List<String>)> _corpus = [
   ('smoothprog', 'img.ppm', ['-smooth', '15', '-progressive']),
   // 12-bit lossy (cjpeg/djpeg -precision 12; 2-byte big-endian PNM).
   ('p12_q85', 'img12L.ppm', ['-quality', '85', '-precision', '12']),
-  ('p12_444', 'img12L.ppm',
-      ['-quality', '95', '-sample', '1x1', '-precision', '12']),
+  (
+    'p12_444',
+    'img12L.ppm',
+    ['-quality', '95', '-sample', '1x1', '-precision', '12'],
+  ),
   ('p12_422', 'img12L.ppm', ['-sample', '2x1', '-precision', '12']),
   ('p12_gray', 'gray12.pgm', ['-precision', '12']),
   ('p12_prog', 'img12L.ppm', ['-progressive', '-precision', '12']),
@@ -398,8 +413,11 @@ const List<(String, String, List<String>)> _transformCases = [
 
 void main() {
   if (!_haveTools) {
-    test('native cross-validation batteries', () {},
-        skip: 'djpeg/cjpeg/jpegtran not found on PATH');
+    test(
+      'native cross-validation batteries',
+      () {},
+      skip: 'djpeg/cjpeg/jpegtran not found on PATH',
+    );
     return;
   }
 
@@ -432,11 +450,15 @@ void main() {
     // Truncated and corrupt variants (deterministic).
     final base = File(_p('base420.jpg')).readAsBytesSync();
     final prog = File(_p('prog.jpg')).readAsBytesSync();
-    File(_p('trunc_base.jpg')).writeAsBytesSync(base.sublist(0, base.length ~/ 2));
-    File(_p('trunc_prog30.jpg'))
-        .writeAsBytesSync(prog.sublist(0, (prog.length * 3) ~/ 10));
-    File(_p('trunc_prog70.jpg'))
-        .writeAsBytesSync(prog.sublist(0, (prog.length * 7) ~/ 10));
+    File(
+      _p('trunc_base.jpg'),
+    ).writeAsBytesSync(base.sublist(0, base.length ~/ 2));
+    File(
+      _p('trunc_prog30.jpg'),
+    ).writeAsBytesSync(prog.sublist(0, (prog.length * 3) ~/ 10));
+    File(
+      _p('trunc_prog70.jpg'),
+    ).writeAsBytesSync(prog.sublist(0, (prog.length * 7) ~/ 10));
     final corrupt = Uint8List.fromList(prog);
     corrupt[(corrupt.length * 6) ~/ 10] ^= 0x55;
     File(_p('corrupt.jpg')).writeAsBytesSync(corrupt);
@@ -444,8 +466,12 @@ void main() {
     // djpeg references + one batched run of the library decoder.
     final manifest = StringBuffer();
     for (final (name, jpg, mode, flags) in _decodeCases()) {
-      _run('djpeg', [...flags, '-outfile', _p('ref_$name.pnm'), _p(jpg)],
-          allowFail: true); // truncated/corrupt exit nonzero, output is kept
+      _run('djpeg', [
+        ...flags,
+        '-outfile',
+        _p('ref_$name.pnm'),
+        _p(jpg),
+      ], allowFail: true); // truncated/corrupt exit nonzero, output is kept
       manifest.writeln('${_p('out_$name.pnm')} $mode ${_p(jpg)}');
     }
     File(_p('manifest.txt')).writeAsStringSync(manifest.toString());
@@ -479,16 +505,29 @@ void main() {
       icc[i] = (rng >> 16) & 0xFF;
     }
     File(_p('icc.bin')).writeAsBytesSync(icc);
-    _run('jpegtran',
-        ['-icc', _p('icc.bin'), '-outfile', _p('icc.jpg'), _p('base420.jpg')]);
+    _run('jpegtran', [
+      '-icc',
+      _p('icc.bin'),
+      '-outfile',
+      _p('icc.jpg'),
+      _p('base420.jpg'),
+    ]);
 
-    final probe = Process.runSync('jpegtran',
-        ['-roll', '+1+1', '-outfile', _p('rollprobe.jpg'), _p('base420.jpg')]);
+    final probe = Process.runSync('jpegtran', [
+      '-roll',
+      '+1+1',
+      '-outfile',
+      _p('rollprobe.jpg'),
+      _p('base420.jpg'),
+    ]);
     haveRoll = probe.exitCode == 0;
 
     final precProbe = Process.runSync('djpeg', [
-      '-precision', '12',
-      '-outfile', _p('precprobe.pnm'), _p('base420.jpg'),
+      '-precision',
+      '12',
+      '-outfile',
+      _p('precprobe.pnm'),
+      _p('base420.jpg'),
     ]);
     haveDjpegPrecision = precProbe.exitCode == 0;
   });
@@ -515,11 +554,19 @@ void main() {
     for (final (name, flags, quantArgs) in [
       ('quant256_2pass', ['-colors', '256'], ['256']),
       ('quant256_1pass', ['-colors', '256', '-onepass'], ['256', 'onepass']),
-      ('quant16_nodither', ['-colors', '16', '-dither', 'none'],
-          ['16', 'none']),
+      (
+        'quant16_nodither',
+        ['-colors', '16', '-dither', 'none'],
+        ['16', 'none'],
+      ),
     ]) {
       test(name, () {
-        _run('djpeg', [...flags, '-outfile', _p('ref_$name.ppm'), _p('base420.jpg')]);
+        _run('djpeg', [
+          ...flags,
+          '-outfile',
+          _p('ref_$name.ppm'),
+          _p('base420.jpg'),
+        ]);
         dec_quant.main([_p('base420.jpg'), _p('out_$name.ppm'), ...quantArgs]);
         _expectFilesEqual(_p('ref_$name.ppm'), _p('out_$name.ppm'));
       });
@@ -532,8 +579,12 @@ void main() {
       ('quant32_p12_1pass', ['-colors', '32', '-onepass'], ['32', 'onepass']),
     ]) {
       test(name, () {
-        _run('djpeg',
-            [...flags, '-outfile', _p('ref_$name.ppm'), _p('p12_q85.jpg')]);
+        _run('djpeg', [
+          ...flags,
+          '-outfile',
+          _p('ref_$name.ppm'),
+          _p('p12_q85.jpg'),
+        ]);
         dec_quant.main([_p('p12_q85.jpg'), _p('out_$name.ppm'), ...quantArgs]);
         _expectFilesEqual(_p('ref_$name.ppm'), _p('out_$name.ppm'));
       });
@@ -549,14 +600,22 @@ void main() {
         return;
       }
       _run('djpeg', [
-        '-precision', '12',
-        '-outfile', _p('ref_shadow12_base420.pnm'), _p('base420.jpg'),
+        '-precision',
+        '12',
+        '-outfile',
+        _p('ref_shadow12_base420.pnm'),
+        _p('base420.jpg'),
       ]);
       dec16_tool.main([
-        _p('base420.jpg'), _p('out_shadow12_base420.pnm'), '-precision', '12',
+        _p('base420.jpg'),
+        _p('out_shadow12_base420.pnm'),
+        '-precision',
+        '12',
       ]);
       _expectFilesEqual(
-          _p('ref_shadow12_base420.pnm'), _p('out_shadow12_base420.pnm'));
+        _p('ref_shadow12_base420.pnm'),
+        _p('out_shadow12_base420.pnm'),
+      );
     });
 
     // External colormap quantization (djpeg -map): the PPM's unique pixels
@@ -574,13 +633,22 @@ void main() {
       ('extmap_gray', 'gray.jpg', 'cmap32.ppm', <String>[]),
     ]) {
       test(name, () {
-        final dflags =
-            extra.isEmpty ? <String>[] : ['-dither', extra.first];
+        final dflags = extra.isEmpty ? <String>[] : ['-dither', extra.first];
         _run('djpeg', [
-          '-map', _p(map), ...dflags,
-          '-outfile', _p('ref_$name.pnm'), _p(jpg),
+          '-map',
+          _p(map),
+          ...dflags,
+          '-outfile',
+          _p('ref_$name.pnm'),
+          _p(jpg),
         ]);
-        dec_quant.main([_p(jpg), _p('out_$name.pnm'), 'map', _p(map), ...extra]);
+        dec_quant.main([
+          _p(jpg),
+          _p('out_$name.pnm'),
+          'map',
+          _p(map),
+          ...extra,
+        ]);
         _expectFilesEqual(_p('ref_$name.pnm'), _p('out_$name.pnm'));
       });
     }
@@ -615,8 +683,11 @@ void main() {
       ('skipns420even', 'base420.jpg', ['-nosmooth', '-skip', '4,59']),
       ('skipodd', 'odd.jpg', ['-skip', '5,27']),
       ('skipscale', 'base420.jpg', ['-scale', '4/8', '-skip', '3,10']),
-      ('skipquant', 'base420.jpg',
-          ['-colors', '32', '-onepass', '-skip', '5,59']),
+      (
+        'skipquant',
+        'base420.jpg',
+        ['-colors', '32', '-onepass', '-skip', '5,59'],
+      ),
       ('crop420_al', 'base420.jpg', ['-crop', '32x32+16+16']),
       ('crop420_na', 'base420.jpg', ['-crop', '30x30+7+9']),
       ('crop420_y0', 'base420.jpg', ['-crop', '40x20+5+0']),
@@ -630,14 +701,16 @@ void main() {
       ('cropns', 'base420.jpg', ['-nosmooth', '-crop', '32x16+16+16']),
       ('cropodd', 'odd.jpg', ['-crop', '23x19+11+6']),
       ('cropscale', 'base420.jpg', ['-scale', '4/8', '-crop', '20x20+3+2']),
-      ('cropquant', 'base420.jpg',
-          ['-colors', '32', '-onepass', '-crop', '30x30+7+9']),
+      (
+        'cropquant',
+        'base420.jpg',
+        ['-colors', '32', '-onepass', '-crop', '30x30+7+9'],
+      ),
       ('skip_p12', 'p12_q85.jpg', ['-skip', '5,59']),
       ('crop_p12', 'p12_q85.jpg', ['-crop', '30x30+7+9']),
     ]) {
       test(name, () {
-        _run('djpeg',
-            [...flags, '-outfile', _p('ref_$name.pnm'), _p(jpg)]);
+        _run('djpeg', [...flags, '-outfile', _p('ref_$name.pnm'), _p(jpg)]);
         dec_partial.main([_p(jpg), _p('out_$name.pnm'), ...flags]);
         _expectFilesEqual(_p('ref_$name.pnm'), _p('out_$name.pnm'));
       });
@@ -666,23 +739,25 @@ void main() {
     setUpAll(() {
       File(_p('seq_split.scans')).writeAsStringSync('0;\n1;\n2;\n');
       File(_p('prog_wiz.scans')).writeAsStringSync(
-          '# wizard-style progressive: spectral selection + successive\n'
-          '# approximation, with commas/dashes as separators\n'
-          '0,1,2: 0-0,   0, 1 ;\n'
-          '0:     1-2,   0, 2 ;\n'
-          '0:     3-5,   0, 2 ;\n'
-          '1:     1-63,  0, 1 ;\n'
-          '2:     1-63,  0, 1 ;\n'
-          '0:     6-9,   0, 2 ;\n'
-          '0:     10-63, 0, 2 ;\n'
-          '0:     1-63,  2, 1 ;\n'
-          '0:     1-63,  1, 0 ;\n'
-          '1:     1-63,  1, 0 ;\n'
-          '2:     1-63,  1, 0 ;\n'
-          '0,1,2: 0-0,   1, 0 ;\n');
+        '# wizard-style progressive: spectral selection + successive\n'
+        '# approximation, with commas/dashes as separators\n'
+        '0,1,2: 0-0,   0, 1 ;\n'
+        '0:     1-2,   0, 2 ;\n'
+        '0:     3-5,   0, 2 ;\n'
+        '1:     1-63,  0, 1 ;\n'
+        '2:     1-63,  0, 1 ;\n'
+        '0:     6-9,   0, 2 ;\n'
+        '0:     10-63, 0, 2 ;\n'
+        '0:     1-63,  2, 1 ;\n'
+        '0:     1-63,  1, 0 ;\n'
+        '1:     1-63,  1, 0 ;\n'
+        '2:     1-63,  1, 0 ;\n'
+        '0,1,2: 0-0,   1, 0 ;\n',
+      );
       File(_p('ll_split.scans')).writeAsStringSync(
-          '# lossless: one scan per component, predictor 1, Pt 0\n'
-          '0: 1 0 0 0;\n1: 1 0 0 0;\n2: 1 0 0 0;\n');
+        '# lossless: one scan per component, predictor 1, Pt 0\n'
+        '0: 1 0 0 0;\n1: 1 0 0 0;\n2: 1 0 0 0;\n',
+      );
     });
 
     for (final (name, input, script, flags) in [
@@ -692,19 +767,26 @@ void main() {
       ('scans_seq_arith', 'img.ppm', 'seq_split.scans', ['-arithmetic']),
       ('scans_wiz', 'img.ppm', 'prog_wiz.scans', <String>[]),
       ('scans_wiz_arith', 'img.ppm', 'prog_wiz.scans', ['-arithmetic']),
-      ('scans_wiz_p12', 'img12L.ppm', 'prog_wiz.scans',
-          ['-precision', '12']),
-      ('scans_seq_p12', 'img12L.ppm', 'seq_split.scans',
-          ['-precision', '12']),
+      ('scans_wiz_p12', 'img12L.ppm', 'prog_wiz.scans', ['-precision', '12']),
+      ('scans_seq_p12', 'img12L.ppm', 'seq_split.scans', ['-precision', '12']),
       ('scans_ll', 'img.ppm', 'll_split.scans', ['-lossless', '4']),
     ]) {
       test(name, () {
         _run('cjpeg', [
-          ...flags, '-scans', _p(script),
-          '-outfile', _p('$name.jpg'), _p(input),
+          ...flags,
+          '-scans',
+          _p(script),
+          '-outfile',
+          _p('$name.jpg'),
+          _p(input),
         ]);
-        enc_tool.main(
-            [_p(input), _p('enc_$name.jpg'), ...flags, '-scans', _p(script)]);
+        enc_tool.main([
+          _p(input),
+          _p('enc_$name.jpg'),
+          ...flags,
+          '-scans',
+          _p(script),
+        ]);
         _expectFilesEqual(_p('$name.jpg'), _p('enc_$name.jpg'));
         // Decode side: multi-scan sequential / custom progressive decode.
         _run('djpeg', ['-outfile', _p('ref_$name.pnm'), _p('$name.jpg')]);
@@ -749,11 +831,20 @@ void main() {
 
     test('drop', () {
       _run('jpegtran', [
-        '-drop', '+16+16', _p('odd.jpg'),
-        '-outfile', _p('jt_drop.jpg'), _p('base420.jpg'),
+        '-drop',
+        '+16+16',
+        _p('odd.jpg'),
+        '-outfile',
+        _p('jt_drop.jpg'),
+        _p('base420.jpg'),
       ]);
-      tran_tool.main(
-          [_p('base420.jpg'), _p('dt_drop.jpg'), '-drop', '+16+16', _p('odd.jpg')]);
+      tran_tool.main([
+        _p('base420.jpg'),
+        _p('dt_drop.jpg'),
+        '-drop',
+        '+16+16',
+        _p('odd.jpg'),
+      ]);
       _expectFilesEqual(_p('jt_drop.jpg'), _p('dt_drop.jpg'));
     });
 
@@ -763,11 +854,13 @@ void main() {
         return;
       }
       _run('jpegtran', [
-        '-roll', '+24+9',
-        '-outfile', _p('jt_roll.jpg'), _p('base420.jpg'),
+        '-roll',
+        '+24+9',
+        '-outfile',
+        _p('jt_roll.jpg'),
+        _p('base420.jpg'),
       ]);
-      tran_tool.main(
-          [_p('base420.jpg'), _p('dt_roll.jpg'), '-roll', '+24+9']);
+      tran_tool.main([_p('base420.jpg'), _p('dt_roll.jpg'), '-roll', '+24+9']);
       _expectFilesEqual(_p('jt_roll.jpg'), _p('dt_roll.jpg'));
     });
   });
@@ -801,8 +894,7 @@ void main() {
       test(name, () {
         final odd = name.contains('odd');
         final dims = odd ? ['61', '45'] : ['96', '112'];
-        cmyk_tool.main(
-            ['enc', _p('$name.jpg'), ...dims, '41', ...extra]);
+        cmyk_tool.main(['enc', _p('$name.jpg'), ...dims, '41', ...extra]);
         _run('djpeg', ['-outfile', _p('ref_$name.ppm'), _p('$name.jpg')]);
         cmyk_tool.main(['decppm', _p('$name.jpg'), _p('out_$name.ppm')]);
         _expectFilesEqual(_p('ref_$name.ppm'), _p('out_$name.ppm'));
@@ -811,24 +903,29 @@ void main() {
 
     test('ycck_odd', () {
       cmyk_tool.main(['enc', _p('ycck_odd.jpg'), '61', '45', '43', 'ycck']);
-      _run('djpeg',
-          ['-outfile', _p('ref_ycck_odd.ppm'), _p('ycck_odd.jpg')]);
-      cmyk_tool.main(
-          ['decppm', _p('ycck_odd.jpg'), _p('out_ycck_odd.ppm')]);
+      _run('djpeg', ['-outfile', _p('ref_ycck_odd.ppm'), _p('ycck_odd.jpg')]);
+      cmyk_tool.main(['decppm', _p('ycck_odd.jpg'), _p('out_ycck_odd.ppm')]);
       _expectFilesEqual(_p('ref_ycck_odd.ppm'), _p('out_ycck_odd.ppm'));
     });
 
     test('transforms of 4-component files (byte-identical vs jpegtran)', () {
       cmyk_tool.main(['enc', _p('ycck_t.jpg'), '96', '112', '41', 'ycck']);
-      _run('jpegtran',
-          ['-rotate', '90', '-outfile', _p('jt_ycck.jpg'), _p('ycck_t.jpg')]);
+      _run('jpegtran', [
+        '-rotate',
+        '90',
+        '-outfile',
+        _p('jt_ycck.jpg'),
+        _p('ycck_t.jpg'),
+      ]);
       tran_tool.main([_p('ycck_t.jpg'), _p('dt_ycck.jpg'), '-rotate', '90']);
       _expectFilesEqual(_p('jt_ycck.jpg'), _p('dt_ycck.jpg'));
       _run('jpegtran', [
-        '-progressive', '-outfile', _p('jt_cmyk_pr.jpg'), _p('ycck_t.jpg'),
+        '-progressive',
+        '-outfile',
+        _p('jt_cmyk_pr.jpg'),
+        _p('ycck_t.jpg'),
       ]);
-      tran_tool.main(
-          [_p('ycck_t.jpg'), _p('dt_cmyk_pr.jpg'), '-progressive']);
+      tran_tool.main([_p('ycck_t.jpg'), _p('dt_cmyk_pr.jpg'), '-progressive']);
       _expectFilesEqual(_p('jt_cmyk_pr.jpg'), _p('dt_cmyk_pr.jpg'));
     });
   });
@@ -848,56 +945,97 @@ void main() {
     // battery.  Merged-path cases (nosmooth) pin the jdmrgext.c/jdmrg565.c
     // ports against djpeg -nosmooth references — jdmerge.dart previously
     // routed every extended format through the plain-RGB routine.
-    void expectExtDecode(String name, String jpg, String refPnm, String space,
-        List<String> extra) {
+    void expectExtDecode(
+      String name,
+      String jpg,
+      String refPnm,
+      String space,
+      List<String> extra,
+    ) {
       ext_tool.main(['dec', _p(jpg), _p('ext_$name.raw'), space, ...extra]);
-      _expectBytesEqual(_expectedExtDump(_p(refPnm), space),
-          File(_p('ext_$name.raw')).readAsBytesSync(), 'ext_$name');
+      _expectBytesEqual(
+        _expectedExtDump(_p(refPnm), space),
+        File(_p('ext_$name.raw')).readAsBytesSync(),
+        'ext_$name',
+      );
     }
 
     // Fancy upsampling (plain upsampler + jdcolor converters), 420 source.
     for (final space in [..._extLayouts.keys, 'rgb565']) {
       test('fancy420_$space', () {
-        expectExtDecode('f420_$space', 'base420.jpg', 'ref_base420.pnm',
-            space, space == 'rgb565' ? ['dither', 'none'] : []);
+        expectExtDecode(
+          'f420_$space',
+          'base420.jpg',
+          'ref_base420.pnm',
+          space,
+          space == 'rgb565' ? ['dither', 'none'] : [],
+        );
       });
     }
 
     // Merged upsampling (h2v2 with spare row, h2v1), even and odd dims.
     for (final space in ['extrgb', 'extbgra', 'extxrgb', 'extabgr', 'rgb565']) {
       test('merged420_$space', () {
-        expectExtDecode('m420_$space', 'base420.jpg', 'ref_ns_base.pnm',
-            space, ['nosmooth', if (space == 'rgb565') ...['dither', 'none']]);
+        expectExtDecode(
+          'm420_$space',
+          'base420.jpg',
+          'ref_ns_base.pnm',
+          space,
+          [
+            'nosmooth',
+            if (space == 'rgb565') ...['dither', 'none'],
+          ],
+        );
       });
     }
     for (final space in ['extbgr', 'extrgba', 'rgb565']) {
       test('merged422_$space', () {
-        expectExtDecode('m422_$space', 'base422.jpg', 'ref_ns_422.pnm',
-            space, ['nosmooth', if (space == 'rgb565') ...['dither', 'none']]);
+        expectExtDecode('m422_$space', 'base422.jpg', 'ref_ns_422.pnm', space, [
+          'nosmooth',
+          if (space == 'rgb565') ...['dither', 'none'],
+        ]);
       });
     }
     test('merged_odd_dims', () {
-      _run('djpeg',
-          ['-nosmooth', '-outfile', _p('ref_ns_odd.pnm'), _p('odd.jpg')]);
-      expectExtDecode('modd_extbgra', 'odd.jpg', 'ref_ns_odd.pnm', 'extbgra',
-          ['nosmooth']);
-      expectExtDecode('modd_rgb565', 'odd.jpg', 'ref_ns_odd.pnm', 'rgb565',
-          ['nosmooth', 'dither', 'none']);
+      _run('djpeg', [
+        '-nosmooth',
+        '-outfile',
+        _p('ref_ns_odd.pnm'),
+        _p('odd.jpg'),
+      ]);
+      expectExtDecode('modd_extbgra', 'odd.jpg', 'ref_ns_odd.pnm', 'extbgra', [
+        'nosmooth',
+      ]);
+      expectExtDecode('modd_rgb565', 'odd.jpg', 'ref_ns_odd.pnm', 'rgb565', [
+        'nosmooth',
+        'dither',
+        'none',
+      ]);
     });
 
     // Grayscale and RGB JPEG sources (gray->ext and rgb->ext converters).
     for (final space in ['extrgba', 'extbgr', 'rgb565']) {
       test('graysrc_$space', () {
-        expectExtDecode('gray_$space', 'gray.jpg', 'ref_gray.pnm', space,
-            space == 'rgb565' ? ['dither', 'none'] : []);
+        expectExtDecode(
+          'gray_$space',
+          'gray.jpg',
+          'ref_gray.pnm',
+          space,
+          space == 'rgb565' ? ['dither', 'none'] : [],
+        );
       });
     }
     test('rgbsrc', () {
       _run('cjpeg', ['-rgb', '-outfile', _p('rgbsrc.jpg'), _p('img.ppm')]);
       _run('djpeg', ['-outfile', _p('ref_rgbsrc.pnm'), _p('rgbsrc.jpg')]);
       for (final space in ['extbgrx', 'extargb', 'rgb565']) {
-        expectExtDecode('rgbsrc_$space', 'rgbsrc.jpg', 'ref_rgbsrc.pnm',
-            space, space == 'rgb565' ? ['dither', 'none'] : []);
+        expectExtDecode(
+          'rgbsrc_$space',
+          'rgbsrc.jpg',
+          'ref_rgbsrc.pnm',
+          space,
+          space == 'rgb565' ? ['dither', 'none'] : [],
+        );
       }
     });
 
@@ -905,13 +1043,23 @@ void main() {
     // 4095 alpha/X fill.
     for (final space in ['extrgb', 'extbgra']) {
       test('p12_fancy_$space', () {
-        expectExtDecode('p12f_$space', 'p12_q85.jpg', 'ref_p12_q85.pnm',
-            space, []);
+        expectExtDecode(
+          'p12f_$space',
+          'p12_q85.jpg',
+          'ref_p12_q85.pnm',
+          space,
+          [],
+        );
       });
     }
     test('p12_merged_extbgra', () {
-      expectExtDecode('p12m_extbgra', 'p12_q85.jpg', 'ref_ns_p12.pnm',
-          'extbgra', ['nosmooth']);
+      expectExtDecode(
+        'p12m_extbgra',
+        'p12_q85.jpg',
+        'ref_ns_p12.pnm',
+        'extbgra',
+        ['nosmooth'],
+      );
     });
 
     // Encode from extended-layout input: identical R/G/B with garbage in
@@ -919,29 +1067,45 @@ void main() {
     // the plain-RGB equivalent.
     for (final space in _extLayouts.keys) {
       test('enc_$space', () {
-        _expectBytesEqual(File(_p('base420.jpg')).readAsBytesSync(),
-            _encodeExtFromPpm(_p('img.ppm'), space), 'enc_$space');
+        _expectBytesEqual(
+          File(_p('base420.jpg')).readAsBytesSync(),
+          _encodeExtFromPpm(_p('img.ppm'), space),
+          'enc_$space',
+        );
       });
     }
     test('enc_gray_target', () {
-      _run('cjpeg',
-          ['-grayscale', '-outfile', _p('cjgray.jpg'), _p('img.ppm')]);
-      _expectBytesEqual(File(_p('cjgray.jpg')).readAsBytesSync(),
-          _encodeExtFromPpm(_p('img.ppm'), 'extbgra',
-              target: 'gray', quality: 75),
-          'enc_gray_target');
+      _run('cjpeg', [
+        '-grayscale',
+        '-outfile',
+        _p('cjgray.jpg'),
+        _p('img.ppm'),
+      ]);
+      _expectBytesEqual(
+        File(_p('cjgray.jpg')).readAsBytesSync(),
+        _encodeExtFromPpm(
+          _p('img.ppm'),
+          'extbgra',
+          target: 'gray',
+          quality: 75,
+        ),
+        'enc_gray_target',
+      );
     });
     test('enc_rgb_target', () {
       _run('cjpeg', ['-rgb', '-outfile', _p('cjrgb.jpg'), _p('img.ppm')]);
-      _expectBytesEqual(File(_p('cjrgb.jpg')).readAsBytesSync(),
-          _encodeExtFromPpm(_p('img.ppm'), 'extxbgr',
-              target: 'rgb', quality: 75),
-          'enc_rgb_target');
+      _expectBytesEqual(
+        File(_p('cjrgb.jpg')).readAsBytesSync(),
+        _encodeExtFromPpm(_p('img.ppm'), 'extxbgr', target: 'rgb', quality: 75),
+        'enc_rgb_target',
+      );
     });
     test('enc_p12_extbgra', () {
-      _expectBytesEqual(File(_p('p12_q85.jpg')).readAsBytesSync(),
-          _encodeExtFromPpm(_p('img12L.ppm'), 'extbgra', precision: 12),
-          'enc_p12_extbgra');
+      _expectBytesEqual(
+        File(_p('p12_q85.jpg')).readAsBytesSync(),
+        _encodeExtFromPpm(_p('img12L.ppm'), 'extbgra', precision: 12),
+        'enc_p12_extbgra',
+      );
     });
   });
 
@@ -964,13 +1128,24 @@ void main() {
         dec_buf.main([_p('$name.jpg'), _p('bufinc_$name'), '-inc']);
         for (int p = 1; p <= scans; p++) {
           final pp = p.toString().padLeft(2, '0');
-          expect(File(_p('buf_${name}_p$pp.pnm')).existsSync(), isTrue,
-              reason: 'missing output pass $p');
-          expect(File(_p('bufinc_${name}_p$pp.pnm')).existsSync(), isTrue,
-              reason: 'missing incremental output pass $p');
+          expect(
+            File(_p('buf_${name}_p$pp.pnm')).existsSync(),
+            isTrue,
+            reason: 'missing output pass $p',
+          );
+          expect(
+            File(_p('bufinc_${name}_p$pp.pnm')).existsSync(),
+            isTrue,
+            reason: 'missing incremental output pass $p',
+          );
         }
-        expect(File(_p('buf_${name}_p${(scans + 1).toString().padLeft(2, '0')}.pnm')).existsSync(),
-            isFalse, reason: 'unexpected extra output pass');
+        expect(
+          File(
+            _p('buf_${name}_p${(scans + 1).toString().padLeft(2, '0')}.pnm'),
+          ).existsSync(),
+          isFalse,
+          reason: 'unexpected extra output pass',
+        );
         final last = scans.toString().padLeft(2, '0');
         _expectFilesEqual(_p('ref_$name.pnm'), _p('buf_${name}_p$last.pnm'));
         _expectFilesEqual(_p('ref_$name.pnm'), _p('bufinc_${name}_p$last.pnm'));
@@ -985,10 +1160,17 @@ void main() {
       // external-quant decode with that map — including after swapping
       // maps between passes with jpegNewColormap (which must reset the
       // quantizer's cached inverse colormap).
-      dec_quant.main(
-          [_p('base420.jpg'), _p('nc_plain32.ppm'), 'map', _p('cmap32.ppm')]);
       dec_quant.main([
-        _p('base420.jpg'), _p('nc_plain256.ppm'), 'map', _p('cmap256.ppm'),
+        _p('base420.jpg'),
+        _p('nc_plain32.ppm'),
+        'map',
+        _p('cmap32.ppm'),
+      ]);
+      dec_quant.main([
+        _p('base420.jpg'),
+        _p('nc_plain256.ppm'),
+        'map',
+        _p('cmap256.ppm'),
       ]);
 
       final jpeg = File(_p('base420.jpg')).readAsBytesSync();
@@ -999,8 +1181,7 @@ void main() {
       jpegReadHeader(cinfo, true);
       cinfo.bufferedImage = true;
       cinfo.quantizeColors = true;
-      dec_quant.readColorMap(
-          cinfo, File(_p('cmap32.ppm')).readAsBytesSync());
+      dec_quant.readColorMap(cinfo, File(_p('cmap32.ppm')).readAsBytesSync());
       expect(jpegStartDecompress(cinfo), isTrue);
 
       Uint8List renderPass() {
@@ -1025,8 +1206,7 @@ void main() {
       final pass1 = renderPass();
       expect(jpegFinishOutput(cinfo), isTrue);
 
-      dec_quant.readColorMap(
-          cinfo, File(_p('cmap256.ppm')).readAsBytesSync());
+      dec_quant.readColorMap(cinfo, File(_p('cmap256.ppm')).readAsBytesSync());
       jpegNewColormap(cinfo);
       expect(jpegStartOutput(cinfo, 1), isTrue);
       final pass2 = renderPass();
@@ -1067,11 +1247,13 @@ void main() {
     ]) {
       test('${name}_chunk$chunk', () {
         final rc = dec_stream.runMain([
-          _p('$name.jpg'), _p('st_${name}_c$chunk.pnm'), '-chunk', '$chunk',
+          _p('$name.jpg'),
+          _p('st_${name}_c$chunk.pnm'),
+          '-chunk',
+          '$chunk',
         ]);
         expect(rc, 0);
-        _expectFilesEqual(
-            _p('ref_$name.pnm'), _p('st_${name}_c$chunk.pnm'));
+        _expectFilesEqual(_p('ref_$name.pnm'), _p('st_${name}_c$chunk.pnm'));
       });
     }
 
@@ -1080,8 +1262,12 @@ void main() {
       // like a mem-src decode of a truncated file of the same prefix.
       final half = File(_p('base420.jpg')).lengthSync() ~/ 2;
       final rc = dec_stream.runMain([
-        _p('base420.jpg'), _p('st_trunc.pnm'),
-        '-chunk', '11', '-limit', '$half',
+        _p('base420.jpg'),
+        _p('st_trunc.pnm'),
+        '-chunk',
+        '11',
+        '-limit',
+        '$half',
       ]);
       expect(rc, 0);
       _expectFilesEqual(_p('ref_trunc_base.pnm'), _p('st_trunc.pnm'));
@@ -1091,24 +1277,37 @@ void main() {
       // Compare each schedule against its mem-src counterpart from the
       // buffered-image battery (absorb-all and incremental render
       // intermediate passes differently, so they are separate references).
-      final rc = dec_stream.runMain(
-          [_p('prog.jpg'), _p('st_buf'), '-bufimage', '-chunk', '17']);
+      final rc = dec_stream.runMain([
+        _p('prog.jpg'),
+        _p('st_buf'),
+        '-bufimage',
+        '-chunk',
+        '17',
+      ]);
       expect(rc, 0);
-      final rc2 = dec_stream.runMain(
-          [_p('prog.jpg'), _p('st_bufinc'), '-bufinc', '-chunk', '17']);
+      final rc2 = dec_stream.runMain([
+        _p('prog.jpg'),
+        _p('st_bufinc'),
+        '-bufinc',
+        '-chunk',
+        '17',
+      ]);
       expect(rc2, 0);
       for (int p = 1; p <= 10; p++) {
         final pp = p.toString().padLeft(2, '0');
         _expectFilesEqual(_p('buf_prog_p$pp.pnm'), _p('st_buf_p$pp.pnm'));
-        _expectFilesEqual(
-            _p('bufinc_prog_p$pp.pnm'), _p('st_bufinc_p$pp.pnm'));
+        _expectFilesEqual(_p('bufinc_prog_p$pp.pnm'), _p('st_bufinc_p$pp.pnm'));
       }
     });
 
     test('arithmetic cannot suspend (C parity)', () {
       // jdarith.c has no suspension support: ERREXIT(JERR_CANT_SUSPEND).
-      final rc = dec_stream.runMain(
-          [_p('arith.jpg'), _p('st_arith.pnm'), '-chunk', '64']);
+      final rc = dec_stream.runMain([
+        _p('arith.jpg'),
+        _p('st_arith.pnm'),
+        '-chunk',
+        '64',
+      ]);
       expect(rc, 3);
     });
 
@@ -1119,8 +1318,12 @@ void main() {
       final rcMem = icc_tool.runMain([_p('icc.jpg'), _p('icc_mem.bin')]);
       expect(rcMem, 0);
       _expectFilesEqual(_p('icc.bin'), _p('icc_mem.bin'));
-      final rcSt =
-          icc_tool.runMain([_p('icc.jpg'), _p('icc_st.bin'), '-chunk', '1']);
+      final rcSt = icc_tool.runMain([
+        _p('icc.jpg'),
+        _p('icc_st.bin'),
+        '-chunk',
+        '1',
+      ]);
       expect(rcSt, 0);
       _expectFilesEqual(_p('icc.bin'), _p('icc_st.bin'));
     });

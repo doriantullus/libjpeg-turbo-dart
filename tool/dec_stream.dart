@@ -21,8 +21,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
-import 'package:libjpeg_turbo_dart/src/jdapimin.dart'
-    show jpegCreateDecompress;
+import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
 
 void main(List<String> args) {
   exitCode = runMain(args);
@@ -89,8 +88,9 @@ int runMain(List<String> args) {
     final w = cinfo.outputWidth, h = cinfo.outputHeight;
     final nc = cinfo.outputComponents;
     final maxval = (1 << cinfo.dataPrecision) - 1;
-    final List<int> r =
-        maxval > 255 ? List<int>.filled(w * nc, 0) : Uint8List(w * nc);
+    final List<int> r = maxval > 255
+        ? List<int>.filled(w * nc, 0)
+        : Uint8List(w * nc);
 
     List<int> readPass() {
       final pixels = maxval > 255
@@ -114,7 +114,8 @@ int runMain(List<String> args) {
       // >8-bit data precision (see tool/dec16.dart).
       final f = File(path).openSync(mode: FileMode.write);
       f.writeStringSync(
-          nc == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n');
+        nc == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n',
+      );
       if (maxval > 255) {
         final buf = Uint8List(pixels.length * 2);
         for (int i = 0; i < pixels.length; i++) {

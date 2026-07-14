@@ -42,12 +42,13 @@ class _MyCoefController extends JpegCCoefController {
   /// For single-pass compression, it's sufficient to buffer just one MCU.
   /// In multi-pass modes, this array points to the current MCU's blocks
   /// within the virtual arrays.
-  List<JBlockRow> mcuBuffer =
-      List<JBlockRow>.filled(cMaxBlocksInMcu, []);
+  List<JBlockRow> mcuBuffer = List<JBlockRow>.filled(cMaxBlocksInMcu, []);
 
   /// In multi-pass modes, we need a virtual block array for each component.
-  List<JvirtBarrayPtr?> wholeImage =
-      List<JvirtBarrayPtr?>.filled(maxComponents, null);
+  List<JvirtBarrayPtr?> wholeImage = List<JvirtBarrayPtr?>.filled(
+    maxComponents,
+    null,
+  );
 }
 
 _MyCoefController _getCoef(JpegCompress cinfo) =>
@@ -129,9 +130,11 @@ bool _compressData(JpegCompress cinfo, JSampImage? inputBuf) {
   final lastImcuRow = cinfo.totalImcuRows - 1;
 
   // Loop to write as much as one whole iMCU row
-  for (int yoffset = coef.mcuVertOffset;
-      yoffset < coef.mcuRowsPerImcuRow;
-      yoffset++) {
+  for (
+    int yoffset = coef.mcuVertOffset;
+    yoffset < coef.mcuRowsPerImcuRow;
+    yoffset++
+  ) {
     for (mcuColNum = coef.mcuCtr; mcuColNum <= lastMcuCol; mcuColNum++) {
       // Determine where data comes from in input_buf and do the DCT thing.
       // Each call on forward_DCT processes a horizontal row of DCT blocks
@@ -152,9 +155,15 @@ bool _compressData(JpegCompress cinfo, JSampImage? inputBuf) {
         for (int yindex = 0; yindex < compptr.mcuHeight; yindex++) {
           if (coef.imcuRowNum < lastImcuRow ||
               yoffset + yindex < compptr.lastRowHeight) {
-            cinfo.fdct!.forwardDct!(cinfo, compptr,
-                inputBuf![compptr.componentIndex],
-                coef.mcuBuffer[blkn], ypos, xpos, blockcnt);
+            cinfo.fdct!.forwardDct!(
+              cinfo,
+              compptr,
+              inputBuf![compptr.componentIndex],
+              coef.mcuBuffer[blkn],
+              ypos,
+              xpos,
+              blockcnt,
+            );
             if (blockcnt < compptr.mcuWidth) {
               // Create some dummy blocks at the right edge of the image.
               for (int bi = blockcnt; bi < compptr.mcuWidth; bi++) {
@@ -223,9 +232,12 @@ bool _compressFirstPass(JpegCompress cinfo, JSampImage? inputBuf) {
     final compptr = cinfo.compInfo[ci];
     // Align the virtual buffer for this component.
     final buffer = cinfo.mem!.accessVirtBarray!(
-        cinfo, coef.wholeImage[ci]!,
-        coef.imcuRowNum * compptr.vSampFactor,
-        compptr.vSampFactor, true);
+      cinfo,
+      coef.wholeImage[ci]!,
+      coef.imcuRowNum * compptr.vSampFactor,
+      compptr.vSampFactor,
+      true,
+    );
 
     // Count non-dummy DCT block rows in this iMCU row.
     int blockRows;
@@ -246,9 +258,15 @@ bool _compressFirstPass(JpegCompress cinfo, JSampImage? inputBuf) {
     // Perform DCT for all non-dummy blocks in this iMCU row.
     for (int blockRow = 0; blockRow < blockRows; blockRow++) {
       final thisblockrow = buffer[blockRow];
-      cinfo.fdct!.forwardDct!(cinfo, compptr,
-          inputBuf![ci], thisblockrow,
-          blockRow * dctSize, 0, blocksAcross);
+      cinfo.fdct!.forwardDct!(
+        cinfo,
+        compptr,
+        inputBuf![ci],
+        thisblockrow,
+        blockRow * dctSize,
+        0,
+        blocksAcross,
+      );
       if (ndummy > 0) {
         // Create dummy blocks at the right edge of the image.
         int lastDc = thisblockrow[blocksAcross - 1][0];
@@ -266,9 +284,11 @@ bool _compressFirstPass(JpegCompress cinfo, JSampImage? inputBuf) {
     if (coef.imcuRowNum == lastImcuRow) {
       blocksAcross += ndummy; // include lower right corner
       int mcusAcross = blocksAcross ~/ hSampFactor;
-      for (int blockRow = blockRows;
-          blockRow < compptr.vSampFactor;
-          blockRow++) {
+      for (
+        int blockRow = blockRows;
+        blockRow < compptr.vSampFactor;
+        blockRow++
+      ) {
         final thisblockrow = buffer[blockRow];
         final lastblockrow = buffer[blockRow - 1];
         // Zero the row
@@ -314,25 +334,27 @@ bool _compressOutput(JpegCompress cinfo, JSampImage? inputBuf) {
   final coef = _getCoef(cinfo);
   int mcuColNum; // index of current MCU within row
 
-  List<JBlockArray> buffer =
-      List<JBlockArray>.filled(maxCompsInScan, []);
+  List<JBlockArray> buffer = List<JBlockArray>.filled(maxCompsInScan, []);
 
   // Align the virtual buffers for the components used in this scan.
   for (int ci = 0; ci < cinfo.compsInScan; ci++) {
     final compptr = cinfo.curCompInfo[ci];
     buffer[ci] = cinfo.mem!.accessVirtBarray!(
-        cinfo, coef.wholeImage[compptr.componentIndex]!,
-        coef.imcuRowNum * compptr.vSampFactor,
-        compptr.vSampFactor, false);
+      cinfo,
+      coef.wholeImage[compptr.componentIndex]!,
+      coef.imcuRowNum * compptr.vSampFactor,
+      compptr.vSampFactor,
+      false,
+    );
   }
 
   // Loop to process one whole iMCU row
-  for (int yoffset = coef.mcuVertOffset;
-      yoffset < coef.mcuRowsPerImcuRow;
-      yoffset++) {
-    for (mcuColNum = coef.mcuCtr;
-        mcuColNum < cinfo.mcusPerRow;
-        mcuColNum++) {
+  for (
+    int yoffset = coef.mcuVertOffset;
+    yoffset < coef.mcuRowsPerImcuRow;
+    yoffset++
+  ) {
+    for (mcuColNum = coef.mcuCtr; mcuColNum < cinfo.mcusPerRow; mcuColNum++) {
       // Construct list of pointers to DCT blocks belonging to this MCU
       int blkn = 0; // index of current DCT block within MCU
       for (int ci = 0; ci < cinfo.compsInScan; ci++) {
@@ -340,8 +362,9 @@ bool _compressOutput(JpegCompress cinfo, JSampImage? inputBuf) {
         int startCol = mcuColNum * compptr.mcuWidth;
         for (int yindex = 0; yindex < compptr.mcuHeight; yindex++) {
           for (int xindex = 0; xindex < compptr.mcuWidth; xindex++) {
-            coef.mcuBuffer[blkn] =
-                [buffer[ci][yindex + yoffset][startCol + xindex]];
+            coef.mcuBuffer[blkn] = [
+              buffer[ci][yindex + yoffset][startCol + xindex],
+            ];
             blkn++;
           }
         }
@@ -379,10 +402,13 @@ void jinitCCoefController(JpegCompress cinfo, bool needFullBuffer) {
     for (int ci = 0; ci < cinfo.numComponents; ci++) {
       final compptr = cinfo.compInfo[ci];
       coef.wholeImage[ci] = cinfo.mem!.requestVirtBarray!(
-          cinfo, jpoolImage, false,
-          jroundUp(compptr.widthInBlocks, compptr.hSampFactor),
-          jroundUp(compptr.heightInBlocks, compptr.vSampFactor),
-          compptr.vSampFactor);
+        cinfo,
+        jpoolImage,
+        false,
+        jroundUp(compptr.widthInBlocks, compptr.hSampFactor),
+        jroundUp(compptr.heightInBlocks, compptr.vSampFactor),
+        compptr.vSampFactor,
+      );
     }
   } else {
     // We only need a single-MCU buffer.
@@ -393,7 +419,9 @@ void jinitCCoefController(JpegCompress cinfo, bool needFullBuffer) {
     // reads them back individually via MCU_buffer[blkn + k][0], so the row
     // views must share the underlying block objects.
     final blocks = List<JBlock>.generate(
-        cMaxBlocksInMcu, (_) => Int16List(dctSize2));
+      cMaxBlocksInMcu,
+      (_) => Int16List(dctSize2),
+    );
     for (int i = 0; i < cMaxBlocksInMcu; i++) {
       coef.mcuBuffer[i] = blocks.sublist(i);
     }

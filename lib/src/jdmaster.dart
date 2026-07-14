@@ -227,7 +227,6 @@ void jpegCoreOutputDimensions(JpegDecompress cinfo) {
 
 /// Compute output image dimensions and related values.
 void jpegCalcOutputDimensions(JpegDecompress cinfo) {
-
   // Prevent application from calling me at wrong times
   if (cinfo.globalState != dStateReady) {
     errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
@@ -259,13 +258,13 @@ void jpegCalcOutputDimensions(JpegDecompress cinfo) {
     for (int ci = 0; ci < cinfo.numComponents; ci++) {
       final compptr = cinfo.compInfo[ci];
       compptr.downsampledWidth = jdivRoundUp(
-          cinfo.imageWidth *
-              (compptr.hSampFactor * compptr.dctHScaledSize),
-          cinfo.maxHSampFactor * dctSize);
+        cinfo.imageWidth * (compptr.hSampFactor * compptr.dctHScaledSize),
+        cinfo.maxHSampFactor * dctSize,
+      );
       compptr.downsampledHeight = jdivRoundUp(
-          cinfo.imageHeight *
-              (compptr.vSampFactor * compptr.dctVScaledSize),
-          cinfo.maxVSampFactor * dctSize);
+        cinfo.imageHeight * (compptr.vSampFactor * compptr.dctVScaledSize),
+        cinfo.maxVSampFactor * dctSize,
+      );
     }
   } else {
     // Lossless: hardwire to "no scaling"
@@ -289,8 +288,7 @@ void jpegCalcOutputDimensions(JpegDecompress cinfo) {
     case JColorSpace.extBgra:
     case JColorSpace.extAbgr:
     case JColorSpace.extArgb:
-      cinfo.outColorComponents =
-          rgbPixelSizeTable[cinfo.outColorSpace.index];
+      cinfo.outColorComponents = rgbPixelSizeTable[cinfo.outColorSpace.index];
       break;
     case JColorSpace.yCbCr:
     case JColorSpace.rgb565:
@@ -304,8 +302,7 @@ void jpegCalcOutputDimensions(JpegDecompress cinfo) {
       cinfo.outColorComponents = cinfo.numComponents;
       break;
   }
-  cinfo.outputComponents =
-      cinfo.quantizeColors ? 1 : cinfo.outColorComponents;
+  cinfo.outputComponents = cinfo.quantizeColors ? 1 : cinfo.outColorComponents;
 
   // See if upsampler will want to emit more than one row at a time
   if (_useMergedUpsample(cinfo)) {
@@ -478,8 +475,7 @@ void _masterSelection(JpegDecompress cinfo) {
     jinitLhuffDecoder(cinfo);
 
     // Initialize principal buffer controllers
-    final useCBuffer =
-        cinfo.inputctl!.hasMultipleScans || cinfo.bufferedImage;
+    final useCBuffer = cinfo.inputctl!.hasMultipleScans || cinfo.bufferedImage;
     jinitDDiffController(cinfo, useCBuffer);
   } else {
     // Inverse DCT
@@ -495,8 +491,7 @@ void _masterSelection(JpegDecompress cinfo) {
     }
 
     // Initialize principal buffer controllers
-    final useCBuffer =
-        cinfo.inputctl!.hasMultipleScans || cinfo.bufferedImage;
+    final useCBuffer = cinfo.inputctl!.hasMultipleScans || cinfo.bufferedImage;
     jinitDCoefController(cinfo, useCBuffer);
   }
 
@@ -572,8 +567,10 @@ void prepareForOutputPass(JpegDecompress cinfo) {
       if (cinfo.quantizeColors) {
         cinfo.cquantize!.startPass!(cinfo, cinfo.master!.isDummyPass);
       }
-      cinfo.post!.startPass!(cinfo,
-          cinfo.master!.isDummyPass ? JBufMode.saveAndPass : JBufMode.passThru);
+      cinfo.post!.startPass!(
+        cinfo,
+        cinfo.master!.isDummyPass ? JBufMode.saveAndPass : JBufMode.passThru,
+      );
       cinfo.main!.startPass!(cinfo, JBufMode.passThru);
     }
   }
@@ -582,8 +579,7 @@ void prepareForOutputPass(JpegDecompress cinfo) {
   if (cinfo.progress != null) {
     final prog = cinfo.progress as JpegProgressMgr;
     prog.completedPasses = master.passNumber;
-    prog.totalPasses =
-        master.passNumber + (cinfo.master!.isDummyPass ? 2 : 1);
+    prog.totalPasses = master.passNumber + (cinfo.master!.isDummyPass ? 2 : 1);
     if (cinfo.bufferedImage && !cinfo.inputctl!.eoiReached) {
       prog.totalPasses += cinfo.enable2passQuant ? 2 : 1;
     }
@@ -657,16 +653,22 @@ void jdecompCalcFrameGeometry(JpegDecompress cinfo) {
     compptr.dctVScaledSize = dataUnit;
     // Size in data units
     compptr.widthInBlocks = jdivRoundUp(
-        cinfo.imageWidth * compptr.hSampFactor,
-        cinfo.maxHSampFactor * dataUnit);
+      cinfo.imageWidth * compptr.hSampFactor,
+      cinfo.maxHSampFactor * dataUnit,
+    );
     compptr.heightInBlocks = jdivRoundUp(
-        cinfo.imageHeight * compptr.vSampFactor,
-        cinfo.maxVSampFactor * dataUnit);
+      cinfo.imageHeight * compptr.vSampFactor,
+      cinfo.maxVSampFactor * dataUnit,
+    );
     // Size in samples (overridden by jpegCalcOutputDimensions for lossy)
     compptr.downsampledWidth = jdivRoundUp(
-        cinfo.imageWidth * compptr.hSampFactor, cinfo.maxHSampFactor);
+      cinfo.imageWidth * compptr.hSampFactor,
+      cinfo.maxHSampFactor,
+    );
     compptr.downsampledHeight = jdivRoundUp(
-        cinfo.imageHeight * compptr.vSampFactor, cinfo.maxVSampFactor);
+      cinfo.imageHeight * compptr.vSampFactor,
+      cinfo.maxVSampFactor,
+    );
     // Initialize per-component MCU column ranges for decompress_data.
     cinfo.master!.firstMcuCol[ci] = 0;
     cinfo.master!.lastMcuCol[ci] = compptr.widthInBlocks - 1;
@@ -676,7 +678,9 @@ void jdecompCalcFrameGeometry(JpegDecompress cinfo) {
 
   // Compute number of fully interleaved MCU rows.
   cinfo.totalImcuRows = jdivRoundUp(
-      cinfo.imageHeight, cinfo.maxVSampFactor * dataUnit);
+    cinfo.imageHeight,
+    cinfo.maxVSampFactor * dataUnit,
+  );
 
   // Decide whether file contains multiple scans (as in C initial_setup;
   // compsInScan reflects the first SOS marker at this point).

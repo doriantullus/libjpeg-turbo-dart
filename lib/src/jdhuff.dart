@@ -72,9 +72,9 @@ class DDerivedTbl {
   final Int32List lookup;
 
   DDerivedTbl()
-      : maxcode = Int32List(18),
-        valoffset = Int32List(18),
-        lookup = Int32List(1 << huffLookahead);
+    : maxcode = Int32List(18),
+      valoffset = Int32List(18),
+      lookup = Int32List(1 << huffLookahead);
 }
 
 // ============================================================
@@ -474,11 +474,7 @@ int jpegHuffDecode(
 /// derived Huffman table.
 ///
 /// Returns the decoded symbol, or -1 if suspended.
-int huffDecode(
-  BitreadWorkingState state,
-  BitBufState buf,
-  DDerivedTbl htbl,
-) {
+int huffDecode(BitreadWorkingState state, BitBufState buf, DDerivedTbl htbl) {
   var nb = 0;
   var look = 0;
 
@@ -497,7 +493,8 @@ int huffDecode(
   }
 
   // look = PEEK_BITS(HUFF_LOOKAHEAD)
-  look = ((buf.getBuffer >> (buf.bitsLeft - huffLookahead)) &
+  look =
+      ((buf.getBuffer >> (buf.bitsLeft - huffLookahead)) &
       ((1 << huffLookahead) - 1));
 
   // nb = htbl->lookup[look] >> HUFF_LOOKAHEAD
@@ -574,20 +571,28 @@ class HuffEntropyDecoder {
   int restartsToGo = 0;
 
   /// Derived DC tables (image lifespan).
-  final List<DDerivedTbl?> dcDerivedTbls =
-      List<DDerivedTbl?>.filled(numHuffTbls, null);
+  final List<DDerivedTbl?> dcDerivedTbls = List<DDerivedTbl?>.filled(
+    numHuffTbls,
+    null,
+  );
 
   /// Derived AC tables (image lifespan).
-  final List<DDerivedTbl?> acDerivedTbls =
-      List<DDerivedTbl?>.filled(numHuffTbls, null);
+  final List<DDerivedTbl?> acDerivedTbls = List<DDerivedTbl?>.filled(
+    numHuffTbls,
+    null,
+  );
 
   /// Derived DC tables to be used for each block within an MCU.
-  final List<DDerivedTbl?> dcCurTbls =
-      List<DDerivedTbl?>.filled(dMaxBlocksInMcu, null);
+  final List<DDerivedTbl?> dcCurTbls = List<DDerivedTbl?>.filled(
+    dMaxBlocksInMcu,
+    null,
+  );
 
   /// Derived AC tables to be used for each block within an MCU.
-  final List<DDerivedTbl?> acCurTbls =
-      List<DDerivedTbl?>.filled(dMaxBlocksInMcu, null);
+  final List<DDerivedTbl?> acCurTbls = List<DDerivedTbl?>.filled(
+    dMaxBlocksInMcu,
+    null,
+  );
 
   /// Whether we care about DC values for each block.
   final List<bool> dcNeeded = List<bool>.filled(dMaxBlocksInMcu, false);
@@ -730,11 +735,15 @@ void _startPassHuffDecoder(JpegDecompress cinfo) {
       errexit1(cinfo, JMessageCode.jerrNoHuffTable, compptr.acTblNo);
     }
     entropy.dcDerivedTbls[compptr.dcTblNo] = jpegMakeDDerivedTbl(
-        true, cinfo.dcHuffTblPtrs[compptr.dcTblNo]!,
-        dtbl: entropy.dcDerivedTbls[compptr.dcTblNo]);
+      true,
+      cinfo.dcHuffTblPtrs[compptr.dcTblNo]!,
+      dtbl: entropy.dcDerivedTbls[compptr.dcTblNo],
+    );
     entropy.acDerivedTbls[compptr.acTblNo] = jpegMakeDDerivedTbl(
-        false, cinfo.acHuffTblPtrs[compptr.acTblNo]!,
-        dtbl: entropy.acDerivedTbls[compptr.acTblNo]);
+      false,
+      cinfo.acHuffTblPtrs[compptr.acTblNo]!,
+      dtbl: entropy.acDerivedTbls[compptr.acTblNo],
+    );
     final dctbl = entropy.dcDerivedTbls[compptr.dcTblNo]!;
     final actbl = entropy.acDerivedTbls[compptr.acTblNo]!;
 
@@ -874,8 +883,8 @@ bool _decodeMcu(JpegDecompress cinfo, List<JBlockRow> mcuData) {
         }
       }
       if (!slow) {
-        final e = dctbl.lookup[(getBuffer >> (bitsLeft - huffLookahead)) &
-            lookMask];
+        final e =
+            dctbl.lookup[(getBuffer >> (bitsLeft - huffLookahead)) & lookMask];
         nb = e >> huffLookahead;
         if (nb <= huffLookahead) {
           bitsLeft -= nb;
@@ -933,8 +942,8 @@ bool _decodeMcu(JpegDecompress cinfo, List<JBlockRow> mcuData) {
             }
           }
           if (!slow) {
-            final e = actbl.lookup[(getBuffer >> (bitsLeft - huffLookahead)) &
-                lookMask];
+            final e = actbl
+                .lookup[(getBuffer >> (bitsLeft - huffLookahead)) & lookMask];
             nb = e >> huffLookahead;
             if (nb <= huffLookahead) {
               bitsLeft -= nb;
@@ -993,8 +1002,8 @@ bool _decodeMcu(JpegDecompress cinfo, List<JBlockRow> mcuData) {
             }
           }
           if (!slow) {
-            final e = actbl.lookup[(getBuffer >> (bitsLeft - huffLookahead)) &
-                lookMask];
+            final e = actbl
+                .lookup[(getBuffer >> (bitsLeft - huffLookahead)) & lookMask];
             nb = e >> huffLookahead;
             if (nb <= huffLookahead) {
               bitsLeft -= nb;
@@ -1064,7 +1073,8 @@ bool _processRestart(JpegDecompress cinfo) {
   // Advance past the RSTn marker.
   if (cinfo.marker!.readRestartMarker == null ||
       !(cinfo.marker!.readRestartMarker as bool Function(JpegDecompress))(
-          cinfo)) {
+        cinfo,
+      )) {
     return false;
   }
 

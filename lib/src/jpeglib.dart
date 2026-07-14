@@ -55,29 +55,30 @@ const int dMaxBlocksInMcu = 10;
 // ============================================================
 
 enum JColorSpace {
-  unknown,        // error/unspecified
-  grayscale,      // monochrome
-  rgb,            // red/green/blue
-  yCbCr,          // Y/Cb/Cr (also known as YUV)
-  cmyk,           // C/M/Y/K
-  yCck,           // Y/Cb/Cr/K
-  extRgb,         // red/green/blue
-  extRgbx,        // red/green/blue/x
-  extBgr,         // blue/green/red
-  extBgrx,        // blue/green/red/x
-  extXbgr,        // x/blue/green/red
-  extXrgb,        // x/red/green/blue
-  extRgba,        // red/green/blue/alpha
-  extBgra,        // blue/green/red/alpha
-  extAbgr,        // alpha/blue/green/red
-  extArgb,        // alpha/red/green/blue
-  rgb565,         // 5-bit red/6-bit green/5-bit blue
+  unknown, // error/unspecified
+  grayscale, // monochrome
+  rgb, // red/green/blue
+  yCbCr, // Y/Cb/Cr (also known as YUV)
+  cmyk, // C/M/Y/K
+  yCck, // Y/Cb/Cr/K
+  extRgb, // red/green/blue
+  extRgbx, // red/green/blue/x
+  extBgr, // blue/green/red
+  extBgrx, // blue/green/red/x
+  extXbgr, // x/blue/green/red
+  extXrgb, // x/red/green/blue
+  extRgba, // red/green/blue/alpha
+  extBgra, // blue/green/red/alpha
+  extAbgr, // alpha/blue/green/red
+  extArgb, // alpha/red/green/blue
+  rgb565, // 5-bit red/6-bit green/5-bit blue
 }
 
 /// Check if colorspace is an extended RGB variant
 bool isExtRgb(JColorSpace cs) {
   return cs == JColorSpace.rgb ||
-      (cs.index >= JColorSpace.extRgb.index && cs.index <= JColorSpace.extArgb.index);
+      (cs.index >= JColorSpace.extRgb.index &&
+          cs.index <= JColorSpace.extArgb.index);
 }
 
 // ============================================================
@@ -85,8 +86,8 @@ bool isExtRgb(JColorSpace cs) {
 // ============================================================
 
 enum JDctMethod {
-  islow,    // accurate integer method
-  ifast,    // less accurate integer method (legacy)
+  islow, // accurate integer method
+  ifast, // less accurate integer method (legacy)
   floatDct, // floating-point method (legacy)
 }
 
@@ -98,9 +99,9 @@ const JDctMethod jdctFastest = JDctMethod.ifast;
 // ============================================================
 
 enum JDitherMode {
-  none,     // no dithering
-  ordered,  // simple ordered dither
-  fs,       // Floyd-Steinberg error diffusion dither
+  none, // no dithering
+  ordered, // simple ordered dither
+  fs, // Floyd-Steinberg error diffusion dither
 }
 
 // ============================================================
@@ -108,10 +109,10 @@ enum JDitherMode {
 // ============================================================
 
 enum JBufMode {
-  passThru,       // Plain stripwise operation
-  saveSource,     // Run source subobject only, save output
-  crankDest,      // Run dest subobject only, using saved data
-  saveAndPass,    // Run both subobjects, save output
+  passThru, // Plain stripwise operation
+  saveSource, // Run source subobject only, save output
+  crankDest, // Run dest subobject only, using saved data
+  saveAndPass, // Run both subobjects, save output
 }
 
 // ============================================================
@@ -222,32 +223,32 @@ class JHuffTbl {
 
 class JpegComponentInfo {
   // Fixed over the whole image
-  int componentId = 0;         // identifier for this component (0..255)
-  int componentIndex = 0;      // index in SOF or cinfo->comp_info[]
-  int hSampFactor = 0;         // horizontal sampling factor (1..4)
-  int vSampFactor = 0;         // vertical sampling factor (1..4)
-  int quantTblNo = 0;          // quantization table selector (0..3)
+  int componentId = 0; // identifier for this component (0..255)
+  int componentIndex = 0; // index in SOF or cinfo->comp_info[]
+  int hSampFactor = 0; // horizontal sampling factor (1..4)
+  int vSampFactor = 0; // vertical sampling factor (1..4)
+  int quantTblNo = 0; // quantization table selector (0..3)
 
   // May vary between scans
-  int dcTblNo = 0;             // DC entropy table selector (0..3)
-  int acTblNo = 0;             // AC entropy table selector (0..3)
+  int dcTblNo = 0; // DC entropy table selector (0..3)
+  int acTblNo = 0; // AC entropy table selector (0..3)
 
   // Computed during compression/decompression startup
-  int widthInBlocks = 0;       // component width in data units (blocks)
-  int heightInBlocks = 0;      // component height in data units
+  int widthInBlocks = 0; // component width in data units (blocks)
+  int heightInBlocks = 0; // component height in data units
   int dctHScaledSize = dctSize; // DCT horizontal scaled size
   int dctVScaledSize = dctSize; // DCT vertical scaled size
-  int downsampledWidth = 0;    // actual width in samples
-  int downsampledHeight = 0;   // actual height in samples
+  int downsampledWidth = 0; // actual width in samples
+  int downsampledHeight = 0; // actual height in samples
   bool componentNeeded = true; // do we need the value of this component?
 
   // Computed before starting a scan
-  int mcuWidth = 0;            // data units per MCU, horizontally
-  int mcuHeight = 0;           // data units per MCU, vertically
-  int mcuBlocks = 0;           // mcuWidth * mcuHeight
-  int mcuSampleWidth = 0;     // MCU width in samples
-  int lastColWidth = 0;       // non-dummy data units across in last MCU
-  int lastRowHeight = 0;      // non-dummy data units down in last MCU
+  int mcuWidth = 0; // data units per MCU, horizontally
+  int mcuHeight = 0; // data units per MCU, vertically
+  int mcuBlocks = 0; // mcuWidth * mcuHeight
+  int mcuSampleWidth = 0; // MCU width in samples
+  int lastColWidth = 0; // non-dummy data units across in last MCU
+  int lastRowHeight = 0; // non-dummy data units down in last MCU
 
   // Saved quantization table for component
   JQuantTbl? quantTable;
@@ -263,10 +264,10 @@ class JpegComponentInfo {
 class JpegScanInfo {
   int compsInScan = 0;
   List<int> componentIndex = List<int>.filled(maxCompsInScan, 0);
-  int ss = 0;  // spectral selection start (or predictor selection in lossless)
-  int se = 0;  // spectral selection end
-  int ah = 0;  // successive approximation high
-  int al = 0;  // successive approximation low (or point transform in lossless)
+  int ss = 0; // spectral selection start (or predictor selection in lossless)
+  int se = 0; // spectral selection end
+  int ah = 0; // successive approximation high
+  int al = 0; // successive approximation low (or point transform in lossless)
 }
 
 // ============================================================
@@ -288,12 +289,12 @@ class JpegSavedMarker {
 /// Fields common to both compress and decompress master structs.
 /// In C this was a macro `jpeg_common_fields`.
 class JpegCommon {
-  dynamic err;                 // Error handler module (JpegErrorMgr)
-  JpegMemoryMgr? mem;          // Memory manager module
-  dynamic progress;            // Progress monitor, or null
-  dynamic clientData;          // Available for use by application
-  bool isDecompressor = false;  // So common code can tell which is which
-  int globalState = 0;         // For checking call sequence validity
+  dynamic err; // Error handler module (JpegErrorMgr)
+  JpegMemoryMgr? mem; // Memory manager module
+  dynamic progress; // Progress monitor, or null
+  dynamic clientData; // Available for use by application
+  bool isDecompressor = false; // So common code can tell which is which
+  int globalState = 0; // For checking call sequence validity
 }
 
 // ============================================================
@@ -340,7 +341,7 @@ class JpegProgressMgr {
 
 class JpegDestinationMgr {
   List<int> buffer = [];
-  int nextOutputByte = 0;  // index into buffer
+  int nextOutputByte = 0; // index into buffer
   int freeInBuffer = 0;
 
   void Function(JpegCompress cinfo)? initDestination;
@@ -354,7 +355,7 @@ class JpegDestinationMgr {
 
 class JpegSourceMgr {
   List<int> buffer = [];
-  int nextInputByte = 0;  // index into buffer
+  int nextInputByte = 0; // index into buffer
   int bytesInBuffer = 0;
 
   void Function(JpegDecompress cinfo)? initSource;
@@ -377,13 +378,55 @@ class JpegMemoryMgr {
 
   dynamic Function(JpegCommon cinfo, int poolId, int size)? allocSmall;
   dynamic Function(JpegCommon cinfo, int poolId, int size)? allocLarge;
-  JSampArray Function(JpegCommon cinfo, int poolId, int samplesPerRow, int numRows)? allocSarray;
-  JBlockArray Function(JpegCommon cinfo, int poolId, int blocksPerRow, int numRows)? allocBarray;
-  JvirtSarrayPtr Function(JpegCommon cinfo, int poolId, bool preZero, int samplesPerRow, int numRows, int maxAccess)? requestVirtSarray;
-  JvirtBarrayPtr Function(JpegCommon cinfo, int poolId, bool preZero, int blocksPerRow, int numRows, int maxAccess)? requestVirtBarray;
+  JSampArray Function(
+    JpegCommon cinfo,
+    int poolId,
+    int samplesPerRow,
+    int numRows,
+  )?
+  allocSarray;
+  JBlockArray Function(
+    JpegCommon cinfo,
+    int poolId,
+    int blocksPerRow,
+    int numRows,
+  )?
+  allocBarray;
+  JvirtSarrayPtr Function(
+    JpegCommon cinfo,
+    int poolId,
+    bool preZero,
+    int samplesPerRow,
+    int numRows,
+    int maxAccess,
+  )?
+  requestVirtSarray;
+  JvirtBarrayPtr Function(
+    JpegCommon cinfo,
+    int poolId,
+    bool preZero,
+    int blocksPerRow,
+    int numRows,
+    int maxAccess,
+  )?
+  requestVirtBarray;
   void Function(JpegCommon cinfo)? realizeVirtArrays;
-  JSampArray Function(JpegCommon cinfo, JvirtSarrayPtr ptr, int startRow, int numRows, bool writable)? accessVirtSarray;
-  JBlockArray Function(JpegCommon cinfo, JvirtBarrayPtr ptr, int startRow, int numRows, bool writable)? accessVirtBarray;
+  JSampArray Function(
+    JpegCommon cinfo,
+    JvirtSarrayPtr ptr,
+    int startRow,
+    int numRows,
+    bool writable,
+  )?
+  accessVirtSarray;
+  JBlockArray Function(
+    JpegCommon cinfo,
+    JvirtBarrayPtr ptr,
+    int startRow,
+    int numRows,
+    bool writable,
+  )?
+  accessVirtBarray;
   void Function(JpegCommon cinfo, int poolId)? freePool;
   void Function(JpegCommon cinfo)? selfDestruct;
 }
@@ -479,7 +522,10 @@ class JpegCompress extends JpegCommon {
 
   // Valid during any one scan
   int compsInScan = 0;
-  List<JpegComponentInfo> curCompInfo = List<JpegComponentInfo>.generate(maxCompsInScan, (_) => JpegComponentInfo());
+  List<JpegComponentInfo> curCompInfo = List<JpegComponentInfo>.generate(
+    maxCompsInScan,
+    (_) => JpegComponentInfo(),
+  );
   int mcusPerRow = 0;
   int mcuRowsInScan = 0;
   int blocksInMcu = 0;
@@ -618,7 +664,10 @@ class JpegDecompress extends JpegCommon {
 
   // Valid during any one scan
   int compsInScan = 0;
-  List<JpegComponentInfo> curCompInfo = List<JpegComponentInfo>.generate(maxCompsInScan, (_) => JpegComponentInfo());
+  List<JpegComponentInfo> curCompInfo = List<JpegComponentInfo>.generate(
+    maxCompsInScan,
+    (_) => JpegComponentInfo(),
+  );
   int mcusPerRow = 0;
   int mcuRowsInScan = 0;
   int blocksInMcu = 0;
@@ -669,12 +718,27 @@ class JpegCompMaster {
 
 class JpegCMainController {
   void Function(JpegCompress cinfo, JBufMode passMode)? startPass;
-  void Function(JpegCompress cinfo, JSampArray inputBuf, List<int> inRowCtr, int inRowsAvail)? processData;
+  void Function(
+    JpegCompress cinfo,
+    JSampArray inputBuf,
+    List<int> inRowCtr,
+    int inRowsAvail,
+  )?
+  processData;
 }
 
 class JpegCPrepController {
   void Function(JpegCompress cinfo, JBufMode passMode)? startPass;
-  void Function(JpegCompress cinfo, JSampArray inputBuf, List<int> inRowCtr, int inRowsAvail, JSampImage outputBuf, List<int> outRowGroupCtr, int outRowGroupsAvail)? preProcessData;
+  void Function(
+    JpegCompress cinfo,
+    JSampArray inputBuf,
+    List<int> inRowCtr,
+    int inRowsAvail,
+    JSampImage outputBuf,
+    List<int> outRowGroupCtr,
+    int outRowGroupsAvail,
+  )?
+  preProcessData;
 }
 
 class JpegCCoefController {
@@ -694,25 +758,54 @@ class JpegMarkerWriter {
 
 class JpegColorConverter {
   void Function(JpegCompress cinfo)? startPass;
-  void Function(JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf, int outputRow, int numRows)? colorConvert;
+  void Function(
+    JpegCompress cinfo,
+    JSampArray inputBuf,
+    JSampImage outputBuf,
+    int outputRow,
+    int numRows,
+  )?
+  colorConvert;
 }
 
 class JpegDownsampler {
   void Function(JpegCompress cinfo)? startPass;
-  void Function(JpegCompress cinfo, JSampImage inputBuf, int inRowIndex, JSampImage outputBuf, int outRowGroupIndex)? downsample;
+  void Function(
+    JpegCompress cinfo,
+    JSampImage inputBuf,
+    int inRowIndex,
+    JSampImage outputBuf,
+    int outRowGroupIndex,
+  )?
+  downsample;
   bool needContextRows = false;
 }
 
 class JpegForwardDct {
   void Function(JpegCompress cinfo)? startPass;
-  void Function(JpegCompress cinfo, JpegComponentInfo compptr, JSampArray sampleData, JBlockRow coefBlocks, int startRow, int startCol, int numBlocks)? forwardDct;
+  void Function(
+    JpegCompress cinfo,
+    JpegComponentInfo compptr,
+    JSampArray sampleData,
+    JBlockRow coefBlocks,
+    int startRow,
+    int startCol,
+    int numBlocks,
+  )?
+  forwardDct;
 }
 
 class JpegEntropyEncoder {
   void Function(JpegCompress cinfo, bool gatherStatistics)? startPass;
   bool Function(JpegCompress cinfo, List<JBlockRow> mcuData)? encodeMcu;
-  int Function(JpegCompress cinfo, List<List<List<int>>> diffBuf,
-      int mcuRowNum, int mcuColNum, int nMcu)? encodeMcus;
+  int Function(
+    JpegCompress cinfo,
+    List<List<List<int>>> diffBuf,
+    int mcuRowNum,
+    int mcuColNum,
+    int nMcu,
+  )?
+  encodeMcus;
   void Function(JpegCompress cinfo)? finishPass;
 
   /// Backing implementation object (e.g. PhuffEntropyEncoder, LhuffEntropyEncoder).
@@ -743,7 +836,13 @@ class JpegDecompMaster {
 
 class JpegDMainController {
   void Function(JpegDecompress cinfo, JBufMode passMode)? startPass;
-  void Function(JpegDecompress cinfo, JSampArray outputBuf, List<int> outRowCtr, int outRowsAvail)? processData;
+  void Function(
+    JpegDecompress cinfo,
+    JSampArray outputBuf,
+    List<int> outRowCtr,
+    int outRowsAvail,
+  )?
+  processData;
 }
 
 class JpegDCoefController {
@@ -759,7 +858,16 @@ class JpegDCoefController {
 
 class JpegDPostController {
   void Function(JpegDecompress cinfo, JBufMode passMode)? startPass;
-  void Function(JpegDecompress cinfo, JSampImage inputBuf, List<int> inRowGroupCtr, int inRowGroupsAvail, JSampArray outputBuf, List<int> outRowCtr, int outRowsAvail)? postData;
+  void Function(
+    JpegDecompress cinfo,
+    JSampImage inputBuf,
+    List<int> inRowGroupCtr,
+    int inRowGroupsAvail,
+    JSampArray outputBuf,
+    List<int> outRowCtr,
+    int outRowsAvail,
+  )?
+  postData;
 }
 
 class JpegInputController {
@@ -784,8 +892,14 @@ class JpegMarkerReader {
 class JpegEntropyDecoder {
   void Function(JpegDecompress cinfo)? startPass;
   bool Function(JpegDecompress cinfo, List<JBlockRow> mcuData)? decodeMcu;
-  int Function(JpegDecompress cinfo, List<List<List<int>>> diffBuf,
-      int mcuRowNum, int mcuColNum, int nMcu)? decodeMcus;
+  int Function(
+    JpegDecompress cinfo,
+    List<List<List<int>>> diffBuf,
+    int mcuRowNum,
+    int mcuColNum,
+    int nMcu,
+  )?
+  decodeMcus;
   bool Function(JpegDecompress cinfo)? processRestart;
   bool insufficientData = false;
 
@@ -796,24 +910,63 @@ class JpegEntropyDecoder {
 
 class JpegInverseDct {
   void Function(JpegDecompress cinfo)? startPass;
-  List<void Function(JpegDecompress cinfo, JpegComponentInfo compptr, List<int> coefBlock, JSampArray outputBuf, int outputCol)?> inverseDct =
-      List<void Function(JpegDecompress cinfo, JpegComponentInfo compptr, List<int> coefBlock, JSampArray outputBuf, int outputCol)?>.filled(maxComponents, null);
+  List<
+    void Function(
+      JpegDecompress cinfo,
+      JpegComponentInfo compptr,
+      List<int> coefBlock,
+      JSampArray outputBuf,
+      int outputCol,
+    )?
+  >
+  inverseDct =
+      List<
+        void Function(
+          JpegDecompress cinfo,
+          JpegComponentInfo compptr,
+          List<int> coefBlock,
+          JSampArray outputBuf,
+          int outputCol,
+        )?
+      >.filled(maxComponents, null);
 }
 
 class JpegUpsampler {
   void Function(JpegDecompress cinfo)? startPass;
-  void Function(JpegDecompress cinfo, JSampImage inputBuf, List<int> inRowGroupCtr, int inRowGroupsAvail, JSampArray outputBuf, List<int> outRowCtr, int outRowsAvail)? upsample;
+  void Function(
+    JpegDecompress cinfo,
+    JSampImage inputBuf,
+    List<int> inRowGroupCtr,
+    int inRowGroupsAvail,
+    JSampArray outputBuf,
+    List<int> outRowCtr,
+    int outRowsAvail,
+  )?
+  upsample;
   bool needContextRows = false;
 }
 
 class JpegColorDeconverter {
   void Function(JpegDecompress cinfo)? startPass;
-  void Function(JpegDecompress cinfo, JSampImage inputBuf, int inputRow, JSampArray outputBuf, int numRows)? colorConvert;
+  void Function(
+    JpegDecompress cinfo,
+    JSampImage inputBuf,
+    int inputRow,
+    JSampArray outputBuf,
+    int numRows,
+  )?
+  colorConvert;
 }
 
 class JpegColorQuantizer {
   void Function(JpegDecompress cinfo, bool isPreScan)? startPass;
-  void Function(JpegDecompress cinfo, JSampArray inputBuf, JSampArray outputBuf, int numRows)? colorQuantize;
+  void Function(
+    JpegDecompress cinfo,
+    JSampArray inputBuf,
+    JSampArray outputBuf,
+    int numRows,
+  )?
+  colorQuantize;
   void Function(JpegDecompress cinfo)? finishPass;
   void Function(JpegDecompress cinfo)? newColorMap;
 }

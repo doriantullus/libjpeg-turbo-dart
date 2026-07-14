@@ -267,7 +267,12 @@ void main() {
       cinfo.err = jpegStdError();
       jpegCreateDecompress(cinfo, jpegLibVersion, 0);
 
-      final jpegData = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xD9]); // SOI + EOI
+      final jpegData = Uint8List.fromList([
+        0xFF,
+        0xD8,
+        0xFF,
+        0xD9,
+      ]); // SOI + EOI
       jpegMemSrc(cinfo, jpegData);
       expect(cinfo.src, isNotNull);
       expect(cinfo.src!.initSource, isNotNull);

@@ -11,8 +11,7 @@ void main() {
   // 16x16 gradient gray image
   final src = Uint8List(16 * 16);
   for (int y = 0; y < 16; y++)
-    for (int x = 0; x < 16; x++)
-      src[y * 16 + x] = (x + y) & 0xFF;
+    for (int x = 0; x < 16; x++) src[y * 16 + x] = (x + y) & 0xFF;
 
   final tjc = TjInstance.init(TjInit.compress)!;
   tjc.set(TjParam.quality, 100);
@@ -30,7 +29,9 @@ void main() {
     }
   }
   final scanData = jpeg.sublist(sosStart, jpeg.length - 2);
-  stderr.writeln('Scan data (${scanData.length} bytes): ${scanData.map((b) => b.toRadixString(16).padLeft(2, '0')).join(' ')}');
+  stderr.writeln(
+    'Scan data (${scanData.length} bytes): ${scanData.map((b) => b.toRadixString(16).padLeft(2, '0')).join(' ')}',
+  );
 
   // Manually decompress using the core API
   final cinfo = JpegDecompress();
@@ -38,7 +39,9 @@ void main() {
   jpegCreateDecompress(cinfo, jpegLibVersion, 0);
   jpegMemSrc(cinfo, jpeg);
   final retcode = jpegReadHeader(cinfo, true);
-  stderr.writeln('ReadHeader: $retcode, W=${cinfo.imageWidth} H=${cinfo.imageHeight} ncomp=${cinfo.numComponents}');
+  stderr.writeln(
+    'ReadHeader: $retcode, W=${cinfo.imageWidth} H=${cinfo.imageHeight} ncomp=${cinfo.numComponents}',
+  );
 
   // Set up for grayscale output
   cinfo.outColorSpace = JColorSpace.grayscale;
@@ -48,7 +51,9 @@ void main() {
     stderr.writeln('StartDecompress failed');
     return;
   }
-  stderr.writeln('StartDecompress: W=${cinfo.outputWidth} H=${cinfo.outputHeight} mcusPerRow=${cinfo.mcusPerRow} totalImcuRows=${cinfo.totalImcuRows} blocksInMcu=${cinfo.blocksInMcu}');
+  stderr.writeln(
+    'StartDecompress: W=${cinfo.outputWidth} H=${cinfo.outputHeight} mcusPerRow=${cinfo.mcusPerRow} totalImcuRows=${cinfo.totalImcuRows} blocksInMcu=${cinfo.blocksInMcu}',
+  );
 
   // Read scanlines
   final dst = Uint8List(cinfo.outputWidth * cinfo.outputHeight);

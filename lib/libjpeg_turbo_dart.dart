@@ -43,19 +43,32 @@ export 'src/jdhuff.dart';
 
 // Arithmetic coding
 export 'src/jaricom.dart';
-export 'src/jcarith.dart' hide encodeMcuDcFirst, encodeMcuAcFirst, encodeMcuDcRefine, encodeMcuAcRefine;
-export 'src/jdarith.dart' hide decodeMcuDcFirst, decodeMcuAcFirst, decodeMcuDcRefine, decodeMcuAcRefine;
+export 'src/jcarith.dart'
+    hide
+        encodeMcuDcFirst,
+        encodeMcuAcFirst,
+        encodeMcuDcRefine,
+        encodeMcuAcRefine;
+export 'src/jdarith.dart'
+    hide
+        decodeMcuDcFirst,
+        decodeMcuAcFirst,
+        decodeMcuDcRefine,
+        decodeMcuAcRefine;
 
 // Color conversion
-export 'src/jccolor.dart' hide rgbRgbConvert, rgbGrayConvert, fix, nullConvert, grayscaleConvert;
-export 'src/jdcolor.dart' hide rgbRgbConvert, rgbGrayConvert, nullConvert, grayscaleConvert;
+export 'src/jccolor.dart'
+    hide rgbRgbConvert, rgbGrayConvert, fix, nullConvert, grayscaleConvert;
+export 'src/jdcolor.dart'
+    hide rgbRgbConvert, rgbGrayConvert, nullConvert, grayscaleConvert;
 
 // Sampling
 export 'src/jcsample.dart';
 export 'src/jdsample.dart';
 
 // Compression pipeline
-export 'src/jcapimin.dart' hide jpegDestroyCompress, jpegAbortCompress, jpegCopyCriticalParameters;
+export 'src/jcapimin.dart'
+    hide jpegDestroyCompress, jpegAbortCompress, jpegCopyCriticalParameters;
 export 'src/jcapistd.dart';
 export 'src/jcparam.dart';
 export 'src/jcinit.dart';
@@ -65,14 +78,20 @@ export 'src/jccoefct.dart';
 export 'src/jcdctmgr.dart';
 export 'src/jcmainct.dart';
 export 'src/jcprepct.dart';
-export 'src/jcphuff.dart' hide encodeMcuDcFirst, encodeMcuAcFirst, encodeMcuDcRefine, encodeMcuAcRefine;
+export 'src/jcphuff.dart'
+    hide
+        encodeMcuDcFirst,
+        encodeMcuAcFirst,
+        encodeMcuDcRefine,
+        encodeMcuAcRefine;
 export 'src/jclhuff.dart';
 export 'src/jcdiffct.dart';
 export 'src/jctrans.dart' hide jpegCopyCriticalParameters, jpegSuppressTables;
 export 'src/jcicc.dart';
 
 // Decompression pipeline
-export 'src/jdapimin.dart' hide jpegDestroyDecompress, jpegAbortDecompress, jpegSaveMarkers;
+export 'src/jdapimin.dart'
+    hide jpegDestroyDecompress, jpegAbortDecompress, jpegSaveMarkers;
 export 'src/jdapistd.dart';
 export 'src/jdmaster.dart';
 export 'src/jdmarker.dart';
@@ -81,9 +100,11 @@ export 'src/jddctmgr.dart' hide InverseDctMethod;
 export 'src/jdmainct.dart';
 export 'src/jdpostct.dart';
 export 'src/jdmerge.dart';
-export 'src/jdphuff.dart' hide decodeMcuDcFirst, decodeMcuAcFirst, decodeMcuDcRefine, processRestart;
+export 'src/jdphuff.dart'
+    hide decodeMcuDcFirst, decodeMcuAcFirst, decodeMcuDcRefine, processRestart;
 export 'src/jdlhuff.dart';
-export 'src/jddiffct.dart' hide startInputPass, startOutputPass, processRestart, consumeData;
+export 'src/jddiffct.dart'
+    hide startInputPass, startOutputPass, processRestart, consumeData;
 export 'src/jdtrans.dart';
 export 'src/jdicc.dart';
 export 'src/jquant1.dart';

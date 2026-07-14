@@ -114,31 +114,83 @@ const int extXrgbPixelSize = 4;
 
 /// RGB offset tables for colorspace lookups
 const List<int> rgbRedOffset = [
-  -1, -1, rgbRed, -1, -1, -1, extRgbRed, extRgbxRed,
-  extBgrRed, extBgrxRed, extXbgrRed, extXrgbRed,
-  extRgbxRed, extBgrxRed, extXbgrRed, extXrgbRed,
-  -1
+  -1,
+  -1,
+  rgbRed,
+  -1,
+  -1,
+  -1,
+  extRgbRed,
+  extRgbxRed,
+  extBgrRed,
+  extBgrxRed,
+  extXbgrRed,
+  extXrgbRed,
+  extRgbxRed,
+  extBgrxRed,
+  extXbgrRed,
+  extXrgbRed,
+  -1,
 ];
 
 const List<int> rgbGreenOffset = [
-  -1, -1, rgbGreen, -1, -1, -1, extRgbGreen, extRgbxGreen,
-  extBgrGreen, extBgrxGreen, extXbgrGreen, extXrgbGreen,
-  extRgbxGreen, extBgrxGreen, extXbgrGreen, extXrgbGreen,
-  -1
+  -1,
+  -1,
+  rgbGreen,
+  -1,
+  -1,
+  -1,
+  extRgbGreen,
+  extRgbxGreen,
+  extBgrGreen,
+  extBgrxGreen,
+  extXbgrGreen,
+  extXrgbGreen,
+  extRgbxGreen,
+  extBgrxGreen,
+  extXbgrGreen,
+  extXrgbGreen,
+  -1,
 ];
 
 const List<int> rgbBlueOffset = [
-  -1, -1, rgbBlue, -1, -1, -1, extRgbBlue, extRgbxBlue,
-  extBgrBlue, extBgrxBlue, extXbgrBlue, extXrgbBlue,
-  extRgbxBlue, extBgrxBlue, extXbgrBlue, extXrgbBlue,
-  -1
+  -1,
+  -1,
+  rgbBlue,
+  -1,
+  -1,
+  -1,
+  extRgbBlue,
+  extRgbxBlue,
+  extBgrBlue,
+  extBgrxBlue,
+  extXbgrBlue,
+  extXrgbBlue,
+  extRgbxBlue,
+  extBgrxBlue,
+  extXbgrBlue,
+  extXrgbBlue,
+  -1,
 ];
 
 const List<int> rgbPixelSizeTable = [
-  -1, -1, rgbPixelSize, -1, -1, -1, extRgbPixelSize, extRgbxPixelSize,
-  extBgrPixelSize, extBgrxPixelSize, extXbgrPixelSize, extXrgbPixelSize,
-  extRgbxPixelSize, extBgrxPixelSize, extXbgrPixelSize, extXrgbPixelSize,
-  -1
+  -1,
+  -1,
+  rgbPixelSize,
+  -1,
+  -1,
+  -1,
+  extRgbPixelSize,
+  extRgbxPixelSize,
+  extBgrPixelSize,
+  extBgrxPixelSize,
+  extXbgrPixelSize,
+  extXrgbPixelSize,
+  extRgbxPixelSize,
+  extBgrxPixelSize,
+  extXbgrPixelSize,
+  extXrgbPixelSize,
+  -1,
 ];
 
 // ============================================================

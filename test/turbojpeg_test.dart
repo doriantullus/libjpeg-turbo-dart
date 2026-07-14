@@ -91,7 +91,11 @@ void main() {
 
       final dst = Uint8List(width * height * pixelSize);
       final rv = tjd.decompress8(
-          result.jpegBuf.sublist(0, result.jpegSize), dst, 0, TjPf.gray.index);
+        result.jpegBuf.sublist(0, result.jpegSize),
+        dst,
+        0,
+        TjPf.gray.index,
+      );
       expect(rv, equals(0));
 
       // At quality 100 with 4:4:4, the roundtrip should be nearly lossless
@@ -124,7 +128,11 @@ void main() {
 
         final dst = Uint8List(width * height * pixelSize);
         final rv = tjd.decompress8(
-            result.jpegBuf.sublist(0, result.jpegSize), dst, 0, TjPf.gray.index);
+          result.jpegBuf.sublist(0, result.jpegSize),
+          dst,
+          0,
+          TjPf.gray.index,
+        );
         expect(rv, equals(0));
 
         // Quality 90 should give a reasonable result.
@@ -158,7 +166,11 @@ void main() {
 
       final dst = Uint8List(width * height * pixelSize);
       final rv = tjd.decompress8(
-          result.jpegBuf.sublist(0, result.jpegSize), dst, 0, TjPf.rgb.index);
+        result.jpegBuf.sublist(0, result.jpegSize),
+        dst,
+        0,
+        TjPf.rgb.index,
+      );
       expect(rv, equals(0));
 
       // Quality 100, 4:4:4, solid color → near-lossless
@@ -190,7 +202,11 @@ void main() {
 
       final dst = Uint8List(width * height * pixelSize);
       final rv = tjd.decompress8(
-          result.jpegBuf.sublist(0, result.jpegSize), dst, 0, TjPf.rgb.index);
+        result.jpegBuf.sublist(0, result.jpegSize),
+        dst,
+        0,
+        TjPf.rgb.index,
+      );
       expect(rv, equals(0));
 
       // 4:2:0 subsampling + quality 95 → some chroma loss expected.
@@ -222,7 +238,11 @@ void main() {
 
       final dst = Uint8List(width * height * pixelSize);
       final rv = tjd.decompress8(
-          result.jpegBuf.sublist(0, result.jpegSize), dst, 0, TjPf.rgb.index);
+        result.jpegBuf.sublist(0, result.jpegSize),
+        dst,
+        0,
+        TjPf.rgb.index,
+      );
       expect(rv, equals(0));
 
       // Quality 75 is lossy but should still be recognizable.
@@ -251,7 +271,9 @@ void main() {
       expect(result, isNotNull);
 
       final tjd = TjInstance.init(TjInit.decompress)!;
-      final rv = tjd.decompressHeader(result!.jpegBuf.sublist(0, result.jpegSize));
+      final rv = tjd.decompressHeader(
+        result!.jpegBuf.sublist(0, result.jpegSize),
+      );
       expect(rv, equals(0));
       expect(tjd.get(TjParam.jpegWidth), equals(width));
       expect(tjd.get(TjParam.jpegHeight), equals(height));
@@ -369,7 +391,12 @@ void main() {
 
     test('decompress with empty buffer returns -1', () {
       final tjd = TjInstance.init(TjInit.decompress)!;
-      final rv = tjd.decompress8(Uint8List(0), Uint8List(10), 0, TjPf.gray.index);
+      final rv = tjd.decompress8(
+        Uint8List(0),
+        Uint8List(10),
+        0,
+        TjPf.gray.index,
+      );
       expect(rv, equals(-1));
       tjd.destroy();
     });
@@ -381,9 +408,18 @@ void main() {
 
   group('buffer size helpers', () {
     test('jpegBufSize returns positive value', () {
-      expect(TjInstance.jpegBufSize(100, 100, TjSamp.s444.index), greaterThan(0));
-      expect(TjInstance.jpegBufSize(100, 100, TjSamp.s420.index), greaterThan(0));
-      expect(TjInstance.jpegBufSize(100, 100, TjSamp.gray.index), greaterThan(0));
+      expect(
+        TjInstance.jpegBufSize(100, 100, TjSamp.s444.index),
+        greaterThan(0),
+      );
+      expect(
+        TjInstance.jpegBufSize(100, 100, TjSamp.s420.index),
+        greaterThan(0),
+      );
+      expect(
+        TjInstance.jpegBufSize(100, 100, TjSamp.gray.index),
+        greaterThan(0),
+      );
     });
 
     test('tjPixelSize returns correct sizes', () {

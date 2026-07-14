@@ -30,8 +30,13 @@ void main(List<String> args) {
     final wb = comp.widthInBlocks, hb = comp.heightInBlocks;
     sb.writeln('COMP $ci $wb $hb');
     for (int r0 = 0; r0 < hb; r0++) {
-      final barr =
-          cinfo.mem!.accessVirtBarray!(cinfo, coefArrays[ci]!, r0, 1, false);
+      final barr = cinfo.mem!.accessVirtBarray!(
+        cinfo,
+        coefArrays[ci]!,
+        r0,
+        1,
+        false,
+      );
       for (int col = 0; col < wb; col++) {
         sb.write('$r0 $col:');
         final blk = barr[0][col];

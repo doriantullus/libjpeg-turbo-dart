@@ -50,8 +50,10 @@ int _maxNumColors(JpegDecompress cinfo) => cinfo.maxSample + 1;
 
 /// bits of precision in R/B histogram
 const int _histC0Bits = 5;
+
 /// bits of precision in G histogram
 const int _histC1Bits = 6;
+
 /// bits of precision in B/R histogram
 const int _histC2Bits = 5;
 
@@ -109,8 +111,12 @@ class _Box {
 // Prescan: update the histogram
 // ============================================================
 
-void _prescanQuantize(JpegDecompress cinfo, JSampArray inputBuf,
-    JSampArray outputBuf, int numRows) {
+void _prescanQuantize(
+  JpegDecompress cinfo,
+  JSampArray inputBuf,
+  JSampArray outputBuf,
+  int numRows,
+) {
   final cquantize = cinfo.cquantize as _MyCQuantizer;
   final histogram = cquantize.histogram!;
   int row;
@@ -185,9 +191,12 @@ void _updateBox(JpegDecompress cinfo, _Box boxp) {
   int dist0, dist1, dist2;
   int ccount;
 
-  c0min = boxp.c0min; c0max = boxp.c0max;
-  c1min = boxp.c1min; c1max = boxp.c1max;
-  c2min = boxp.c2min; c2max = boxp.c2max;
+  c0min = boxp.c0min;
+  c0max = boxp.c0max;
+  c1min = boxp.c1min;
+  c1max = boxp.c1max;
+  c2min = boxp.c2min;
+  c2max = boxp.c2max;
 
   // Shrink c0min
   if (c0max > c0min) {
@@ -298,7 +307,12 @@ void _updateBox(JpegDecompress cinfo, _Box boxp) {
 }
 
 /// Repeatedly select and split the largest box until we have enough boxes.
-int _medianCut(JpegDecompress cinfo, List<_Box> boxlist, int numboxes, int desiredColors) {
+int _medianCut(
+  JpegDecompress cinfo,
+  List<_Box> boxlist,
+  int numboxes,
+  int desiredColors,
+) {
   int n, lb;
   int c0, c1, c2, cmax;
 
@@ -316,8 +330,12 @@ int _medianCut(JpegDecompress cinfo, List<_Box> boxlist, int numboxes, int desir
     }
     _Box b2 = boxlist[numboxes]; // where new box will go
     // Copy the color bounds to the new box.
-    b2.c0max = b1.c0max; b2.c1max = b1.c1max; b2.c2max = b1.c2max;
-    b2.c0min = b1.c0min; b2.c1min = b1.c1min; b2.c2min = b1.c2min;
+    b2.c0max = b1.c0max;
+    b2.c1max = b1.c1max;
+    b2.c2max = b1.c2max;
+    b2.c0min = b1.c0min;
+    b2.c1min = b1.c1min;
+    b2.c2min = b1.c2min;
     // Choose which axis to split the box on.
     // Current algorithm: longest scaled axis.
     c0 = ((b1.c0max - b1.c0min) << _c0Shift(cinfo)) * _c0Scale(cinfo);
@@ -325,13 +343,25 @@ int _medianCut(JpegDecompress cinfo, List<_Box> boxlist, int numboxes, int desir
     c2 = ((b1.c2max - b1.c2min) << _c2Shift(cinfo)) * _c2Scale(cinfo);
     // We want to break any ties in favor of green, then red, blue last.
     if (rgbRedOffset[cinfo.outColorSpace.index] == 0) {
-      cmax = c1; n = 1;
-      if (c0 > cmax) { cmax = c0; n = 0; }
-      if (c2 > cmax) { n = 2; }
+      cmax = c1;
+      n = 1;
+      if (c0 > cmax) {
+        cmax = c0;
+        n = 0;
+      }
+      if (c2 > cmax) {
+        n = 2;
+      }
     } else {
-      cmax = c1; n = 1;
-      if (c2 > cmax) { cmax = c2; n = 2; }
-      if (c0 > cmax) { n = 0; }
+      cmax = c1;
+      n = 1;
+      if (c2 > cmax) {
+        cmax = c2;
+        n = 2;
+      }
+      if (c0 > cmax) {
+        n = 0;
+      }
     }
     // Choose split point along selected axis, and update box bounds.
     // Current algorithm: split at halfway point.
@@ -376,9 +406,12 @@ void _computeColor(JpegDecompress cinfo, _Box boxp, int icolor) {
   final int c1shift = _c1Shift(cinfo);
   final int c2shift = _c2Shift(cinfo);
 
-  c0min = boxp.c0min; c0max = boxp.c0max;
-  c1min = boxp.c1min; c1max = boxp.c1max;
-  c2min = boxp.c2min; c2max = boxp.c2max;
+  c0min = boxp.c0min;
+  c0max = boxp.c0max;
+  c1min = boxp.c1min;
+  c1max = boxp.c1max;
+  c2min = boxp.c2min;
+  c2max = boxp.c2max;
 
   for (c0 = c0min; c0 <= c0max; c0++) {
     for (c1 = c1min; c1 <= c1max; c1++) {
@@ -457,8 +490,13 @@ int _stepC2Val(JpegDecompress cinfo) =>
 
 /// Locate the colormap entries close enough to an update box to be candidates
 /// for the nearest entry to some cell(s) in the update box.
-int _findNearbyColors(JpegDecompress cinfo, int minc0, int minc1, int minc2,
-    List<int> colorlist) {
+int _findNearbyColors(
+  JpegDecompress cinfo,
+  int minc0,
+  int minc1,
+  int minc2,
+  List<int> colorlist,
+) {
   int numcolors = cinfo.actualNumberOfColors;
   int maxc0, maxc1, maxc2;
   int centerc0, centerc1, centerc2;
@@ -573,8 +611,15 @@ int _findNearbyColors(JpegDecompress cinfo, int minc0, int minc1, int minc2,
 
 /// Find the closest colormap entry for each cell in the update box,
 /// given the list of candidate colors prepared by find_nearby_colors.
-void _findBestColors(JpegDecompress cinfo, int minc0, int minc1, int minc2,
-    int numcolors, List<int> colorlist, List<int> bestcolor) {
+void _findBestColors(
+  JpegDecompress cinfo,
+  int minc0,
+  int minc1,
+  int minc2,
+  int numcolors,
+  List<int> colorlist,
+  List<int> bestcolor,
+) {
   int ic0, ic1, ic2;
   int i, icolor;
   int dist0, dist1; // initial distance values
@@ -679,7 +724,8 @@ void _fillInverseCmap(JpegDecompress cinfo, int c0, int c1, int c2) {
   for (ic0 = 0; ic0 < _boxC0Elems; ic0++) {
     for (ic1 = 0; ic1 < _boxC1Elems; ic1++) {
       for (ic2 = 0; ic2 < _boxC2Elems; ic2++) {
-        histogram[c0Base + ic0][c1Base + ic1][c2Base + ic2] = bestcolor[cp++] + 1;
+        histogram[c0Base + ic0][c1Base + ic1][c2Base + ic2] =
+            bestcolor[cp++] + 1;
       }
     }
   }
@@ -690,8 +736,12 @@ void _fillInverseCmap(JpegDecompress cinfo, int c0, int c1, int c2) {
 // ============================================================
 
 /// This version performs no dithering
-void _pass2NoDither(JpegDecompress cinfo, JSampArray inputBuf,
-    JSampArray outputBuf, int numRows) {
+void _pass2NoDither(
+  JpegDecompress cinfo,
+  JSampArray inputBuf,
+  JSampArray outputBuf,
+  int numRows,
+) {
   final cquantize = cinfo.cquantize as _MyCQuantizer;
   final histogram = cquantize.histogram!;
   int row;
@@ -725,8 +775,12 @@ void _pass2NoDither(JpegDecompress cinfo, JSampArray inputBuf,
 }
 
 /// This version performs Floyd-Steinberg dithering
-void _pass2FsDither(JpegDecompress cinfo, JSampArray inputBuf,
-    JSampArray outputBuf, int numRows) {
+void _pass2FsDither(
+  JpegDecompress cinfo,
+  JSampArray inputBuf,
+  JSampArray outputBuf,
+  int numRows,
+) {
   final cquantize = cinfo.cquantize as _MyCQuantizer;
   final histogram = cquantize.histogram!;
   int cur0, cur1, cur2; // current error or pixel value
@@ -989,7 +1043,8 @@ void jinit2passQuantizer(JpegDecompress cinfo) {
   cquantize.errorLimiter = null;
 
   // Make sure jdmaster didn't give me a case I can't handle
-  if (cinfo.outColorComponents != 3 || cinfo.outColorSpace == JColorSpace.rgb565) {
+  if (cinfo.outColorComponents != 3 ||
+      cinfo.outColorSpace == JColorSpace.rgb565) {
     errexit(cinfo, JMessageCode.jerrNotimpl);
   }
   if (cinfo.master!.lossless) {
@@ -999,10 +1054,8 @@ void jinit2passQuantizer(JpegDecompress cinfo) {
   // Allocate the histogram/inverse colormap storage
   cquantize.histogram = List.generate(
     _histC0Elems,
-    (_) => List.generate(
-      _histC1Elems,
-      (_) => List<int>.filled(_histC2Elems, 0),
-    ),
+    (_) =>
+        List.generate(_histC1Elems, (_) => List<int>.filled(_histC2Elems, 0)),
   );
   cquantize.needsZeroed = true; // histogram is garbage now
 
@@ -1018,7 +1071,10 @@ void jinit2passQuantizer(JpegDecompress cinfo) {
     if (desired > _maxNumColors(cinfo)) {
       errexit1(cinfo, JMessageCode.jerrQuantManyColors, _maxNumColors(cinfo));
     }
-    cquantize.svColormap = List<JSampRow>.generate(3, (_) => List<int>.filled(desired, 0));
+    cquantize.svColormap = List<JSampRow>.generate(
+      3,
+      (_) => List<int>.filled(desired, 0),
+    );
     cquantize.desired = desired;
   } else {
     cquantize.svColormap = null;

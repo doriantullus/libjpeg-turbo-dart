@@ -16,9 +16,12 @@ int decodeOnce(Uint8List jpeg, bool u8Rows) {
   jpegMemSrc(cinfo, jpeg);
   jpegReadHeader(cinfo, true);
   jpegStartDecompress(cinfo);
-  final w = cinfo.outputWidth, h = cinfo.outputHeight, nc = cinfo.outputComponents;
-  final List<int> row =
-      u8Rows ? Uint8List(w * nc) : List<int>.filled(w * nc, 0);
+  final w = cinfo.outputWidth,
+      h = cinfo.outputHeight,
+      nc = cinfo.outputComponents;
+  final List<int> row = u8Rows
+      ? Uint8List(w * nc)
+      : List<int>.filled(w * nc, 0);
   int checksum = 0;
   while (cinfo.outputScanline < h) {
     jpegReadScanlines(cinfo, [row], 1);
@@ -80,7 +83,9 @@ void main(List<String> args) {
   }
   sw.stop();
   final tag = u8Rows ? ' [u8 rows]' : '';
-  print('decode$tag: ${(sw.elapsedMilliseconds / iters).toStringAsFixed(1)} ms/iter (checksum $cs)');
+  print(
+    'decode$tag: ${(sw.elapsedMilliseconds / iters).toStringAsFixed(1)} ms/iter (checksum $cs)',
+  );
 
   encodeOnce(w, h, samples); // warmup
   sw = Stopwatch()..start();
@@ -89,5 +94,7 @@ void main(List<String> args) {
     n = encodeOnce(w, h, samples);
   }
   sw.stop();
-  print('encode: ${(sw.elapsedMilliseconds / iters).toStringAsFixed(1)} ms/iter ($n bytes)');
+  print(
+    'encode: ${(sw.elapsedMilliseconds / iters).toStringAsFixed(1)} ms/iter ($n bytes)',
+  );
 }

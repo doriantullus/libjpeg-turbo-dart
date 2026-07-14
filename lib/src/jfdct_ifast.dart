@@ -47,10 +47,10 @@ const int _constBits = 8;
 // Pre-calculated constants for CONST_BITS == 8
 // ============================================================
 
-const int _fix0_382683433 = 98;   // FIX(0.382683433)
-const int _fix0_541196100 = 139;  // FIX(0.541196100)
-const int _fix0_707106781 = 181;  // FIX(0.707106781)
-const int _fix1_306562965 = 334;  // FIX(1.306562965)
+const int _fix0_382683433 = 98; // FIX(0.382683433)
+const int _fix0_541196100 = 139; // FIX(0.541196100)
+const int _fix0_707106781 = 181; // FIX(0.707106781)
+const int _fix1_306562965 = 334; // FIX(1.306562965)
 
 /// Multiply a variable by a constant, and immediately descale to yield a
 /// result.  We omit the addition in a descaling shift (inaccurate rounding).
@@ -84,34 +84,34 @@ void jpegFdctIfast(List<int> data) {
 
     /* Even part */
 
-    tmp10 = tmp0 + tmp3;  /* phase 2 */
+    tmp10 = tmp0 + tmp3; /* phase 2 */
     tmp13 = tmp0 - tmp3;
     tmp11 = tmp1 + tmp2;
     tmp12 = tmp1 - tmp2;
 
-    data[base + 0] = tmp10 + tmp11;  /* phase 3 */
+    data[base + 0] = tmp10 + tmp11; /* phase 3 */
     data[base + 4] = tmp10 - tmp11;
 
-    z1 = _multiply(tmp12 + tmp13, _fix0_707106781);  /* c4 */
-    data[base + 2] = tmp13 + z1;  /* phase 5 */
+    z1 = _multiply(tmp12 + tmp13, _fix0_707106781); /* c4 */
+    data[base + 2] = tmp13 + z1; /* phase 5 */
     data[base + 6] = tmp13 - z1;
 
     /* Odd part */
 
-    tmp10 = tmp4 + tmp5;  /* phase 2 */
+    tmp10 = tmp4 + tmp5; /* phase 2 */
     tmp11 = tmp5 + tmp6;
     tmp12 = tmp6 + tmp7;
 
     /* The rotator is modified from fig 4-8 to avoid extra negations. */
-    z5 = _multiply(tmp10 - tmp12, _fix0_382683433);  /* c6 */
-    z2 = _multiply(tmp10, _fix0_541196100) + z5;    /* c2-c6 */
-    z4 = _multiply(tmp12, _fix1_306562965) + z5;    /* c2+c6 */
-    z3 = _multiply(tmp11, _fix0_707106781);         /* c4 */
+    z5 = _multiply(tmp10 - tmp12, _fix0_382683433); /* c6 */
+    z2 = _multiply(tmp10, _fix0_541196100) + z5; /* c2-c6 */
+    z4 = _multiply(tmp12, _fix1_306562965) + z5; /* c2+c6 */
+    z3 = _multiply(tmp11, _fix0_707106781); /* c4 */
 
-    z11 = tmp7 + z3;  /* phase 5 */
+    z11 = tmp7 + z3; /* phase 5 */
     z13 = tmp7 - z3;
 
-    data[base + 5] = z13 + z2;  /* phase 6 */
+    data[base + 5] = z13 + z2; /* phase 6 */
     data[base + 3] = z13 - z2;
     data[base + 1] = z11 + z4;
     data[base + 7] = z11 - z4;
@@ -131,34 +131,34 @@ void jpegFdctIfast(List<int> data) {
 
     /* Even part */
 
-    tmp10 = tmp0 + tmp3;  /* phase 2 */
+    tmp10 = tmp0 + tmp3; /* phase 2 */
     tmp13 = tmp0 - tmp3;
     tmp11 = tmp1 + tmp2;
     tmp12 = tmp1 - tmp2;
 
-    data[col + dctSize * 0] = tmp10 + tmp11;  /* phase 3 */
+    data[col + dctSize * 0] = tmp10 + tmp11; /* phase 3 */
     data[col + dctSize * 4] = tmp10 - tmp11;
 
-    z1 = _multiply(tmp12 + tmp13, _fix0_707106781);  /* c4 */
-    data[col + dctSize * 2] = tmp13 + z1;  /* phase 5 */
+    z1 = _multiply(tmp12 + tmp13, _fix0_707106781); /* c4 */
+    data[col + dctSize * 2] = tmp13 + z1; /* phase 5 */
     data[col + dctSize * 6] = tmp13 - z1;
 
     /* Odd part */
 
-    tmp10 = tmp4 + tmp5;  /* phase 2 */
+    tmp10 = tmp4 + tmp5; /* phase 2 */
     tmp11 = tmp5 + tmp6;
     tmp12 = tmp6 + tmp7;
 
     /* The rotator is modified from fig 4-8 to avoid extra negations. */
-    z5 = _multiply(tmp10 - tmp12, _fix0_382683433);  /* c6 */
-    z2 = _multiply(tmp10, _fix0_541196100) + z5;    /* c2-c6 */
-    z4 = _multiply(tmp12, _fix1_306562965) + z5;    /* c2+c6 */
-    z3 = _multiply(tmp11, _fix0_707106781);          /* c4 */
+    z5 = _multiply(tmp10 - tmp12, _fix0_382683433); /* c6 */
+    z2 = _multiply(tmp10, _fix0_541196100) + z5; /* c2-c6 */
+    z4 = _multiply(tmp12, _fix1_306562965) + z5; /* c2+c6 */
+    z3 = _multiply(tmp11, _fix0_707106781); /* c4 */
 
-    z11 = tmp7 + z3;  /* phase 5 */
+    z11 = tmp7 + z3; /* phase 5 */
     z13 = tmp7 - z3;
 
-    data[col + dctSize * 5] = z13 + z2;  /* phase 6 */
+    data[col + dctSize * 5] = z13 + z2; /* phase 6 */
     data[col + dctSize * 3] = z13 - z2;
     data[col + dctSize * 1] = z11 + z4;
     data[col + dctSize * 7] = z11 - z4;

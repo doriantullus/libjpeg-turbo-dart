@@ -44,7 +44,7 @@ int fix(double x) => (x * (1 << scaleBits) + 0.5).toInt();
 // computes them at runtime from cinfo.dataPrecision in rgbYccStart and
 // stores them on the converter (2048-entry table at 8-bit, 32768 at
 // 12-bit).  Only the R => Y offset is the same at every precision.
-const int rYOff = 0;                              // offset to R => Y section
+const int rYOff = 0; // offset to R => Y section
 
 // Compile-time 8-bit offsets for the 8-bit-specialized converter bodies
 // (measurably faster than runtime offsets in the per-pixel loops; C gets
@@ -53,7 +53,7 @@ const int _gYOff8 = 1 * (maxJsample + 1);
 const int _bYOff8 = 2 * (maxJsample + 1);
 const int _rCbOff8 = 3 * (maxJsample + 1);
 const int _gCbOff8 = 4 * (maxJsample + 1);
-const int _bCbOff8 = 5 * (maxJsample + 1);        // B=>Cb == R=>Cr
+const int _bCbOff8 = 5 * (maxJsample + 1); // B=>Cb == R=>Cr
 const int _gCrOff8 = 6 * (maxJsample + 1);
 const int _bCrOff8 = 7 * (maxJsample + 1);
 
@@ -68,11 +68,11 @@ class _MyColorConverter extends JpegColorConverter {
 
   /// Runtime table-section offsets, k * (maxSample + 1).  Filled in by
   /// rgbYccStart; the defaults match the 8-bit layout.
-  int gYOff = 1 * (maxJsample + 1);           // offset to G => Y section
-  int bYOff = 2 * (maxJsample + 1);           // offset to B => Y section
+  int gYOff = 1 * (maxJsample + 1); // offset to G => Y section
+  int bYOff = 2 * (maxJsample + 1); // offset to B => Y section
   int rCbOff = 3 * (maxJsample + 1);
   int gCbOff = 4 * (maxJsample + 1);
-  int bCbOff = 5 * (maxJsample + 1);          // B=>Cb and R=>Cr are the same
+  int bCbOff = 5 * (maxJsample + 1); // B=>Cb and R=>Cr are the same
   int gCrOff = 6 * (maxJsample + 1);
   int bCrOff = 7 * (maxJsample + 1);
 
@@ -145,37 +145,57 @@ void rgbYccStart(JpegCompress cinfo) {
 /// [rOff], [gOff], [bOff] are the byte offsets of R, G, B in the interleaved
 /// input. [pixelSize] is the stride between pixels.
 void _rgbYccConvertGeneric(
-    JpegCompress cinfo,
-    JSampArray inputBuf,
-    JSampImage outputBuf,
-    int outputRow,
-    int numRows,
-    int rOff,
-    int gOff,
-    int bOff,
-    int pixelSize) {
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+  int rOff,
+  int gOff,
+  int bOff,
+  int pixelSize,
+) {
   // Dispatch once per strip: the 8-bit body keeps compile-time table
   // offsets and no RANGE_LIMIT mask (C's 8-bit build), the 12-bit body
   // uses the runtime offsets and the & 0xFFF mask.
   if (cinfo.dataPrecision == 8) {
-    _rgbYccConvertGeneric8(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        rOff, gOff, bOff, pixelSize);
+    _rgbYccConvertGeneric8(
+      cinfo,
+      inputBuf,
+      outputBuf,
+      outputRow,
+      numRows,
+      rOff,
+      gOff,
+      bOff,
+      pixelSize,
+    );
   } else {
-    _rgbYccConvertGeneric12(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        rOff, gOff, bOff, pixelSize);
+    _rgbYccConvertGeneric12(
+      cinfo,
+      inputBuf,
+      outputBuf,
+      outputRow,
+      numRows,
+      rOff,
+      gOff,
+      bOff,
+      pixelSize,
+    );
   }
 }
 
 void _rgbYccConvertGeneric8(
-    JpegCompress cinfo,
-    JSampArray inputBuf,
-    JSampImage outputBuf,
-    int outputRow,
-    int numRows,
-    int rOff,
-    int gOff,
-    int bOff,
-    int pixelSize) {
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+  int rOff,
+  int gOff,
+  int bOff,
+  int pixelSize,
+) {
   final _MyColorConverter cconvert = _getConverter(cinfo);
   final List<int> ctab = cconvert.rgbYccTab!;
   final int numCols = cinfo.imageWidth;
@@ -195,28 +215,32 @@ void _rgbYccConvertGeneric8(
       // If the inputs are 0.._MAXJSAMPLE, the outputs of these equations
       // must be too; we do not need an explicit range-limiting operation.
       // Y
-      outptr0[col] = (ctab[r + rYOff] + ctab[g + _gYOff8] + ctab[b + _bYOff8]) >>
+      outptr0[col] =
+          (ctab[r + rYOff] + ctab[g + _gYOff8] + ctab[b + _bYOff8]) >>
           scaleBits;
       // Cb
-      outptr1[col] = (ctab[r + _rCbOff8] + ctab[g + _gCbOff8] + ctab[b + _bCbOff8]) >>
+      outptr1[col] =
+          (ctab[r + _rCbOff8] + ctab[g + _gCbOff8] + ctab[b + _bCbOff8]) >>
           scaleBits;
       // Cr
-      outptr2[col] = (ctab[r + _bCbOff8] + ctab[g + _gCrOff8] + ctab[b + _bCrOff8]) >>
+      outptr2[col] =
+          (ctab[r + _bCbOff8] + ctab[g + _gCrOff8] + ctab[b + _bCrOff8]) >>
           scaleBits;
     }
   }
 }
 
 void _rgbYccConvertGeneric12(
-    JpegCompress cinfo,
-    JSampArray inputBuf,
-    JSampImage outputBuf,
-    int outputRow,
-    int numRows,
-    int rOff,
-    int gOff,
-    int bOff,
-    int pixelSize) {
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+  int rOff,
+  int gOff,
+  int bOff,
+  int pixelSize,
+) {
   final _MyColorConverter cconvert = _getConverter(cinfo);
   final List<int> ctab = cconvert.rgbYccTab!;
   final int numCols = cinfo.imageWidth;
@@ -243,29 +267,30 @@ void _rgbYccConvertGeneric12(
       // If the inputs are 0.._MAXJSAMPLE, the outputs of these equations
       // must be too; we do not need an explicit range-limiting operation.
       // Y
-      outptr0[col] = (ctab[r + rYOff] + ctab[g + gYOff] + ctab[b + bYOff]) >>
-          scaleBits;
+      outptr0[col] =
+          (ctab[r + rYOff] + ctab[g + gYOff] + ctab[b + bYOff]) >> scaleBits;
       // Cb
-      outptr1[col] = (ctab[r + rCbOff] + ctab[g + gCbOff] + ctab[b + bCbOff]) >>
-          scaleBits;
+      outptr1[col] =
+          (ctab[r + rCbOff] + ctab[g + gCbOff] + ctab[b + bCbOff]) >> scaleBits;
       // Cr
-      outptr2[col] = (ctab[r + bCbOff] + ctab[g + gCrOff] + ctab[b + bCrOff]) >>
-          scaleBits;
+      outptr2[col] =
+          (ctab[r + bCbOff] + ctab[g + gCrOff] + ctab[b + bCrOff]) >> scaleBits;
     }
   }
 }
 
 /// Convert some rows of RGB samples to grayscale.
 void _rgbGrayConvertGeneric(
-    JpegCompress cinfo,
-    JSampArray inputBuf,
-    JSampImage outputBuf,
-    int outputRow,
-    int numRows,
-    int rOff,
-    int gOff,
-    int bOff,
-    int pixelSize) {
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+  int rOff,
+  int gOff,
+  int bOff,
+  int pixelSize,
+) {
   final _MyColorConverter cconvert = _getConverter(cinfo);
   final List<int> ctab = cconvert.rgbYccTab!;
   final int numCols = cinfo.imageWidth;
@@ -287,23 +312,24 @@ void _rgbGrayConvertGeneric(
       final int b = inptr[ip + bOff] & rangeMask;
       ip += pixelSize;
       // Y
-      outptr[col] = (ctab[r + rYOff] + ctab[g + gYOff] + ctab[b + bYOff]) >>
-          scaleBits;
+      outptr[col] =
+          (ctab[r + rYOff] + ctab[g + gYOff] + ctab[b + bYOff]) >> scaleBits;
     }
   }
 }
 
 /// Convert some rows of extended-RGB samples to plain RGB (just reorder).
 void _rgbRgbConvertGeneric(
-    JpegCompress cinfo,
-    JSampArray inputBuf,
-    JSampImage outputBuf,
-    int outputRow,
-    int numRows,
-    int rOff,
-    int gOff,
-    int bOff,
-    int pixelSize) {
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+  int rOff,
+  int gOff,
+  int bOff,
+  int pixelSize,
+) {
   final int numCols = cinfo.imageWidth;
 
   for (int row = 0; row < numRows; row++) {
@@ -327,48 +353,125 @@ void _rgbRgbConvertGeneric(
 // ============================================================
 
 void extrgbYccConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbYccConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extRgbRed, extRgbGreen, extRgbBlue, extRgbPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbYccConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extRgbRed,
+  extRgbGreen,
+  extRgbBlue,
+  extRgbPixelSize,
+);
 
 void extrgbxYccConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbYccConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extRgbxRed, extRgbxGreen, extRgbxBlue, extRgbxPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbYccConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extRgbxRed,
+  extRgbxGreen,
+  extRgbxBlue,
+  extRgbxPixelSize,
+);
 
 void extbgrYccConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbYccConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extBgrRed, extBgrGreen, extBgrBlue, extBgrPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbYccConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extBgrRed,
+  extBgrGreen,
+  extBgrBlue,
+  extBgrPixelSize,
+);
 
 void extbgrxYccConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbYccConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extBgrxRed, extBgrxGreen, extBgrxBlue, extBgrxPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbYccConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extBgrxRed,
+  extBgrxGreen,
+  extBgrxBlue,
+  extBgrxPixelSize,
+);
 
 void extxbgrYccConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbYccConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extXbgrRed, extXbgrGreen, extXbgrBlue, extXbgrPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbYccConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extXbgrRed,
+  extXbgrGreen,
+  extXbgrBlue,
+  extXbgrPixelSize,
+);
 
 void extxrgbYccConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbYccConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extXrgbRed, extXrgbGreen, extXrgbBlue, extXrgbPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbYccConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extXrgbRed,
+  extXrgbGreen,
+  extXrgbBlue,
+  extXrgbPixelSize,
+);
 
 /// Specialized plain-RGB converter (the overwhelmingly common case), with
 /// typed inner loops.  The output rows are the prep controller's Uint16List
 /// buffers; the input row is the caller's buffer and gets a Uint8List fast
 /// path.  Mirrors the per-format loops the C library compiles from
 /// jccolext.c.
-void rgbYccConvert(JpegCompress cinfo, JSampArray inputBuf,
-    JSampImage outputBuf, int outputRow, int numRows) {
+void rgbYccConvert(
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) {
   // Dispatch once per strip: the 8-bit body keeps compile-time table
   // offsets and no RANGE_LIMIT mask (C's 8-bit build); the 12-bit body
   // uses the runtime offsets and the & 0xFFF mask.
@@ -376,12 +479,26 @@ void rgbYccConvert(JpegCompress cinfo, JSampArray inputBuf,
     _rgbYccConvert8(cinfo, inputBuf, outputBuf, outputRow, numRows);
   } else {
     _rgbYccConvertGeneric12(
-        cinfo, inputBuf, outputBuf, outputRow, numRows, 0, 1, 2, 3);
+      cinfo,
+      inputBuf,
+      outputBuf,
+      outputRow,
+      numRows,
+      0,
+      1,
+      2,
+      3,
+    );
   }
 }
 
-void _rgbYccConvert8(JpegCompress cinfo, JSampArray inputBuf,
-    JSampImage outputBuf, int outputRow, int numRows) {
+void _rgbYccConvert8(
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) {
   final _MyColorConverter cconvert = _getConverter(cinfo);
   final Int32List ctab = cconvert.rgbYccTab! as Int32List;
   final int numCols = cinfo.imageWidth;
@@ -400,10 +517,13 @@ void _rgbYccConvert8(JpegCompress cinfo, JSampArray inputBuf,
         final int b = inptr[ip + 2];
         ip += 3;
         outptr0[col] =
-            (ctab[r + rYOff] + ctab[g + _gYOff8] + ctab[b + _bYOff8]) >> scaleBits;
-        outptr1[col] = (ctab[r + _rCbOff8] + ctab[g + _gCbOff8] + ctab[b + _bCbOff8]) >>
+            (ctab[r + rYOff] + ctab[g + _gYOff8] + ctab[b + _bYOff8]) >>
             scaleBits;
-        outptr2[col] = (ctab[r + _bCbOff8] + ctab[g + _gCrOff8] + ctab[b + _bCrOff8]) >>
+        outptr1[col] =
+            (ctab[r + _rCbOff8] + ctab[g + _gCbOff8] + ctab[b + _bCbOff8]) >>
+            scaleBits;
+        outptr2[col] =
+            (ctab[r + _bCbOff8] + ctab[g + _gCrOff8] + ctab[b + _bCrOff8]) >>
             scaleBits;
       }
     } else {
@@ -413,10 +533,13 @@ void _rgbYccConvert8(JpegCompress cinfo, JSampArray inputBuf,
         final int b = inptr[ip + 2];
         ip += 3;
         outptr0[col] =
-            (ctab[r + rYOff] + ctab[g + _gYOff8] + ctab[b + _bYOff8]) >> scaleBits;
-        outptr1[col] = (ctab[r + _rCbOff8] + ctab[g + _gCbOff8] + ctab[b + _bCbOff8]) >>
+            (ctab[r + rYOff] + ctab[g + _gYOff8] + ctab[b + _bYOff8]) >>
             scaleBits;
-        outptr2[col] = (ctab[r + _bCbOff8] + ctab[g + _gCrOff8] + ctab[b + _bCrOff8]) >>
+        outptr1[col] =
+            (ctab[r + _rCbOff8] + ctab[g + _gCbOff8] + ctab[b + _bCbOff8]) >>
+            scaleBits;
+        outptr2[col] =
+            (ctab[r + _bCbOff8] + ctab[g + _gCrOff8] + ctab[b + _bCrOff8]) >>
             scaleBits;
       }
     }
@@ -428,92 +551,260 @@ void _rgbYccConvert8(JpegCompress cinfo, JSampArray inputBuf,
 // ============================================================
 
 void extrgbGrayConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbGrayConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extRgbRed, extRgbGreen, extRgbBlue, extRgbPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbGrayConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extRgbRed,
+  extRgbGreen,
+  extRgbBlue,
+  extRgbPixelSize,
+);
 
 void extrgbxGrayConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbGrayConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extRgbxRed, extRgbxGreen, extRgbxBlue, extRgbxPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbGrayConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extRgbxRed,
+  extRgbxGreen,
+  extRgbxBlue,
+  extRgbxPixelSize,
+);
 
 void extbgrGrayConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbGrayConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extBgrRed, extBgrGreen, extBgrBlue, extBgrPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbGrayConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extBgrRed,
+  extBgrGreen,
+  extBgrBlue,
+  extBgrPixelSize,
+);
 
 void extbgrxGrayConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbGrayConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extBgrxRed, extBgrxGreen, extBgrxBlue, extBgrxPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbGrayConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extBgrxRed,
+  extBgrxGreen,
+  extBgrxBlue,
+  extBgrxPixelSize,
+);
 
 void extxbgrGrayConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbGrayConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extXbgrRed, extXbgrGreen, extXbgrBlue, extXbgrPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbGrayConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extXbgrRed,
+  extXbgrGreen,
+  extXbgrBlue,
+  extXbgrPixelSize,
+);
 
 void extxrgbGrayConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbGrayConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extXrgbRed, extXrgbGreen, extXrgbBlue, extXrgbPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbGrayConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extXrgbRed,
+  extXrgbGreen,
+  extXrgbBlue,
+  extXrgbPixelSize,
+);
 
 void rgbGrayConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbGrayConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        rgbRed, rgbGreen, rgbBlue, rgbPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbGrayConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  rgbRed,
+  rgbGreen,
+  rgbBlue,
+  rgbPixelSize,
+);
 
 // ============================================================
 // Per-colorspace wrapper functions for RGB -> RGB
 // ============================================================
 
 void extrgbRgbConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbRgbConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extRgbRed, extRgbGreen, extRgbBlue, extRgbPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbRgbConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extRgbRed,
+  extRgbGreen,
+  extRgbBlue,
+  extRgbPixelSize,
+);
 
 void extrgbxRgbConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbRgbConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extRgbxRed, extRgbxGreen, extRgbxBlue, extRgbxPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbRgbConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extRgbxRed,
+  extRgbxGreen,
+  extRgbxBlue,
+  extRgbxPixelSize,
+);
 
 void extbgrRgbConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbRgbConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extBgrRed, extBgrGreen, extBgrBlue, extBgrPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbRgbConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extBgrRed,
+  extBgrGreen,
+  extBgrBlue,
+  extBgrPixelSize,
+);
 
 void extbgrxRgbConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbRgbConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extBgrxRed, extBgrxGreen, extBgrxBlue, extBgrxPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbRgbConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extBgrxRed,
+  extBgrxGreen,
+  extBgrxBlue,
+  extBgrxPixelSize,
+);
 
 void extxbgrRgbConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbRgbConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extXbgrRed, extXbgrGreen, extXbgrBlue, extXbgrPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbRgbConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extXbgrRed,
+  extXbgrGreen,
+  extXbgrBlue,
+  extXbgrPixelSize,
+);
 
 void extxrgbRgbConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbRgbConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        extXrgbRed, extXrgbGreen, extXrgbBlue, extXrgbPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbRgbConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  extXrgbRed,
+  extXrgbGreen,
+  extXrgbBlue,
+  extXrgbPixelSize,
+);
 
 void rgbRgbConvert(
-        JpegCompress cinfo, JSampArray inputBuf, JSampImage outputBuf,
-        int outputRow, int numRows) =>
-    _rgbRgbConvertGeneric(cinfo, inputBuf, outputBuf, outputRow, numRows,
-        rgbRed, rgbGreen, rgbBlue, rgbPixelSize);
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) => _rgbRgbConvertGeneric(
+  cinfo,
+  inputBuf,
+  outputBuf,
+  outputRow,
+  numRows,
+  rgbRed,
+  rgbGreen,
+  rgbBlue,
+  rgbPixelSize,
+);
 
 // ============================================================
 // CMYK -> YCCK conversion
@@ -524,8 +815,13 @@ void rgbRgbConvert(
 /// where we convert R=1-C, G=1-M, and B=1-Y to YCbCr using the same
 /// conversion as above, while passing K (black) unchanged.
 /// We assume rgbYccStart has been called.
-void cmykYcckConvert(JpegCompress cinfo, JSampArray inputBuf,
-    JSampImage outputBuf, int outputRow, int numRows) {
+void cmykYcckConvert(
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) {
   final _MyColorConverter cconvert = _getConverter(cinfo);
   final List<int> ctab = cconvert.rgbYccTab!;
   final int numCols = cinfo.imageWidth;
@@ -555,14 +851,14 @@ void cmykYcckConvert(JpegCompress cinfo, JSampArray inputBuf,
       // must be too; we do not need an explicit range-limiting operation.
       // Hence the value being shifted is never negative.
       // Y
-      outptr0[col] = (ctab[r + rYOff] + ctab[g + gYOff] + ctab[b + bYOff]) >>
-          scaleBits;
+      outptr0[col] =
+          (ctab[r + rYOff] + ctab[g + gYOff] + ctab[b + bYOff]) >> scaleBits;
       // Cb
-      outptr1[col] = (ctab[r + rCbOff] + ctab[g + gCbOff] + ctab[b + bCbOff]) >>
-          scaleBits;
+      outptr1[col] =
+          (ctab[r + rCbOff] + ctab[g + gCbOff] + ctab[b + bCbOff]) >> scaleBits;
       // Cr
-      outptr2[col] = (ctab[r + bCbOff] + ctab[g + gCrOff] + ctab[b + bCrOff]) >>
-          scaleBits;
+      outptr2[col] =
+          (ctab[r + bCbOff] + ctab[g + gCrOff] + ctab[b + bCrOff]) >> scaleBits;
     }
   }
 }
@@ -574,8 +870,13 @@ void cmykYcckConvert(JpegCompress cinfo, JSampArray inputBuf,
 /// Convert some rows of samples to the JPEG colorspace.
 /// This version handles grayscale output with no conversion.
 /// The source can be either plain grayscale or YCbCr (since Y == gray).
-void grayscaleConvert(JpegCompress cinfo, JSampArray inputBuf,
-    JSampImage outputBuf, int outputRow, int numRows) {
+void grayscaleConvert(
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) {
   final int numCols = cinfo.imageWidth;
   final int inStride = cinfo.inputComponents;
 
@@ -598,8 +899,13 @@ void grayscaleConvert(JpegCompress cinfo, JSampArray inputBuf,
 /// Convert some rows of samples to the JPEG colorspace.
 /// This version handles multi-component colorspaces without conversion.
 /// We assume input_components == num_components.
-void nullConvert(JpegCompress cinfo, JSampArray inputBuf,
-    JSampImage outputBuf, int outputRow, int numRows) {
+void nullConvert(
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  JSampImage outputBuf,
+  int outputRow,
+  int numRows,
+) {
   final int nc = cinfo.numComponents;
   final int numCols = cinfo.imageWidth;
 
@@ -701,7 +1007,8 @@ void jinitColorConverter(JpegCompress cinfo) {
     case JColorSpace.extBgra:
     case JColorSpace.extAbgr:
     case JColorSpace.extArgb:
-      if (cinfo.inputComponents != rgbPixelSizeTable[cinfo.inColorSpace.index]) {
+      if (cinfo.inputComponents !=
+          rgbPixelSizeTable[cinfo.inColorSpace.index]) {
         errexit(cinfo, JMessageCode.jerrBadInColorspace);
       }
       break;
@@ -731,7 +1038,8 @@ void jinitColorConverter(JpegCompress cinfo) {
   // mode.
   switch (cinfo.jpegColorSpace) {
     case JColorSpace.grayscale:
-      if (cinfo.master != null && cinfo.master!.lossless &&
+      if (cinfo.master != null &&
+          cinfo.master!.lossless &&
           cinfo.inColorSpace != cinfo.jpegColorSpace) {
         errexit(cinfo, JMessageCode.jerrConversionNotimpl);
       }
@@ -776,7 +1084,8 @@ void jinitColorConverter(JpegCompress cinfo) {
       break;
 
     case JColorSpace.rgb:
-      if (cinfo.master != null && cinfo.master!.lossless &&
+      if (cinfo.master != null &&
+          cinfo.master!.lossless &&
           !isExtRgb(cinfo.inColorSpace)) {
         errexit(cinfo, JMessageCode.jerrConversionNotimpl);
       }
@@ -821,7 +1130,8 @@ void jinitColorConverter(JpegCompress cinfo) {
       break;
 
     case JColorSpace.yCbCr:
-      if (cinfo.master != null && cinfo.master!.lossless &&
+      if (cinfo.master != null &&
+          cinfo.master!.lossless &&
           cinfo.inColorSpace != cinfo.jpegColorSpace) {
         errexit(cinfo, JMessageCode.jerrConversionNotimpl);
       }
@@ -864,7 +1174,8 @@ void jinitColorConverter(JpegCompress cinfo) {
       break;
 
     case JColorSpace.cmyk:
-      if (cinfo.master != null && cinfo.master!.lossless &&
+      if (cinfo.master != null &&
+          cinfo.master!.lossless &&
           cinfo.inColorSpace != cinfo.jpegColorSpace) {
         errexit(cinfo, JMessageCode.jerrConversionNotimpl);
       }
@@ -879,7 +1190,8 @@ void jinitColorConverter(JpegCompress cinfo) {
       break;
 
     case JColorSpace.yCck:
-      if (cinfo.master != null && cinfo.master!.lossless &&
+      if (cinfo.master != null &&
+          cinfo.master!.lossless &&
           cinfo.inColorSpace != cinfo.jpegColorSpace) {
         errexit(cinfo, JMessageCode.jerrConversionNotimpl);
       }

@@ -113,8 +113,10 @@ void _initialSetup(JpegCompress cinfo, bool transcodeOnly) {
   }
 
   // Sanity check on image dimensions
-  if (cinfo.jpegHeight <= 0 || cinfo.jpegWidth <= 0 ||
-      cinfo.numComponents <= 0 || cinfo.inputComponents <= 0) {
+  if (cinfo.jpegHeight <= 0 ||
+      cinfo.jpegWidth <= 0 ||
+      cinfo.numComponents <= 0 ||
+      cinfo.inputComponents <= 0) {
     errexit(cinfo, JMessageCode.jerrEmptyImage);
   }
 
@@ -144,8 +146,12 @@ void _initialSetup(JpegCompress cinfo, bool transcodeOnly) {
 
   // Check that number of components won't exceed internal array sizes
   if (cinfo.numComponents > maxComponents) {
-    errexit2(cinfo, JMessageCode.jerrComponentCount,
-        cinfo.numComponents, maxComponents);
+    errexit2(
+      cinfo,
+      JMessageCode.jerrComponentCount,
+      cinfo.numComponents,
+      maxComponents,
+    );
   }
 
   // Compute maximum sampling factors; check factor validity
@@ -177,26 +183,31 @@ void _initialSetup(JpegCompress cinfo, bool transcodeOnly) {
     compptr.dctVScaledSize = dataUnit;
     // Size in data units
     compptr.widthInBlocks = jdivRoundUp(
-        cinfo.jpegWidth * compptr.hSampFactor,
-        cinfo.maxHSampFactor * dataUnit);
+      cinfo.jpegWidth * compptr.hSampFactor,
+      cinfo.maxHSampFactor * dataUnit,
+    );
     compptr.heightInBlocks = jdivRoundUp(
-        cinfo.jpegHeight * compptr.vSampFactor,
-        cinfo.maxVSampFactor * dataUnit);
+      cinfo.jpegHeight * compptr.vSampFactor,
+      cinfo.maxVSampFactor * dataUnit,
+    );
     // Size in samples
     compptr.downsampledWidth = jdivRoundUp(
-        cinfo.jpegWidth * compptr.hSampFactor,
-        cinfo.maxHSampFactor);
+      cinfo.jpegWidth * compptr.hSampFactor,
+      cinfo.maxHSampFactor,
+    );
     compptr.downsampledHeight = jdivRoundUp(
-        cinfo.jpegHeight * compptr.vSampFactor,
-        cinfo.maxVSampFactor);
+      cinfo.jpegHeight * compptr.vSampFactor,
+      cinfo.maxVSampFactor,
+    );
     // Mark component needed
     compptr.componentNeeded = true;
   }
 
   // Compute number of fully interleaved MCU rows
   cinfo.totalImcuRows = jdivRoundUp(
-      cinfo.jpegHeight,
-      cinfo.maxVSampFactor * dataUnit);
+    cinfo.jpegHeight,
+    cinfo.maxVSampFactor * dataUnit,
+  );
 }
 
 // ============================================================
@@ -206,8 +217,10 @@ void _initialSetup(JpegCompress cinfo, bool transcodeOnly) {
 void _validateScript(JpegCompress cinfo) {
   List<bool> componentSent = List<bool>.filled(maxComponents, false);
   // last_bitpos[ci][coefi] — -1 until that coefficient has been seen
-  List<List<int>> lastBitpos = List<List<int>>.generate(maxComponents,
-      (_) => List<int>.filled(dctSize2, -1));
+  List<List<int>> lastBitpos = List<List<int>>.generate(
+    maxComponents,
+    (_) => List<int>.filled(dctSize2, -1),
+  );
 
   if (cinfo.numScans <= 0) {
     errexit1(cinfo, JMessageCode.jerrBadScanScript, 0);
@@ -238,8 +251,7 @@ void _validateScript(JpegCompress cinfo) {
     final scan = cinfo.scanInfo[scanno - 1];
     int ncomps = scan.compsInScan;
     if (ncomps <= 0 || ncomps > maxCompsInScan) {
-      errexit2(cinfo, JMessageCode.jerrComponentCount,
-          ncomps, maxCompsInScan);
+      errexit2(cinfo, JMessageCode.jerrComponentCount, ncomps, maxCompsInScan);
     }
 
     // Validate component indexes
@@ -263,8 +275,14 @@ void _validateScript(JpegCompress cinfo) {
     if (cinfo.progressiveMode) {
       int maxAhAl = cinfo.dataPrecision == 12 ? 13 : 10;
 
-      if (ss < 0 || ss >= dctSize2 || se < ss || se >= dctSize2 ||
-          ah < 0 || ah > maxAhAl || al < 0 || al > maxAhAl) {
+      if (ss < 0 ||
+          ss >= dctSize2 ||
+          se < ss ||
+          se >= dctSize2 ||
+          ah < 0 ||
+          ah > maxAhAl ||
+          al < 0 ||
+          al > maxAhAl) {
         errexit1(cinfo, JMessageCode.jerrBadProgScript, scanno);
       }
       if (ss == 0) {
@@ -303,8 +321,12 @@ void _validateScript(JpegCompress cinfo) {
       }
     } else if (cinfo.master!.lossless) {
       // Lossless validation
-      if (ss < 1 || ss > 7 || se != 0 || ah != 0 ||
-          al < 0 || al >= cinfo.dataPrecision) {
+      if (ss < 1 ||
+          ss > 7 ||
+          se != 0 ||
+          ah != 0 ||
+          al < 0 ||
+          al >= cinfo.dataPrecision) {
         errexit1(cinfo, JMessageCode.jerrBadProgScript, scanno);
       }
       // Make sure components are not sent twice
@@ -370,8 +392,12 @@ void _selectScanParameters(JpegCompress cinfo) {
   } else {
     // Prepare for single sequential-JPEG scan containing all components
     if (cinfo.numComponents > maxCompsInScan) {
-      errexit2(cinfo, JMessageCode.jerrComponentCount,
-          cinfo.numComponents, maxCompsInScan);
+      errexit2(
+        cinfo,
+        JMessageCode.jerrComponentCount,
+        cinfo.numComponents,
+        maxCompsInScan,
+      );
     }
     cinfo.compsInScan = cinfo.numComponents;
     for (int ci = 0; ci < cinfo.numComponents; ci++) {
@@ -419,15 +445,23 @@ void _perScanSetup(JpegCompress cinfo) {
   } else {
     // Interleaved (multi-component) scan
     if (cinfo.compsInScan <= 0 || cinfo.compsInScan > maxCompsInScan) {
-      errexit2(cinfo, JMessageCode.jerrComponentCount,
-          cinfo.compsInScan, maxCompsInScan);
+      errexit2(
+        cinfo,
+        JMessageCode.jerrComponentCount,
+        cinfo.compsInScan,
+        maxCompsInScan,
+      );
     }
 
     // Overall image size in MCUs
     cinfo.mcusPerRow = jdivRoundUp(
-        cinfo.jpegWidth, cinfo.maxHSampFactor * dataUnit);
+      cinfo.jpegWidth,
+      cinfo.maxHSampFactor * dataUnit,
+    );
     cinfo.mcuRowsInScan = jdivRoundUp(
-        cinfo.jpegHeight, cinfo.maxVSampFactor * dataUnit);
+      cinfo.jpegHeight,
+      cinfo.maxVSampFactor * dataUnit,
+    );
 
     cinfo.blocksInMcu = 0;
 
@@ -485,8 +519,10 @@ void _prepareForPass(JpegCompress cinfo) {
       }
       cinfo.fdct!.startPass!(cinfo);
       cinfo.entropy!.startPass!(cinfo, cinfo.optimizeCoding);
-      cinfo.coef!.startPass!(cinfo,
-          master.totalPasses > 1 ? JBufMode.saveAndPass : JBufMode.passThru);
+      cinfo.coef!.startPass!(
+        cinfo,
+        master.totalPasses > 1 ? JBufMode.saveAndPass : JBufMode.passThru,
+      );
       cinfo.main!.startPass!(cinfo, JBufMode.passThru);
       if (cinfo.optimizeCoding) {
         // No immediate data output; postpone writing frame/scan headers
@@ -501,7 +537,9 @@ void _prepareForPass(JpegCompress cinfo) {
       // Do Huffman optimization for a scan after the first one.
       _selectScanParameters(cinfo);
       _perScanSetup(cinfo);
-      if (cinfo.ss != 0 || cinfo.ah == 0 || cinfo.arithCode ||
+      if (cinfo.ss != 0 ||
+          cinfo.ah == 0 ||
+          cinfo.arithCode ||
           cinfo.master!.lossless) {
         cinfo.entropy!.startPass!(cinfo, true);
         cinfo.coef!.startPass!(cinfo, JBufMode.crankDest);
@@ -665,7 +703,8 @@ void jinitCMasterControl(JpegCompress cinfo, bool transcodeOnly) {
         break;
       }
     }
-    if (cinfo.dataPrecision == 12 && !cinfo.optimizeCoding &&
+    if (cinfo.dataPrecision == 12 &&
+        !cinfo.optimizeCoding &&
         (emptyHuffTables || _usingStdHuffTables(cinfo))) {
       cinfo.optimizeCoding = true; // assume default tables no good for
       // 12-bit data precision

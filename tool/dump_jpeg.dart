@@ -23,7 +23,8 @@ String hexdump(Uint8List data, {int start = 0, int? end}) {
   end = end ?? data.length;
   final sb = StringBuffer();
   for (int i = start; i < end; i++) {
-    if ((i - start) % 16 == 0) sb.write('\n${i.toRadixString(16).padLeft(4, '0')}: ');
+    if ((i - start) % 16 == 0)
+      sb.write('\n${i.toRadixString(16).padLeft(4, '0')}: ');
     sb.write('${data[i].toRadixString(16).padLeft(2, '0')} ');
   }
   return sb.toString();
@@ -49,7 +50,9 @@ void main() {
     if (jpeg[i] == 0xFF && jpeg[i + 1] == 0xDA) {
       final sosLen = (jpeg[i + 2] << 8) | jpeg[i + 3];
       final scanStart = i + 2 + sosLen;
-      print('SOS at offset 0x${i.toRadixString(16)}, length $sosLen, scan data starts at 0x${scanStart.toRadixString(16)}');
+      print(
+        'SOS at offset 0x${i.toRadixString(16)}, length $sosLen, scan data starts at 0x${scanStart.toRadixString(16)}',
+      );
       // Find EOI
       int eoi = scanStart;
       while (eoi < jpeg.length - 1) {
@@ -57,7 +60,9 @@ void main() {
         eoi++;
       }
       final scanLen = eoi - scanStart;
-      print('Scan data length: $scanLen bytes (offset 0x${scanStart.toRadixString(16)} to 0x${eoi.toRadixString(16)})');
+      print(
+        'Scan data length: $scanLen bytes (offset 0x${scanStart.toRadixString(16)} to 0x${eoi.toRadixString(16)})',
+      );
       print('Scan data:${hexdump(jpeg, start: scanStart, end: eoi)}');
       break;
     }

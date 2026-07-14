@@ -79,12 +79,10 @@ class ArithEntropyDecoder extends JpegEntropyDecoder {
   int restartsToGo = 0;
 
   /// Pointers to DC statistics areas (image lifespan, or null if unallocated)
-  final List<Uint8List?> dcStats =
-      List<Uint8List?>.filled(numArithTbls, null);
+  final List<Uint8List?> dcStats = List<Uint8List?>.filled(numArithTbls, null);
 
   /// Pointers to AC statistics areas (image lifespan, or null if unallocated)
-  final List<Uint8List?> acStats =
-      List<Uint8List?>.filled(numArithTbls, null);
+  final List<Uint8List?> acStats = List<Uint8List?>.filled(numArithTbls, null);
 
   /// Statistics bin for coding with fixed probability 0.5
   final Uint8List fixedBin = Uint8List(4);
@@ -226,7 +224,9 @@ void _processRestart(JpegDecompress cinfo) {
 
   // Advance past the RSTn marker
   if (cinfo.marker?.readRestartMarker == null ||
-      !(cinfo.marker!.readRestartMarker as bool Function(JpegDecompress))(cinfo)) {
+      !(cinfo.marker!.readRestartMarker as bool Function(JpegDecompress))(
+        cinfo,
+      )) {
     errexit(cinfo, JMessageCode.jerrCantSuspend);
   }
 
@@ -336,8 +336,7 @@ bool decodeMcuDcFirst(JpegDecompress cinfo, List<JBlockRow> mcuData) {
       }
       v += 1;
       if (sign != 0) v = -v;
-      entropy.lastDcVal[ci] =
-          (entropy.lastDcVal[ci] + v) & 0xffff;
+      entropy.lastDcVal[ci] = (entropy.lastDcVal[ci] + v) & 0xffff;
     }
 
     // Scale and output the DC coefficient
@@ -625,8 +624,7 @@ bool decodeMcuArith(JpegDecompress cinfo, List<JBlockRow> mcuData) {
       }
       v += 1;
       if (sign != 0) v = -v;
-      entropy.lastDcVal[ci] =
-          (entropy.lastDcVal[ci] + v) & 0xffff;
+      entropy.lastDcVal[ci] = (entropy.lastDcVal[ci] + v) & 0xffff;
     }
 
     // C: (*block)[0] = (JCOEF)entropy->last_dc_val[ci]; JCOEF is 16-bit.
@@ -732,12 +730,10 @@ void _startPass(JpegDecompress cinfo) {
       final cindex = cinfo.curCompInfo[ci].componentIndex;
       // cinfo.coefBits is List<List<int>>?
       final coefBitPtr = cinfo.coefBits![cindex];
-      final prevCoefBitPtr =
-          cinfo.coefBits![cindex + cinfo.numComponents];
+      final prevCoefBitPtr = cinfo.coefBits![cindex + cinfo.numComponents];
       if (cinfo.ss != 0 && coefBitPtr[0] < 0) {
         // AC without prior DC scan
-        warnms2(cinfo,
-            JMessageCode.jwrnBogusProgression, cindex, 0);
+        warnms2(cinfo, JMessageCode.jwrnBogusProgression, cindex, 0);
       }
       final int lo = cinfo.ss < 1 ? cinfo.ss : 1;
       final int hi = cinfo.se > 9 ? cinfo.se : 9;
@@ -749,11 +745,9 @@ void _startPass(JpegDecompress cinfo) {
         }
       }
       for (int coefi = cinfo.ss; coefi <= cinfo.se; coefi++) {
-        final int expected =
-            coefBitPtr[coefi] < 0 ? 0 : coefBitPtr[coefi];
+        final int expected = coefBitPtr[coefi] < 0 ? 0 : coefBitPtr[coefi];
         if (cinfo.ah != expected) {
-          warnms2(cinfo,
-              JMessageCode.jwrnBogusProgression, cindex, coefi);
+          warnms2(cinfo, JMessageCode.jwrnBogusProgression, cindex, coefi);
         }
         coefBitPtr[coefi] = cinfo.al;
       }
@@ -792,8 +786,7 @@ void _startPass(JpegDecompress cinfo) {
     if (!cinfo.progressiveMode || (cinfo.ss == 0 && cinfo.ah == 0)) {
       final tbl = compptr.dcTblNo;
       if (tbl < 0 || tbl >= numArithTbls) {
-        errexit1(
-            cinfo.err as JpegErrorMgr, JMessageCode.jerrNoArithTable, tbl);
+        errexit1(cinfo.err as JpegErrorMgr, JMessageCode.jerrNoArithTable, tbl);
       }
       if (entropy.dcStats[tbl] == null) {
         entropy.dcStats[tbl] = Uint8List(_dcStatBins);
@@ -809,8 +802,7 @@ void _startPass(JpegDecompress cinfo) {
     if (!cinfo.progressiveMode || cinfo.ss != 0) {
       final tbl = compptr.acTblNo;
       if (tbl < 0 || tbl >= numArithTbls) {
-        errexit1(
-            cinfo.err as JpegErrorMgr, JMessageCode.jerrNoArithTable, tbl);
+        errexit1(cinfo.err as JpegErrorMgr, JMessageCode.jerrNoArithTable, tbl);
       }
       if (entropy.acStats[tbl] == null) {
         entropy.acStats[tbl] = Uint8List(_acStatBins);
@@ -834,8 +826,14 @@ void _startPass(JpegDecompress cinfo) {
 
 /// Helper to raise the bad progression error (replaces C `goto bad`).
 Never gotoBad(JpegDecompress cinfo) {
-  errexit4(cinfo, JMessageCode.jerrBadProgression,
-      cinfo.ss, cinfo.se, cinfo.ah, cinfo.al);
+  errexit4(
+    cinfo,
+    JMessageCode.jerrBadProgression,
+    cinfo.ss,
+    cinfo.se,
+    cinfo.ah,
+    cinfo.al,
+  );
 }
 
 // ============================================================
@@ -866,7 +864,8 @@ void jinitArithDecoder(JpegDecompress cinfo) {
   if (cinfo.progressiveMode) {
     // Create progression status table
     cinfo.coefBits = List<List<int>>.generate(
-        cinfo.numComponents * 2,
-        (_) => List<int>.filled(dctSize2, -1));
+      cinfo.numComponents * 2,
+      (_) => List<int>.filled(dctSize2, -1),
+    );
   }
 }

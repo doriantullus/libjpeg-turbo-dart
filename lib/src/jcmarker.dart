@@ -365,8 +365,10 @@ void _writeFrameHeader(JpegCompress cinfo) {
 
   // Check for a non-baseline specification.
   // Note we assume that Huffman table numbers won't be changed later.
-  if (cinfo.arithCode || cinfo.progressiveMode ||
-      cinfo.master!.lossless || cinfo.dataPrecision != 8) {
+  if (cinfo.arithCode ||
+      cinfo.progressiveMode ||
+      cinfo.master!.lossless ||
+      cinfo.dataPrecision != 8) {
     isBaseline = false;
   } else {
     isBaseline = true;

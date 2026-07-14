@@ -17,7 +17,9 @@ void run(List<int> jpeg, bool fancy, bool gray) {
   if (gray) cinfo.outColorSpace = JColorSpace.grayscale;
   jpegStartDecompress(cinfo);
   final t0 = sw.elapsedMicroseconds;
-  final w = cinfo.outputWidth, h = cinfo.outputHeight, nc = cinfo.outputComponents;
+  final w = cinfo.outputWidth,
+      h = cinfo.outputHeight,
+      nc = cinfo.outputComponents;
   final row = List<int>.filled(w * nc, 0);
   while (cinfo.outputScanline < h) {
     jpegReadScanlines(cinfo, [row], 1);
@@ -25,7 +27,9 @@ void run(List<int> jpeg, bool fancy, bool gray) {
   final t1 = sw.elapsedMicroseconds;
   jpegFinishDecompress(cinfo);
   jpegDestroyDecompress(cinfo);
-  print('fancy=$fancy gray=$gray: entropy ${(t0/1000).toStringAsFixed(1)} output ${((t1-t0)/1000).toStringAsFixed(1)} ms');
+  print(
+    'fancy=$fancy gray=$gray: entropy ${(t0 / 1000).toStringAsFixed(1)} output ${((t1 - t0) / 1000).toStringAsFixed(1)} ms',
+  );
 }
 
 void main(List<String> args) {

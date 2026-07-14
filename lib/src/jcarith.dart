@@ -91,12 +91,10 @@ class ArithEntropyEncoder extends JpegEntropyEncoder {
   int nextRestartNum = 0;
 
   /// Pointers to DC statistics areas (image lifespan, or null if unallocated)
-  final List<Uint8List?> dcStats =
-      List<Uint8List?>.filled(numArithTbls, null);
+  final List<Uint8List?> dcStats = List<Uint8List?>.filled(numArithTbls, null);
 
   /// Pointers to AC statistics areas (image lifespan, or null if unallocated)
-  final List<Uint8List?> acStats =
-      List<Uint8List?>.filled(numArithTbls, null);
+  final List<Uint8List?> acStats = List<Uint8List?>.filled(numArithTbls, null);
 
   /// Statistics bin for coding with fixed probability 0.5
   final Uint8List fixedBin = Uint8List(4);
@@ -944,8 +942,7 @@ void _startPass(JpegCompress cinfo, bool gatherStatistics) {
     if (!cinfo.progressiveMode || (cinfo.ss == 0 && cinfo.ah == 0)) {
       final tbl = compptr.dcTblNo;
       if (tbl < 0 || tbl >= numArithTbls) {
-        errexit1(
-            cinfo.err as JpegErrorMgr, JMessageCode.jerrNoArithTable, tbl);
+        errexit1(cinfo.err as JpegErrorMgr, JMessageCode.jerrNoArithTable, tbl);
       }
       if (entropy.dcStats[tbl] == null) {
         entropy.dcStats[tbl] = Uint8List(_dcStatBins);
@@ -963,8 +960,7 @@ void _startPass(JpegCompress cinfo, bool gatherStatistics) {
     if (!cinfo.progressiveMode || cinfo.se != 0) {
       final tbl = compptr.acTblNo;
       if (tbl < 0 || tbl >= numArithTbls) {
-        errexit1(
-            cinfo.err as JpegErrorMgr, JMessageCode.jerrNoArithTable, tbl);
+        errexit1(cinfo.err as JpegErrorMgr, JMessageCode.jerrNoArithTable, tbl);
       }
       if (entropy.acStats[tbl] == null) {
         entropy.acStats[tbl] = Uint8List(_acStatBins);

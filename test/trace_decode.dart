@@ -9,15 +9,15 @@ import 'package:libjpeg_turbo_dart/src/jdhuff.dart';
 import 'package:libjpeg_turbo_dart/src/jpeglib.dart';
 import 'package:libjpeg_turbo_dart/src/jerror.dart';
 import 'package:libjpeg_turbo_dart/src/jmem_src.dart';
-import 'package:libjpeg_turbo_dart/src/jdapimin.dart' hide jpegDestroyDecompress;
+import 'package:libjpeg_turbo_dart/src/jdapimin.dart'
+    hide jpegDestroyDecompress;
 import 'package:libjpeg_turbo_dart/src/jdapistd.dart';
 
 void main() {
   // 16x16 gradient gray image
   final src = Uint8List(16 * 16);
   for (int y = 0; y < 16; y++)
-    for (int x = 0; x < 16; x++)
-      src[y * 16 + x] = (x + y) & 0xFF;
+    for (int x = 0; x < 16; x++) src[y * 16 + x] = (x + y) & 0xFF;
 
   // Compress
   final tjc = TjInstance.init(TjInit.compress)!;
@@ -36,7 +36,9 @@ void main() {
     }
   }
   final scanData = jpeg.sublist(sosStart, jpeg.length - 2);
-  stderr.writeln('Scan data (${scanData.length} bytes): ${scanData.map((b) => b.toRadixString(16).padLeft(2, '0')).join(' ')}');
+  stderr.writeln(
+    'Scan data (${scanData.length} bytes): ${scanData.map((b) => b.toRadixString(16).padLeft(2, '0')).join(' ')}',
+  );
 
   // Manually decode the first few bits
   // DC table 0: symbol 0 = code "00" (2 bits)
@@ -51,7 +53,9 @@ void main() {
   jpegMemSrc(cinfo, jpeg);
   jpegReadHeader(cinfo, true);
 
-  stderr.writeln('compInfo[0]: hSamp=${cinfo.compInfo[0].hSampFactor} vSamp=${cinfo.compInfo[0].vSampFactor} dcTbl=${cinfo.compInfo[0].dcTblNo} acTbl=${cinfo.compInfo[0].acTblNo}');
+  stderr.writeln(
+    'compInfo[0]: hSamp=${cinfo.compInfo[0].hSampFactor} vSamp=${cinfo.compInfo[0].vSampFactor} dcTbl=${cinfo.compInfo[0].dcTblNo} acTbl=${cinfo.compInfo[0].acTblNo}',
+  );
   stderr.writeln('compsInScan: ${cinfo.compsInScan}');
   stderr.writeln('blocksInMcu: ${cinfo.blocksInMcu}');
 
@@ -63,7 +67,9 @@ void main() {
     return;
   }
 
-  stderr.writeln('After StartDecompress: compsInScan=${cinfo.compsInScan} blocksInMcu=${cinfo.blocksInMcu} mcusPerRow=${cinfo.mcusPerRow} totalImcuRows=${cinfo.totalImcuRows}');
+  stderr.writeln(
+    'After StartDecompress: compsInScan=${cinfo.compsInScan} blocksInMcu=${cinfo.blocksInMcu} mcusPerRow=${cinfo.mcusPerRow} totalImcuRows=${cinfo.totalImcuRows}',
+  );
   stderr.writeln('curCompInfo[0]: ${cinfo.curCompInfo[0]}');
   stderr.writeln('entropy: ${cinfo.entropy}');
   stderr.writeln('entropy.impl: ${cinfo.entropy?.impl}');

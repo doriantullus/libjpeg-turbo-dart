@@ -51,9 +51,7 @@ class CDerivedTbl {
   /// Length of code for each symbol (0..255), or 0 if no code.
   final Int32List ehufsi;
 
-  CDerivedTbl()
-      : ehufco = Int32List(256),
-        ehufsi = Int32List(256);
+  CDerivedTbl() : ehufco = Int32List(256), ehufsi = Int32List(256);
 }
 
 // ============================================================
@@ -732,18 +730,26 @@ class HuffEntropyEncoder {
   int nextRestartNum = 0;
 
   /// Derived DC tables (image lifespan).
-  final List<CDerivedTbl?> dcDerivedTbls =
-      List<CDerivedTbl?>.filled(numHuffTbls, null);
+  final List<CDerivedTbl?> dcDerivedTbls = List<CDerivedTbl?>.filled(
+    numHuffTbls,
+    null,
+  );
 
   /// Derived AC tables (image lifespan).
-  final List<CDerivedTbl?> acDerivedTbls =
-      List<CDerivedTbl?>.filled(numHuffTbls, null);
+  final List<CDerivedTbl?> acDerivedTbls = List<CDerivedTbl?>.filled(
+    numHuffTbls,
+    null,
+  );
 
   /// Statistics tables for optimization (257 entries each, or null).
-  final List<List<int>?> dcCountPtrs =
-      List<List<int>?>.filled(numHuffTbls, null);
-  final List<List<int>?> acCountPtrs =
-      List<List<int>?>.filled(numHuffTbls, null);
+  final List<List<int>?> dcCountPtrs = List<List<int>?>.filled(
+    numHuffTbls,
+    null,
+  );
+  final List<List<int>?> acCountPtrs = List<List<int>?>.filled(
+    numHuffTbls,
+    null,
+  );
 }
 
 // ============================================================
@@ -865,11 +871,15 @@ void _startPassHuff(JpegCompress cinfo, bool gatherStatistics) {
     for (int i = 0; i < numHuffTbls; i++) {
       if (cinfo.dcHuffTblPtrs[i] != null) {
         enc.dcDerivedTbls[i] = jpegMakeCDerivedTbl(
-            true, cinfo.dcHuffTblPtrs[i]!);
+          true,
+          cinfo.dcHuffTblPtrs[i]!,
+        );
       }
       if (cinfo.acHuffTblPtrs[i] != null) {
         enc.acDerivedTbls[i] = jpegMakeCDerivedTbl(
-            false, cinfo.acHuffTblPtrs[i]!);
+          false,
+          cinfo.acHuffTblPtrs[i]!,
+        );
       }
     }
   }
@@ -890,7 +900,10 @@ bool _encodeMcuHuff(JpegCompress cinfo, List<JBlockRow> mcuData) {
   // Set up working state on first call.
   if (st.state == null) {
     st.state = WorkingState(
-        dest.buffer, dest.nextOutputByte, dest.freeInBuffer);
+      dest.buffer,
+      dest.nextOutputByte,
+      dest.freeInBuffer,
+    );
     // C reads state->cinfo->data_precision live (jchuff.c:553); bind it
     // here so encodeOneBlock computes max_coef_bits = data_precision + 2.
     st.state!.dataPrecision = cinfo.dataPrecision;
@@ -924,8 +937,13 @@ bool _encodeMcuHuff(JpegCompress cinfo, List<JBlockRow> mcuData) {
     for (int yindex = 0; yindex < compptr.mcuHeight; yindex++) {
       for (int xindex = 0; xindex < compptr.mcuWidth; xindex++) {
         final block = mcuData[blkn][0];
-        if (!huffEncodeOneBlock(state, block, compptr.componentIndex,
-            dctbl, actbl)) {
+        if (!huffEncodeOneBlock(
+          state,
+          block,
+          compptr.componentIndex,
+          dctbl,
+          actbl,
+        )) {
           return false;
         }
         blkn++;
@@ -975,9 +993,13 @@ bool _encodeMcuGather(JpegCompress cinfo, List<JBlockRow> mcuData) {
     final ci = cinfo.mcuMembership[blkn];
     final compptr = cinfo.curCompInfo[ci];
     final block = mcuData[blkn][0];
-    htestOneBlock(block, enc.saved.lastDcVal[ci],
-        enc.dcCountPtrs[compptr.dcTblNo]!, enc.acCountPtrs[compptr.acTblNo]!,
-        cinfo.dataPrecision);
+    htestOneBlock(
+      block,
+      enc.saved.lastDcVal[ci],
+      enc.dcCountPtrs[compptr.dcTblNo]!,
+      enc.acCountPtrs[compptr.acTblNo]!,
+      cinfo.dataPrecision,
+    );
     enc.saved.lastDcVal[ci] = block[0];
   }
 

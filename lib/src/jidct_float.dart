@@ -50,10 +50,10 @@ import 'jdct.dart';
 // Floating-point constants
 // ============================================================
 
-const double _c2 = 1.414213562;    /* 2*c4 */
-const double _c1_847759065 = 1.847759065;  /* 2*c2 */
-const double _c1_082392200 = 1.082392200;  /* 2*(c2-c6) */
-const double _c2_613125930 = 2.613125930;  /* 2*(c2+c6) */
+const double _c2 = 1.414213562; /* 2*c4 */
+const double _c1_847759065 = 1.847759065; /* 2*c2 */
+const double _c1_082392200 = 1.082392200; /* 2*(c2-c6) */
+const double _c2_613125930 = 2.613125930; /* 2*(c2+c6) */
 
 const double _0_125 = 0.125;
 
@@ -68,8 +68,12 @@ double _dequantize(int coef, double quantval) {
 /// [quantTable] is the dequantization table (List<double> of length 64).
 /// [outputBuf] is the output sample array (List<List<int>>).
 /// [outputCol] is the starting column offset in the output array.
-void jpegIdctFloat(List<int> coefBlock, List<double> quantTable,
-    List<List<int>> outputBuf, int outputCol) {
+void jpegIdctFloat(
+  List<int> coefBlock,
+  List<double> quantTable,
+  List<List<int>> outputBuf,
+  int outputCol,
+) {
   double tmp0, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7;
   double tmp10, tmp11, tmp12, tmp13;
   double z5, z10, z11, z12, z13;
@@ -105,8 +109,10 @@ void jpegIdctFloat(List<int> coefBlock, List<double> quantTable,
         coefBlock[ctr + dctSize * 6] == 0 &&
         coefBlock[ctr + dctSize * 7] == 0) {
       /* AC terms all zero */
-      double dcval = _dequantize(coefBlock[ctr + dctSize * 0],
-          quantTable[ctr + dctSize * 0] * _0_125);
+      double dcval = _dequantize(
+        coefBlock[ctr + dctSize * 0],
+        quantTable[ctr + dctSize * 0] * _0_125,
+      );
 
       workspace[ctr + dctSize * 0] = dcval;
       workspace[ctr + dctSize * 1] = dcval;
@@ -121,42 +127,66 @@ void jpegIdctFloat(List<int> coefBlock, List<double> quantTable,
 
     /* Even part */
 
-    tmp0 = _dequantize(coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0] * _0_125);
-    tmp1 = _dequantize(coefBlock[ctr + dctSize * 2], quantTable[ctr + dctSize * 2] * _0_125);
-    tmp2 = _dequantize(coefBlock[ctr + dctSize * 4], quantTable[ctr + dctSize * 4] * _0_125);
-    tmp3 = _dequantize(coefBlock[ctr + dctSize * 6], quantTable[ctr + dctSize * 6] * _0_125);
+    tmp0 = _dequantize(
+      coefBlock[ctr + dctSize * 0],
+      quantTable[ctr + dctSize * 0] * _0_125,
+    );
+    tmp1 = _dequantize(
+      coefBlock[ctr + dctSize * 2],
+      quantTable[ctr + dctSize * 2] * _0_125,
+    );
+    tmp2 = _dequantize(
+      coefBlock[ctr + dctSize * 4],
+      quantTable[ctr + dctSize * 4] * _0_125,
+    );
+    tmp3 = _dequantize(
+      coefBlock[ctr + dctSize * 6],
+      quantTable[ctr + dctSize * 6] * _0_125,
+    );
 
-    tmp10 = tmp0 + tmp2;  /* phase 3 */
+    tmp10 = tmp0 + tmp2; /* phase 3 */
     tmp11 = tmp0 - tmp2;
 
-    tmp13 = tmp1 + tmp3;  /* phases 5-3 */
-    tmp12 = (tmp1 - tmp3) * _c2 - tmp13;  /* 2*c4 */
+    tmp13 = tmp1 + tmp3; /* phases 5-3 */
+    tmp12 = (tmp1 - tmp3) * _c2 - tmp13; /* 2*c4 */
 
-    tmp0 = tmp10 + tmp13;  /* phase 2 */
+    tmp0 = tmp10 + tmp13; /* phase 2 */
     tmp3 = tmp10 - tmp13;
     tmp1 = tmp11 + tmp12;
     tmp2 = tmp11 - tmp12;
 
     /* Odd part */
 
-    tmp4 = _dequantize(coefBlock[ctr + dctSize * 1], quantTable[ctr + dctSize * 1] * _0_125);
-    tmp5 = _dequantize(coefBlock[ctr + dctSize * 3], quantTable[ctr + dctSize * 3] * _0_125);
-    tmp6 = _dequantize(coefBlock[ctr + dctSize * 5], quantTable[ctr + dctSize * 5] * _0_125);
-    tmp7 = _dequantize(coefBlock[ctr + dctSize * 7], quantTable[ctr + dctSize * 7] * _0_125);
+    tmp4 = _dequantize(
+      coefBlock[ctr + dctSize * 1],
+      quantTable[ctr + dctSize * 1] * _0_125,
+    );
+    tmp5 = _dequantize(
+      coefBlock[ctr + dctSize * 3],
+      quantTable[ctr + dctSize * 3] * _0_125,
+    );
+    tmp6 = _dequantize(
+      coefBlock[ctr + dctSize * 5],
+      quantTable[ctr + dctSize * 5] * _0_125,
+    );
+    tmp7 = _dequantize(
+      coefBlock[ctr + dctSize * 7],
+      quantTable[ctr + dctSize * 7] * _0_125,
+    );
 
-    z13 = tmp6 + tmp5;  /* phase 6 */
+    z13 = tmp6 + tmp5; /* phase 6 */
     z10 = tmp6 - tmp5;
     z11 = tmp4 + tmp7;
     z12 = tmp4 - tmp7;
 
-    tmp7 = z11 + z13;  /* phase 5 */
-    tmp11 = (z11 - z13) * _c2;  /* 2*c4 */
+    tmp7 = z11 + z13; /* phase 5 */
+    tmp11 = (z11 - z13) * _c2; /* 2*c4 */
 
-    z5 = (z10 + z12) * _c1_847759065;  /* 2*c2 */
-    tmp10 = z5 - z12 * _c1_082392200;  /* 2*(c2-c6) */
-    tmp12 = z5 - z10 * _c2_613125930;  /* 2*(c2+c6) */
+    z5 = (z10 + z12) * _c1_847759065; /* 2*c2 */
+    tmp10 = z5 - z12 * _c1_082392200; /* 2*(c2-c6) */
+    tmp12 = z5 - z10 * _c2_613125930; /* 2*(c2+c6) */
 
-    tmp6 = tmp12 - tmp7;  /* phase 2 */
+    tmp6 = tmp12 - tmp7; /* phase 2 */
     tmp5 = tmp11 - tmp6;
     tmp4 = tmp10 - tmp5;
 
@@ -201,9 +231,9 @@ void jpegIdctFloat(List<int> coefBlock, List<double> quantTable,
     tmp7 = z11 + z13;
     tmp11 = (z11 - z13) * _c2;
 
-    z5 = (z10 + z12) * _c1_847759065;  /* 2*c2 */
-    tmp10 = z5 - z12 * _c1_082392200;  /* 2*(c2-c6) */
-    tmp12 = z5 - z10 * _c2_613125930;  /* 2*(c2+c6) */
+    z5 = (z10 + z12) * _c1_847759065; /* 2*c2 */
+    tmp10 = z5 - z12 * _c1_082392200; /* 2*(c2-c6) */
+    tmp12 = z5 - z10 * _c2_613125930; /* 2*(c2+c6) */
 
     tmp6 = tmp12 - tmp7;
     tmp5 = tmp11 - tmp6;
@@ -211,15 +241,56 @@ void jpegIdctFloat(List<int> coefBlock, List<double> quantTable,
 
     /* Final output stage: float->int conversion and range-limit */
 
-    outptr[outputCol + 0] = rangeLimitFloat((tmp0 + tmp7).toInt(), maxS, rmask, clampLow);
-    outptr[outputCol + 7] = rangeLimitFloat((tmp0 - tmp7).toInt(), maxS, rmask, clampLow);
-    outptr[outputCol + 1] = rangeLimitFloat((tmp1 + tmp6).toInt(), maxS, rmask, clampLow);
-    outptr[outputCol + 6] = rangeLimitFloat((tmp1 - tmp6).toInt(), maxS, rmask, clampLow);
-    outptr[outputCol + 2] = rangeLimitFloat((tmp2 + tmp5).toInt(), maxS, rmask, clampLow);
-    outptr[outputCol + 5] = rangeLimitFloat((tmp2 - tmp5).toInt(), maxS, rmask, clampLow);
-    outptr[outputCol + 3] = rangeLimitFloat((tmp3 + tmp4).toInt(), maxS, rmask, clampLow);
-    outptr[outputCol + 4] = rangeLimitFloat((tmp3 - tmp4).toInt(), maxS, rmask, clampLow);
+    outptr[outputCol + 0] = rangeLimitFloat(
+      (tmp0 + tmp7).toInt(),
+      maxS,
+      rmask,
+      clampLow,
+    );
+    outptr[outputCol + 7] = rangeLimitFloat(
+      (tmp0 - tmp7).toInt(),
+      maxS,
+      rmask,
+      clampLow,
+    );
+    outptr[outputCol + 1] = rangeLimitFloat(
+      (tmp1 + tmp6).toInt(),
+      maxS,
+      rmask,
+      clampLow,
+    );
+    outptr[outputCol + 6] = rangeLimitFloat(
+      (tmp1 - tmp6).toInt(),
+      maxS,
+      rmask,
+      clampLow,
+    );
+    outptr[outputCol + 2] = rangeLimitFloat(
+      (tmp2 + tmp5).toInt(),
+      maxS,
+      rmask,
+      clampLow,
+    );
+    outptr[outputCol + 5] = rangeLimitFloat(
+      (tmp2 - tmp5).toInt(),
+      maxS,
+      rmask,
+      clampLow,
+    );
+    outptr[outputCol + 3] = rangeLimitFloat(
+      (tmp3 + tmp4).toInt(),
+      maxS,
+      rmask,
+      clampLow,
+    );
+    outptr[outputCol + 4] = rangeLimitFloat(
+      (tmp3 - tmp4).toInt(),
+      maxS,
+      rmask,
+      clampLow,
+    );
   }
 }
+
 // Module-level IDCT work array (see note at use site).
 final Float64List _workspaceF = Float64List(dctSize2);

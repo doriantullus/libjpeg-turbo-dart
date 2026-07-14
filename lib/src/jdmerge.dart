@@ -71,11 +71,13 @@ int _fix(double x) => (x * (1 << _scaleBits) + 0.5).toInt();
 // ============================================================
 
 /// Pointer to routine to do actual upsampling/conversion of one row group.
-typedef MergedUpsampleMethod = void Function(
-    JpegDecompress cinfo,
-    JSampImage inputBuf,
-    int inRowGroupCtr,
-    JSampArray outputBuf);
+typedef MergedUpsampleMethod =
+    void Function(
+      JpegDecompress cinfo,
+      JSampImage inputBuf,
+      int inRowGroupCtr,
+      JSampArray outputBuf,
+    );
 
 class MyMergedUpsampler extends JpegUpsampler {
   /// Pointer to routine to do actual upsampling/conversion
@@ -139,8 +141,12 @@ void _startPassMergedUpsample(JpegDecompress cinfo) {
 // ============================================================
 
 /// Upsample and color convert for 2:1 horizontal, 1:1 vertical.
-void _h2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
-    int inRowGroupCtr, JSampArray outputBuf) {
+void _h2v1MergedUpsample(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) {
   final upsample = cinfo.upsample as MyMergedUpsampler;
   final Int32List rangeLimit = cinfo.sampleRangeLimit! as Int32List;
   final int rangeLimitBase = cinfo.sampleRangeLimitBase;
@@ -204,8 +210,12 @@ void _h2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
 // ============================================================
 
 /// Upsample and color convert for 2:1 horizontal, 2:1 vertical.
-void _h2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
-    int inRowGroupCtr, JSampArray outputBuf) {
+void _h2v2MergedUpsample(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) {
   final upsample = cinfo.upsample as MyMergedUpsampler;
   final Int32List rangeLimit = cinfo.sampleRangeLimit! as Int32List;
   final int rangeLimitBase = cinfo.sampleRangeLimitBase;
@@ -294,15 +304,16 @@ void _h2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
 // ============================================================
 
 void _h2v1MergedUpsampleGeneric(
-    JpegDecompress cinfo,
-    JSampImage inputBuf,
-    int inRowGroupCtr,
-    JSampArray outputBuf,
-    int rOff,
-    int gOff,
-    int bOff,
-    int pixelSize,
-    int alphaOff) {
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+  int rOff,
+  int gOff,
+  int bOff,
+  int pixelSize,
+  int alphaOff,
+) {
   final upsample = cinfo.upsample as MyMergedUpsampler;
   final List<int> rangeLimit = cinfo.sampleRangeLimit!;
   final int rangeLimitBase = cinfo.sampleRangeLimitBase;
@@ -361,15 +372,16 @@ void _h2v1MergedUpsampleGeneric(
 }
 
 void _h2v2MergedUpsampleGeneric(
-    JpegDecompress cinfo,
-    JSampImage inputBuf,
-    int inRowGroupCtr,
-    JSampArray outputBuf,
-    int rOff,
-    int gOff,
-    int bOff,
-    int pixelSize,
-    int alphaOff) {
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+  int rOff,
+  int gOff,
+  int bOff,
+  int pixelSize,
+  int alphaOff,
+) {
   final upsample = cinfo.upsample as MyMergedUpsampler;
   final List<int> rangeLimit = cinfo.sampleRangeLimit!;
   final int rangeLimitBase = cinfo.sampleRangeLimitBase;
@@ -455,76 +467,221 @@ void _h2v2MergedUpsampleGeneric(
 
 // Per-colorspace wrappers (mirror the jdmrgext.c per-format compiles)
 
-void _extrgbH2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
-        int inRowGroupCtr, JSampArray outputBuf) =>
-    _h2v1MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
-        extRgbRed, extRgbGreen, extRgbBlue, extRgbPixelSize, -1);
+void _extrgbH2v1MergedUpsample(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) => _h2v1MergedUpsampleGeneric(
+  cinfo,
+  inputBuf,
+  inRowGroupCtr,
+  outputBuf,
+  extRgbRed,
+  extRgbGreen,
+  extRgbBlue,
+  extRgbPixelSize,
+  -1,
+);
 
-void _extrgbxH2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
-        int inRowGroupCtr, JSampArray outputBuf) =>
-    _h2v1MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
-        extRgbxRed, extRgbxGreen, extRgbxBlue, extRgbxPixelSize, 3);
+void _extrgbxH2v1MergedUpsample(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) => _h2v1MergedUpsampleGeneric(
+  cinfo,
+  inputBuf,
+  inRowGroupCtr,
+  outputBuf,
+  extRgbxRed,
+  extRgbxGreen,
+  extRgbxBlue,
+  extRgbxPixelSize,
+  3,
+);
 
-void _extbgrH2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
-        int inRowGroupCtr, JSampArray outputBuf) =>
-    _h2v1MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
-        extBgrRed, extBgrGreen, extBgrBlue, extBgrPixelSize, -1);
+void _extbgrH2v1MergedUpsample(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) => _h2v1MergedUpsampleGeneric(
+  cinfo,
+  inputBuf,
+  inRowGroupCtr,
+  outputBuf,
+  extBgrRed,
+  extBgrGreen,
+  extBgrBlue,
+  extBgrPixelSize,
+  -1,
+);
 
-void _extbgrxH2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
-        int inRowGroupCtr, JSampArray outputBuf) =>
-    _h2v1MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
-        extBgrxRed, extBgrxGreen, extBgrxBlue, extBgrxPixelSize, 3);
+void _extbgrxH2v1MergedUpsample(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) => _h2v1MergedUpsampleGeneric(
+  cinfo,
+  inputBuf,
+  inRowGroupCtr,
+  outputBuf,
+  extBgrxRed,
+  extBgrxGreen,
+  extBgrxBlue,
+  extBgrxPixelSize,
+  3,
+);
 
-void _extxbgrH2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
-        int inRowGroupCtr, JSampArray outputBuf) =>
-    _h2v1MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
-        extXbgrRed, extXbgrGreen, extXbgrBlue, extXbgrPixelSize, 0);
+void _extxbgrH2v1MergedUpsample(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) => _h2v1MergedUpsampleGeneric(
+  cinfo,
+  inputBuf,
+  inRowGroupCtr,
+  outputBuf,
+  extXbgrRed,
+  extXbgrGreen,
+  extXbgrBlue,
+  extXbgrPixelSize,
+  0,
+);
 
-void _extxrgbH2v1MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
-        int inRowGroupCtr, JSampArray outputBuf) =>
-    _h2v1MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
-        extXrgbRed, extXrgbGreen, extXrgbBlue, extXrgbPixelSize, 0);
+void _extxrgbH2v1MergedUpsample(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) => _h2v1MergedUpsampleGeneric(
+  cinfo,
+  inputBuf,
+  inRowGroupCtr,
+  outputBuf,
+  extXrgbRed,
+  extXrgbGreen,
+  extXrgbBlue,
+  extXrgbPixelSize,
+  0,
+);
 
-void _extrgbH2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
-        int inRowGroupCtr, JSampArray outputBuf) =>
-    _h2v2MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
-        extRgbRed, extRgbGreen, extRgbBlue, extRgbPixelSize, -1);
+void _extrgbH2v2MergedUpsample(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) => _h2v2MergedUpsampleGeneric(
+  cinfo,
+  inputBuf,
+  inRowGroupCtr,
+  outputBuf,
+  extRgbRed,
+  extRgbGreen,
+  extRgbBlue,
+  extRgbPixelSize,
+  -1,
+);
 
-void _extrgbxH2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
-        int inRowGroupCtr, JSampArray outputBuf) =>
-    _h2v2MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
-        extRgbxRed, extRgbxGreen, extRgbxBlue, extRgbxPixelSize, 3);
+void _extrgbxH2v2MergedUpsample(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) => _h2v2MergedUpsampleGeneric(
+  cinfo,
+  inputBuf,
+  inRowGroupCtr,
+  outputBuf,
+  extRgbxRed,
+  extRgbxGreen,
+  extRgbxBlue,
+  extRgbxPixelSize,
+  3,
+);
 
-void _extbgrH2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
-        int inRowGroupCtr, JSampArray outputBuf) =>
-    _h2v2MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
-        extBgrRed, extBgrGreen, extBgrBlue, extBgrPixelSize, -1);
+void _extbgrH2v2MergedUpsample(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) => _h2v2MergedUpsampleGeneric(
+  cinfo,
+  inputBuf,
+  inRowGroupCtr,
+  outputBuf,
+  extBgrRed,
+  extBgrGreen,
+  extBgrBlue,
+  extBgrPixelSize,
+  -1,
+);
 
-void _extbgrxH2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
-        int inRowGroupCtr, JSampArray outputBuf) =>
-    _h2v2MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
-        extBgrxRed, extBgrxGreen, extBgrxBlue, extBgrxPixelSize, 3);
+void _extbgrxH2v2MergedUpsample(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) => _h2v2MergedUpsampleGeneric(
+  cinfo,
+  inputBuf,
+  inRowGroupCtr,
+  outputBuf,
+  extBgrxRed,
+  extBgrxGreen,
+  extBgrxBlue,
+  extBgrxPixelSize,
+  3,
+);
 
-void _extxbgrH2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
-        int inRowGroupCtr, JSampArray outputBuf) =>
-    _h2v2MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
-        extXbgrRed, extXbgrGreen, extXbgrBlue, extXbgrPixelSize, 0);
+void _extxbgrH2v2MergedUpsample(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) => _h2v2MergedUpsampleGeneric(
+  cinfo,
+  inputBuf,
+  inRowGroupCtr,
+  outputBuf,
+  extXbgrRed,
+  extXbgrGreen,
+  extXbgrBlue,
+  extXbgrPixelSize,
+  0,
+);
 
-void _extxrgbH2v2MergedUpsample(JpegDecompress cinfo, JSampImage inputBuf,
-        int inRowGroupCtr, JSampArray outputBuf) =>
-    _h2v2MergedUpsampleGeneric(cinfo, inputBuf, inRowGroupCtr, outputBuf,
-        extXrgbRed, extXrgbGreen, extXrgbBlue, extXrgbPixelSize, 0);
+void _extxrgbH2v2MergedUpsample(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) => _h2v2MergedUpsampleGeneric(
+  cinfo,
+  inputBuf,
+  inRowGroupCtr,
+  outputBuf,
+  extXrgbRed,
+  extXrgbGreen,
+  extXrgbBlue,
+  extXrgbPixelSize,
+  0,
+);
 
 // ============================================================
 // RGB565 merged upsampling (ports jdmrg565.c)
 // ============================================================
 
 void _h2v1MergedUpsample565Internal(
-    JpegDecompress cinfo,
-    JSampImage inputBuf,
-    int inRowGroupCtr,
-    JSampArray outputBuf,
-    int Function(int, int, int) packShort565) {
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+  int Function(int, int, int) packShort565,
+) {
   final upsample = cinfo.upsample as MyMergedUpsampler;
   final List<int> rangeLimit = cinfo.sampleRangeLimit!;
   final int rangeLimitBase = cinfo.sampleRangeLimitBase;
@@ -584,11 +741,12 @@ void _h2v1MergedUpsample565Internal(
 }
 
 void _h2v1MergedUpsample565DInternal(
-    JpegDecompress cinfo,
-    JSampImage inputBuf,
-    int inRowGroupCtr,
-    JSampArray outputBuf,
-    int Function(int, int, int) packShort565) {
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+  int Function(int, int, int) packShort565,
+) {
   final upsample = cinfo.upsample as MyMergedUpsampler;
   final List<int> rangeLimit = cinfo.sampleRangeLimit!;
   final int rangeLimitBase = cinfo.sampleRangeLimitBase;
@@ -651,11 +809,12 @@ void _h2v1MergedUpsample565DInternal(
 }
 
 void _h2v2MergedUpsample565Internal(
-    JpegDecompress cinfo,
-    JSampImage inputBuf,
-    int inRowGroupCtr,
-    JSampArray outputBuf,
-    int Function(int, int, int) packShort565) {
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+  int Function(int, int, int) packShort565,
+) {
   final upsample = cinfo.upsample as MyMergedUpsampler;
   final List<int> rangeLimit = cinfo.sampleRangeLimit!;
   final int rangeLimitBase = cinfo.sampleRangeLimitBase;
@@ -745,11 +904,12 @@ void _h2v2MergedUpsample565Internal(
 }
 
 void _h2v2MergedUpsample565DInternal(
-    JpegDecompress cinfo,
-    JSampImage inputBuf,
-    int inRowGroupCtr,
-    JSampArray outputBuf,
-    int Function(int, int, int) packShort565) {
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+  int Function(int, int, int) packShort565,
+) {
   final upsample = cinfo.upsample as MyMergedUpsampler;
   final List<int> rangeLimit = cinfo.sampleRangeLimit!;
   final int rangeLimitBase = cinfo.sampleRangeLimitBase;
@@ -846,28 +1006,64 @@ void _h2v2MergedUpsample565DInternal(
 
 // RGB565 dispatch (endianness pattern mirrors jdmerge.c / jdcolor.dart)
 
-void _h2v1MergedUpsample565(JpegDecompress cinfo, JSampImage inputBuf,
-    int inRowGroupCtr, JSampArray outputBuf) {
-  _h2v1MergedUpsample565Internal(cinfo, inputBuf, inRowGroupCtr, outputBuf,
-      isBigEndian() ? packShort565Be : packShort565Le);
+void _h2v1MergedUpsample565(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) {
+  _h2v1MergedUpsample565Internal(
+    cinfo,
+    inputBuf,
+    inRowGroupCtr,
+    outputBuf,
+    isBigEndian() ? packShort565Be : packShort565Le,
+  );
 }
 
-void _h2v1MergedUpsample565D(JpegDecompress cinfo, JSampImage inputBuf,
-    int inRowGroupCtr, JSampArray outputBuf) {
-  _h2v1MergedUpsample565DInternal(cinfo, inputBuf, inRowGroupCtr, outputBuf,
-      isBigEndian() ? packShort565Be : packShort565Le);
+void _h2v1MergedUpsample565D(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) {
+  _h2v1MergedUpsample565DInternal(
+    cinfo,
+    inputBuf,
+    inRowGroupCtr,
+    outputBuf,
+    isBigEndian() ? packShort565Be : packShort565Le,
+  );
 }
 
-void _h2v2MergedUpsample565(JpegDecompress cinfo, JSampImage inputBuf,
-    int inRowGroupCtr, JSampArray outputBuf) {
-  _h2v2MergedUpsample565Internal(cinfo, inputBuf, inRowGroupCtr, outputBuf,
-      isBigEndian() ? packShort565Be : packShort565Le);
+void _h2v2MergedUpsample565(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) {
+  _h2v2MergedUpsample565Internal(
+    cinfo,
+    inputBuf,
+    inRowGroupCtr,
+    outputBuf,
+    isBigEndian() ? packShort565Be : packShort565Le,
+  );
 }
 
-void _h2v2MergedUpsample565D(JpegDecompress cinfo, JSampImage inputBuf,
-    int inRowGroupCtr, JSampArray outputBuf) {
-  _h2v2MergedUpsample565DInternal(cinfo, inputBuf, inRowGroupCtr, outputBuf,
-      isBigEndian() ? packShort565Be : packShort565Le);
+void _h2v2MergedUpsample565D(
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  int inRowGroupCtr,
+  JSampArray outputBuf,
+) {
+  _h2v2MergedUpsample565DInternal(
+    cinfo,
+    inputBuf,
+    inRowGroupCtr,
+    outputBuf,
+    isBigEndian() ? packShort565Be : packShort565Le,
+  );
 }
 
 // ============================================================
@@ -876,13 +1072,14 @@ void _h2v2MergedUpsample565D(JpegDecompress cinfo, JSampImage inputBuf,
 
 /// Control routine to do upsampling (and color conversion) for 2:1 vertical.
 void _merged2vUpsample(
-    JpegDecompress cinfo,
-    JSampImage inputBuf,
-    List<int> inRowGroupCtr,
-    int inRowGroupsAvail,
-    JSampArray outputBuf,
-    List<int> outRowCtr,
-    int outRowsAvail) {
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  List<int> inRowGroupCtr,
+  int inRowGroupsAvail,
+  JSampArray outputBuf,
+  List<int> outRowCtr,
+  int outRowsAvail,
+) {
   final upsample = cinfo.upsample as MyMergedUpsampler;
 
   int numRows; // number of rows returned to caller
@@ -894,7 +1091,13 @@ void _merged2vUpsample(
       size = cinfo.outputWidth * 2;
     }
     jcopySampleRows(
-        [upsample.spareRow!], 0, [outputBuf[outRowCtr[0]]], 0, 1, size);
+      [upsample.spareRow!],
+      0,
+      [outputBuf[outRowCtr[0]]],
+      0,
+      1,
+      size,
+    );
     numRows = 1;
     upsample.spareFull = false;
   } else {
@@ -935,18 +1138,23 @@ void _merged2vUpsample(
 
 /// Control routine to do upsampling (and color conversion) for 1:1 vertical.
 void _merged1vUpsample(
-    JpegDecompress cinfo,
-    JSampImage inputBuf,
-    List<int> inRowGroupCtr,
-    int inRowGroupsAvail,
-    JSampArray outputBuf,
-    List<int> outRowCtr,
-    int outRowsAvail) {
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  List<int> inRowGroupCtr,
+  int inRowGroupsAvail,
+  JSampArray outputBuf,
+  List<int> outRowCtr,
+  int outRowsAvail,
+) {
   final upsample = cinfo.upsample as MyMergedUpsampler;
 
   // Just do the upsampling.  Skip the sublist copy in the common case.
-  upsample.upmethod!(cinfo, inputBuf, inRowGroupCtr[0],
-      outRowCtr[0] == 0 ? outputBuf : outputBuf.sublist(outRowCtr[0]));
+  upsample.upmethod!(
+    cinfo,
+    inputBuf,
+    inRowGroupCtr[0],
+    outRowCtr[0] == 0 ? outputBuf : outputBuf.sublist(outRowCtr[0]),
+  );
 
   // Adjust counts
   outRowCtr[0]++;
@@ -959,7 +1167,6 @@ void _merged1vUpsample(
 
 /// Module initialization routine for merged upsampling/color conversion.
 void jinitMergedUpsampler(JpegDecompress cinfo) {
-
   if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12) {
     errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }

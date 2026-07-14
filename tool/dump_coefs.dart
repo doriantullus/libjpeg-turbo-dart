@@ -8,7 +8,8 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
 import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
-import 'package:libjpeg_turbo_dart/src/jdcoefct.dart' hide startInputPass, startOutputPass;
+import 'package:libjpeg_turbo_dart/src/jdcoefct.dart'
+    hide startInputPass, startOutputPass;
 
 void main(List<String> args) {
   if (args.length < 2) {
@@ -30,7 +31,9 @@ void main(List<String> args) {
   }
   final w = cinfo.outputWidth, h = cinfo.outputHeight;
   final nc = cinfo.outputComponents;
-  stderr.writeln('decoded header: ${w}x$h comps=$nc progressive=${cinfo.progressiveMode}');
+  stderr.writeln(
+    'decoded header: ${w}x$h comps=$nc progressive=${cinfo.progressiveMode}',
+  );
 
   final pixels = Uint8List(w * h * nc);
   int row = 0;
@@ -45,8 +48,9 @@ void main(List<String> args) {
 
   // Dump coefficients BEFORE finish (virtual arrays live until destroy).
   // (Lossless images have no DCT coefficient buffer.)
-  final coef =
-      cinfo.coef is MyCoefController ? cinfo.coef as MyCoefController : null;
+  final coef = cinfo.coef is MyCoefController
+      ? cinfo.coef as MyCoefController
+      : null;
   final sb = StringBuffer();
   sb.writeln('NCOMP ${cinfo.numComponents}');
   for (int ci = 0; ci < cinfo.numComponents; ci++) {

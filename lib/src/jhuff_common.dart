@@ -19,7 +19,6 @@
 // progressive encoder (jcphuff.c), the sequential decoder (jdhuff.c), the
 // progressive decoder (jdphuff.c), and the lossless decoder (jdlhuff.c).
 
-
 // ============================================================
 // Huffman-specific constants
 // ============================================================

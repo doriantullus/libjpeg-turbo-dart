@@ -63,8 +63,7 @@ void jinitCompressMaster(JpegCompress cinfo) {
     jinitLhuffEncoder(cinfo);
 
     // Need a full-image difference buffer in any multi-pass mode.
-    jinitCDiffController(cinfo,
-        cinfo.numScans > 1 || cinfo.optimizeCoding);
+    jinitCDiffController(cinfo, cinfo.numScans > 1 || cinfo.optimizeCoding);
   } else {
     // Forward DCT
     jinitForwardDct(cinfo);
@@ -81,8 +80,7 @@ void jinitCompressMaster(JpegCompress cinfo) {
     }
 
     // Need a full-image coefficient buffer in any multi-pass mode.
-    jinitCCoefController(cinfo,
-        cinfo.numScans > 1 || cinfo.optimizeCoding);
+    jinitCCoefController(cinfo, cinfo.numScans > 1 || cinfo.optimizeCoding);
   }
 
   jinitCMainController(cinfo, false /* never need full buffer here */);

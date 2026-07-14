@@ -19,8 +19,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
-import 'package:libjpeg_turbo_dart/src/jdapimin.dart'
-    show jpegCreateDecompress;
+import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
 
 void main(List<String> args) {
   final jpeg = File(args[0]).readAsBytesSync();
@@ -72,8 +71,9 @@ void main(List<String> args) {
   final w = cinfo.outputWidth, h = cinfo.outputHeight;
   final nc = cinfo.outputComponents;
   final maxval = (1 << cinfo.dataPrecision) - 1;
-  final List<int> r =
-      maxval > 255 ? List<int>.filled(w * nc, 0) : Uint8List(w * nc);
+  final List<int> r = maxval > 255
+      ? List<int>.filled(w * nc, 0)
+      : Uint8List(w * nc);
   int pass = 0;
 
   // Match djpeg's PNM output: 2-byte big-endian samples when maxval > 255
@@ -88,15 +88,17 @@ void main(List<String> args) {
       out.writeFromSync(buf);
     } else {
       out.writeFromSync(
-          samples is Uint8List ? samples : Uint8List.fromList(samples));
+        samples is Uint8List ? samples : Uint8List.fromList(samples),
+      );
     }
   }
 
   void writePass(List<int> pixels, bool isLast) {
     pass++;
     if (lastOnly && !isLast) return;
-    final path =
-        lastOnly ? '$prefix.pnm' : '${prefix}_p${pass.toString().padLeft(2, '0')}.pnm';
+    final path = lastOnly
+        ? '$prefix.pnm'
+        : '${prefix}_p${pass.toString().padLeft(2, '0')}.pnm';
     final out = File(path).openSync(mode: FileMode.write);
     if (cinfo.quantizeColors) {
       // Emit quantized output as PPM through the colormap, like djpeg does.
@@ -119,15 +121,17 @@ void main(List<String> args) {
       }
     } else {
       out.writeStringSync(
-          nc == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n');
+        nc == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n',
+      );
       writeSamples(out, pixels);
     }
     out.closeSync();
   }
 
   List<int> readPass() {
-    final List<int> pixels =
-        maxval > 255 ? List<int>.filled(w * h * nc, 0) : Uint8List(w * h * nc);
+    final List<int> pixels = maxval > 255
+        ? List<int>.filled(w * h * nc, 0)
+        : Uint8List(w * h * nc);
     int row = 0;
     while (cinfo.outputScanline < h) {
       final got = jpegReadScanlines(cinfo, [r], 1);

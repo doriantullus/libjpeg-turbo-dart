@@ -18,10 +18,14 @@ void main(List<String> args) {
     final r = List<int>.filled(cinfo.outputWidth * cinfo.outputComponents, 0);
     jpegReadScanlines(cinfo, [r], 1);
   }
-  print('lastGoodImcuRow=${cinfo.master!.lastGoodImcuRow} totalImcuRows=${cinfo.totalImcuRows} inputScan=${cinfo.inputScanNumber} outputScan=${cinfo.outputScanNumber}');
+  print(
+    'lastGoodImcuRow=${cinfo.master!.lastGoodImcuRow} totalImcuRows=${cinfo.totalImcuRows} inputScan=${cinfo.inputScanNumber} outputScan=${cinfo.outputScanNumber}',
+  );
   for (int ci = 0; ci < cinfo.numComponents; ci++) {
     print('  cur ci=$ci: ${cinfo.coefBits![ci].sublist(0, 10)}');
-    print('  prev ci=$ci: ${cinfo.coefBits![ci + cinfo.numComponents].sublist(0, 10)}');
+    print(
+      '  prev ci=$ci: ${cinfo.coefBits![ci + cinfo.numComponents].sublist(0, 10)}',
+    );
   }
   jpegFinishDecompress(cinfo);
 }

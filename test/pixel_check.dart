@@ -7,12 +7,20 @@ import 'dart:io';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
 
 void main() {
-  final jpegPath = '/Users/fredriksmedberg/Code/other/wbw-backup/backup/pictures/bathroom-babes/1508446.jpg';
+  final jpegPath =
+      '/Users/fredriksmedberg/Code/other/wbw-backup/backup/pictures/bathroom-babes/1508446.jpg';
   final jpegBytes = File(jpegPath).readAsBytesSync();
 
   // Decompress with djpeg
   final tmp = Directory.systemTemp.createTempSync('crossval');
-  Process.runSync('djpeg', ['-dct', 'int', '-pnm', '-outfile', '${tmp.path}/out.ppm', jpegPath]);
+  Process.runSync('djpeg', [
+    '-dct',
+    'int',
+    '-pnm',
+    '-outfile',
+    '${tmp.path}/out.ppm',
+    jpegPath,
+  ]);
   final ppm = File('${tmp.path}/out.ppm').readAsBytesSync();
   tmp.deleteSync(recursive: true);
 
@@ -21,15 +29,26 @@ void main() {
   int readToken() {
     while (pos < ppm.length) {
       final c = ppm[pos];
-      if (c == 0x23) { while (pos < ppm.length && ppm[pos] != 0x0A) pos++; }
-      else if (c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D) pos++;
-      else break;
+      if (c == 0x23) {
+        while (pos < ppm.length && ppm[pos] != 0x0A) pos++;
+      } else if (c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D)
+        pos++;
+      else
+        break;
     }
     final start = pos;
-    while (pos < ppm.length && ppm[pos] != 0x20 && ppm[pos] != 0x09 && ppm[pos] != 0x0A && ppm[pos] != 0x0D) pos++;
+    while (pos < ppm.length &&
+        ppm[pos] != 0x20 &&
+        ppm[pos] != 0x09 &&
+        ppm[pos] != 0x0A &&
+        ppm[pos] != 0x0D)
+      pos++;
     return int.parse(String.fromCharCodes(ppm.sublist(start, pos)));
   }
-  final w = readToken(); final h = readToken(); final maxval = readToken();
+
+  final w = readToken();
+  final h = readToken();
+  final maxval = readToken();
   pos++; // skip whitespace
   final djpegPixels = ppm.sublist(pos);
 
@@ -42,22 +61,31 @@ void main() {
   tjd.decompress8(jpegBytes, dst, 0, TjPf.rgb.index);
   tjd.destroy();
 
-  stderr.writeln('djpeg: ${w}x${h} maxval=$maxval pixels=${djpegPixels.length}');
+  stderr.writeln(
+    'djpeg: ${w}x${h} maxval=$maxval pixels=${djpegPixels.length}',
+  );
   stderr.writeln('dart: ${dw}x${dh} pixels=${dst.length}');
 
   // Compare first 8 pixels
   for (int i = 0; i < 8; i++) {
     final r = i * 3;
-    stderr.writeln('pixel[$i]: djpeg=(${djpegPixels[r]},${djpegPixels[r+1]},${djpegPixels[r+2]}) dart=(${dst[r]},${dst[r+1]},${dst[r+2]})');
+    stderr.writeln(
+      'pixel[$i]: djpeg=(${djpegPixels[r]},${djpegPixels[r + 1]},${djpegPixels[r + 2]}) dart=(${dst[r]},${dst[r + 1]},${dst[r + 2]})',
+    );
   }
 
   // Check where differences are
   int exactMatch = 0, closeMatch = 0, farOff = 0;
   for (int i = 0; i < dst.length; i++) {
     final d = (dst[i] - djpegPixels[i]).abs();
-    if (d == 0) exactMatch++;
-    else if (d <= 2) closeMatch++;
-    else farOff++;
+    if (d == 0)
+      exactMatch++;
+    else if (d <= 2)
+      closeMatch++;
+    else
+      farOff++;
   }
-  stderr.writeln('exact=$exactMatch close=$closeMatch far=$farOff total=${dst.length}');
+  stderr.writeln(
+    'exact=$exactMatch close=$closeMatch far=$farOff total=${dst.length}',
+  );
 }

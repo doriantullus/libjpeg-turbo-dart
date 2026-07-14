@@ -51,16 +51,22 @@ class DDiffController extends JpegDCoefController {
   int mcuRowsPerImcuRow = 0;
 
   /// iMCU row of differences (per component).
-  final List<List<List<int>>> diffBuf =
-      List<List<List<int>>>.generate(maxComponents, (_) => <List<int>>[]);
+  final List<List<List<int>>> diffBuf = List<List<List<int>>>.generate(
+    maxComponents,
+    (_) => <List<int>>[],
+  );
 
   /// iMCU row of undifferenced samples (per component).
-  final List<List<List<int>>> undiffBuf =
-      List<List<List<int>>>.generate(maxComponents, (_) => <List<int>>[]);
+  final List<List<List<int>>> undiffBuf = List<List<List<int>>>.generate(
+    maxComponents,
+    (_) => <List<int>>[],
+  );
 
   /// In multi-pass modes, virtual sample array for each component.
-  final List<JvirtSarrayPtr?> wholeImage =
-      List<JvirtSarrayPtr?>.filled(maxComponents, null);
+  final List<JvirtSarrayPtr?> wholeImage = List<JvirtSarrayPtr?>.filled(
+    maxComponents,
+    null,
+  );
 }
 
 // ============================================================
@@ -106,8 +112,9 @@ void startInputPass(JpegDecompress cinfo) {
   // of MCUs in an MCU row.
   if (cinfo.restartInterval % cinfo.mcusPerRow != 0) {
     throw JpegError(
-        'Bad restart interval: ${cinfo.restartInterval} not divisible by ${cinfo.mcusPerRow}',
-        JMessageCode.jerrBadRestart);
+      'Bad restart interval: ${cinfo.restartInterval} not divisible by ${cinfo.mcusPerRow}',
+      JMessageCode.jerrBadRestart,
+    );
   }
 
   // Initialize restart counter.
@@ -166,9 +173,11 @@ int decompressData(JpegDecompress cinfo, JSampImage outputBuf) {
   final lastImcuRow = cinfo.totalImcuRows - 1;
 
   // Loop to process as much as one whole iMCU row.
-  for (var yoffset = diff.mcuVertOffset;
-      yoffset < diff.mcuRowsPerImcuRow;
-      yoffset++) {
+  for (
+    var yoffset = diff.mcuVertOffset;
+    yoffset < diff.mcuRowsPerImcuRow;
+    yoffset++
+  ) {
     // Process restart marker if needed; may have to suspend.
     if (cinfo.restartInterval != 0 && diff.restartRowsToGo == 0) {
       if (!processRestart(cinfo)) {
@@ -179,8 +188,12 @@ int decompressData(JpegDecompress cinfo, JSampImage outputBuf) {
     final mcuColNum = diff.mcuCtr;
     // Try to fetch an MCU row (or remaining portion of suspended MCU row).
     final mcuCount = cinfo.entropy!.decodeMcus!(
-        cinfo, diff.diffBuf, yoffset, mcuColNum,
-        cinfo.mcusPerRow - mcuColNum);
+      cinfo,
+      diff.diffBuf,
+      yoffset,
+      mcuColNum,
+      cinfo.mcusPerRow - mcuColNum,
+    );
     if (mcuCount != cinfo.mcusPerRow - mcuColNum) {
       // Suspension forced; update state counters and exit.
       diff.mcuVertOffset = yoffset;
@@ -209,16 +222,19 @@ int decompressData(JpegDecompress cinfo, JSampImage outputBuf) {
         : compptr.vSampFactor);
     for (var row = 0; row < maxRow; prevRow = row, row++) {
       losslessd.predictUndifference[compi]!(
-          cinfo, compi,
-          diff.diffBuf[compi][row],
-          diff.undiffBuf[compi][prevRow],
-          diff.undiffBuf[compi][row],
-          compptr.widthInBlocks);
+        cinfo,
+        compi,
+        diff.diffBuf[compi][row],
+        diff.undiffBuf[compi][prevRow],
+        diff.undiffBuf[compi][row],
+        compptr.widthInBlocks,
+      );
       losslessd.scalerScale!(
-          cinfo,
-          diff.undiffBuf[compi][row],
-          outputBuf[compi][row],
-          compptr.widthInBlocks);
+        cinfo,
+        diff.undiffBuf[compi][row],
+        outputBuf[compi][row],
+        compptr.widthInBlocks,
+      );
     }
   }
 
@@ -263,9 +279,12 @@ int consumeData(JpegDecompress cinfo) {
     final compptr = cinfo.curCompInfo[ci];
     final compi = compptr.componentIndex;
     buffer[compi] = cinfo.mem!.accessVirtSarray!(
-        cinfo, diff.wholeImage[compi]!,
-        cinfo.inputImcuRow * compptr.vSampFactor,
-        compptr.vSampFactor, true);
+      cinfo,
+      diff.wholeImage[compi]!,
+      cinfo.inputImcuRow * compptr.vSampFactor,
+      compptr.vSampFactor,
+      true,
+    );
   }
 
   return decompressData(cinfo, buffer);
@@ -299,9 +318,12 @@ int outputData(JpegDecompress cinfo, JSampImage outputBuf) {
     final compptr = cinfo.compInfo[ci];
     // Align the virtual buffer for this component.
     final buffer = cinfo.mem!.accessVirtSarray!(
-        cinfo, diff.wholeImage[ci]!,
-        cinfo.outputImcuRow * compptr.vSampFactor,
-        compptr.vSampFactor, false);
+      cinfo,
+      diff.wholeImage[ci]!,
+      cinfo.outputImcuRow * compptr.vSampFactor,
+      compptr.vSampFactor,
+      false,
+    );
 
     int sampRows;
     if (cinfo.outputImcuRow < lastImcuRow) {
@@ -338,8 +360,10 @@ int outputData(JpegDecompress cinfo, JSampImage outputBuf) {
 void jinitDDiffController(JpegDecompress cinfo, bool needFullBuffer) {
   // Validate data precision.
   if (cinfo.dataPrecision > 16 || cinfo.dataPrecision < 2) {
-    throw JpegError('Bad precision: ${cinfo.dataPrecision}',
-        JMessageCode.jerrBadPrecision);
+    throw JpegError(
+      'Bad precision: ${cinfo.dataPrecision}',
+      JMessageCode.jerrBadPrecision,
+    );
   }
 
   final diff = DDiffController();
@@ -351,10 +375,14 @@ void jinitDDiffController(JpegDecompress cinfo, bool needFullBuffer) {
   for (var ci = 0; ci < cinfo.numComponents; ci++) {
     final compptr = cinfo.compInfo[ci];
     final width = jroundUp(compptr.widthInBlocks, compptr.hSampFactor);
-    diff.diffBuf[ci] =
-        List<List<int>>.generate(compptr.vSampFactor, (_) => Int32List(width));
-    diff.undiffBuf[ci] =
-        List<List<int>>.generate(compptr.vSampFactor, (_) => Int32List(width));
+    diff.diffBuf[ci] = List<List<int>>.generate(
+      compptr.vSampFactor,
+      (_) => Int32List(width),
+    );
+    diff.undiffBuf[ci] = List<List<int>>.generate(
+      compptr.vSampFactor,
+      (_) => Int32List(width),
+    );
   }
 
   if (needFullBuffer) {
@@ -363,10 +391,13 @@ void jinitDDiffController(JpegDecompress cinfo, bool needFullBuffer) {
       final compptr = cinfo.compInfo[ci];
       final accessRows = compptr.vSampFactor;
       diff.wholeImage[ci] = cinfo.mem!.requestVirtSarray!(
-          cinfo, jpoolImage, false,
-          jroundUp(compptr.widthInBlocks, compptr.hSampFactor),
-          jroundUp(compptr.heightInBlocks, compptr.vSampFactor),
-          accessRows);
+        cinfo,
+        jpoolImage,
+        false,
+        jroundUp(compptr.widthInBlocks, compptr.hSampFactor),
+        jroundUp(compptr.heightInBlocks, compptr.vSampFactor),
+        accessRows,
+      );
     }
     cinfo.coef!.consumeData = consumeData;
     cinfo.coef!.decompressData = outputData;

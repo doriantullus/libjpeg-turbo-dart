@@ -34,7 +34,7 @@ List<int> genSamples(int w, int h, int ncomp, int maxval, int seed) {
         rng = (rng * 1103515245 + 12345) & 0x7FFFFFFF;
         final v8 =
             ((x * 255) ~/ w + (y * 191) ~/ h + c * 37 + ((rng >> 16) & 0x1F)) &
-                0xFF;
+            0xFF;
         out[i++] = maxval == 255 ? v8 : (v8 * maxval) ~/ 255;
       }
     }
@@ -98,8 +98,11 @@ int doEnc(List<String> args) {
   jpegStartCompress(cinfo, true);
   int row = 0;
   while (cinfo.nextScanline < cinfo.imageHeight) {
-    final r = List<int>.generate(w * 4, (i) => samples[row * w * 4 + i],
-        growable: false);
+    final r = List<int>.generate(
+      w * 4,
+      (i) => samples[row * w * 4 + i],
+      growable: false,
+    );
     jpegWriteScanlines(cinfo, [r], 1);
     row++;
   }

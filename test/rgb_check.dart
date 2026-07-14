@@ -11,8 +11,8 @@ void main() {
   final src = Uint8List(16 * 16 * 3);
   for (int i = 0; i < 16 * 16; i++) {
     src[i * 3 + 0] = 255; // R
-    src[i * 3 + 1] = 0;   // G
-    src[i * 3 + 2] = 0;   // B
+    src[i * 3 + 1] = 0; // G
+    src[i * 3 + 2] = 0; // B
   }
 
   final tjc = TjInstance.init(TjInit.compress)!;
@@ -23,7 +23,9 @@ void main() {
 
   final tjd = TjInstance.init(TjInit.decompress)!;
   tjd.decompressHeader(jpeg);
-  stderr.writeln('W=${tjd.get(TjParam.jpegWidth)} H=${tjd.get(TjParam.jpegHeight)} subsamp=${tjd.get(TjParam.subsamp)} cs=${tjd.get(TjParam.colorspace)}');
+  stderr.writeln(
+    'W=${tjd.get(TjParam.jpegWidth)} H=${tjd.get(TjParam.jpegHeight)} subsamp=${tjd.get(TjParam.subsamp)} cs=${tjd.get(TjParam.colorspace)}',
+  );
 
   // Check quantization tables via a separate decompressor
   final cinfo2 = JpegDecompress();
@@ -31,9 +33,13 @@ void main() {
   jpegCreateDecompress(cinfo2, jpegLibVersion, 0);
   jpegMemSrc(cinfo2, jpeg);
   jpegReadHeader(cinfo2, true);
-  stderr.writeln('After ReadHeader: quantTbl 0: ${cinfo2.quantTblPtrs[0] != null}, quantTbl 1: ${cinfo2.quantTblPtrs[1] != null}');
+  stderr.writeln(
+    'After ReadHeader: quantTbl 0: ${cinfo2.quantTblPtrs[0] != null}, quantTbl 1: ${cinfo2.quantTblPtrs[1] != null}',
+  );
   for (int i = 0; i < cinfo2.numComponents; i++) {
-    stderr.writeln('  comp[$i]: quantTblNo=${cinfo2.compInfo[i].quantTblNo} quantTable=${cinfo2.compInfo[i].quantTable}');
+    stderr.writeln(
+      '  comp[$i]: quantTblNo=${cinfo2.compInfo[i].quantTblNo} quantTable=${cinfo2.compInfo[i].quantTable}',
+    );
   }
   jpegDestroyDecompress(cinfo2);
 

@@ -75,8 +75,12 @@ void _startPassMain(JpegCompress cinfo, JBufMode passMode) {
 /// Process some data.
 /// This routine handles the simple pass-through mode,
 /// where we have only a strip buffer.
-void _processDataSimpleMain(JpegCompress cinfo, JSampArray inputBuf,
-    List<int> inRowCtr, int inRowsAvail) {
+void _processDataSimpleMain(
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  List<int> inRowCtr,
+  int inRowsAvail,
+) {
   final mainPtr = _getMain(cinfo);
   int dataUnit = cinfo.master!.lossless ? 1 : dctSize;
 
@@ -85,8 +89,14 @@ void _processDataSimpleMain(JpegCompress cinfo, JSampArray inputBuf,
     if (mainPtr.rowgroupCtr < dataUnit) {
       final rgCtr = [mainPtr.rowgroupCtr];
       cinfo.prep!.preProcessData!(
-          cinfo, inputBuf, inRowCtr, inRowsAvail,
-          mainPtr.buffer, rgCtr, dataUnit);
+        cinfo,
+        inputBuf,
+        inRowCtr,
+        inRowsAvail,
+        mainPtr.buffer,
+        rgCtr,
+        dataUnit,
+      );
       mainPtr.rowgroupCtr = rgCtr[0];
     }
 
@@ -142,9 +152,11 @@ void jinitCMainController(JpegCompress cinfo, bool needFullBuffer) {
     for (int ci = 0; ci < cinfo.numComponents; ci++) {
       final compptr = cinfo.compInfo[ci];
       mainPtr.buffer[ci] = cinfo.mem!.allocSarray!(
-          cinfo, jpoolImage,
-          compptr.widthInBlocks * dataUnit,
-          compptr.vSampFactor * dataUnit);
+        cinfo,
+        jpoolImage,
+        compptr.widthInBlocks * dataUnit,
+        compptr.vSampFactor * dataUnit,
+      );
     }
   }
 }

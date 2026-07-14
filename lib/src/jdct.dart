@@ -100,8 +100,10 @@ final Uint16List rangeLimitTbl = _buildRangeLimitTbl(maxJsample, centerJsample);
 
 /// The 12-bit post-IDCT range-limit table (16384 entries, values 0..4095,
 /// mask 16383, wrapStart = 4*4096-2048).
-final Uint16List rangeLimitTbl12 =
-    _buildRangeLimitTbl(maxJ12sample, centerJ12sample);
+final Uint16List rangeLimitTbl12 = _buildRangeLimitTbl(
+  maxJ12sample,
+  centerJ12sample,
+);
 
 Uint16List _buildRangeLimitTbl(int maxSample, int centerSample) {
   final int mask = maxSample * 4 + 3;
@@ -178,8 +180,9 @@ void bindIdctPrecision(int dataPrecision, {bool shadowRecovery = false}) {
     currentPass1Bits = 1;
     currentMaxSample = maxJ12sample;
     currentCenterSample = centerJ12sample;
-    currentIfastDequantShift =
-        shadowRecovery ? 8 : ifastScaleBits12 - 1; // 12 (8 under shadow)
+    currentIfastDequantShift = shadowRecovery
+        ? 8
+        : ifastScaleBits12 - 1; // 12 (8 under shadow)
   }
 }
 
@@ -199,15 +202,23 @@ typedef FloatDctMethod = void Function(List<double> data);
 /// output buffer, and output column offset.
 /// The routine must dequantize the input data as well as perform the IDCT.
 /// The output data is placed into the sample array starting at output_col.
-typedef InverseDctMethod = void Function(
-    List<int> coefBlock, List<int> quantTable, List<List<int>> outputBuf,
-    int outputCol);
+typedef InverseDctMethod =
+    void Function(
+      List<int> coefBlock,
+      List<int> quantTable,
+      List<List<int>> outputBuf,
+      int outputCol,
+    );
 
 /// Inverse DCT method (floating-point): takes coefficient block, quantization
 /// table (double), output buffer, and output column offset.
-typedef InverseDctFloatMethod = void Function(
-    List<int> coefBlock, List<double> quantTable, List<List<int>> outputBuf,
-    int outputCol);
+typedef InverseDctFloatMethod =
+    void Function(
+      List<int> coefBlock,
+      List<double> quantTable,
+      List<List<int>> outputBuf,
+      int outputCol,
+    );
 
 /// Range-limit a float IDCT output value and convert to unsigned form
 /// (0.._MAXJSAMPLE).  The float IDCT uses `sample_range_limit` directly

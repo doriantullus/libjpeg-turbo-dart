@@ -56,15 +56,16 @@ const int q30Pos = 24;
 
 class MyCoefController extends JpegDCoefController {
   // MCU buffer: pointers to blocks for current MCU
-  List<JBlock?> mcuBuffer =
-      List<JBlock?>.filled(dMaxBlocksInMcu, null);
+  List<JBlock?> mcuBuffer = List<JBlock?>.filled(dMaxBlocksInMcu, null);
 
   // Temporary workspace for one MCU
   late List<int> workspace;
 
   // In multi-pass modes, virtual block array for each component
-  List<JvirtBarrayPtr?> wholeImage =
-      List<JvirtBarrayPtr?>.filled(maxComponents, null);
+  List<JvirtBarrayPtr?> wholeImage = List<JvirtBarrayPtr?>.filled(
+    maxComponents,
+    null,
+  );
 
   // When doing block smoothing, we latch coefficient Al values here
   List<int>? coefBitsLatch;
@@ -72,7 +73,9 @@ class MyCoefController extends JpegDCoefController {
   // Persistent one-block rows handed to decode_mcu; row i wraps
   // mcuBuffer[i].  Reused across MCUs to avoid per-MCU list allocations.
   final List<JBlockRow> mcuRows = List<JBlockRow>.generate(
-      dMaxBlocksInMcu, (_) => List<JBlock>.filled(1, const []));
+    dMaxBlocksInMcu,
+    (_) => List<JBlock>.filled(1, const []),
+  );
 }
 
 // ============================================================
@@ -143,9 +146,11 @@ int decompressOnepass(JpegDecompress cinfo, JSampImage outputBuf) {
   final Int16List zeroBlock = _zeroBlock;
 
   // Loop to process as much as one whole iMCU row
-  for (int yoffset = coef.mcuVertOffset;
-      yoffset < coef.mcuRowsPerImcuRow;
-      yoffset++) {
+  for (
+    int yoffset = coef.mcuVertOffset;
+    yoffset < coef.mcuRowsPerImcuRow;
+    yoffset++
+  ) {
     for (int mcuColNum = coef.mcuCtr; mcuColNum <= lastMcuCol; mcuColNum++) {
       // Try to fetch an MCU. Entropy decoder expects buffer to be zeroed.
       // Typed-to-typed setRange is a memmove; fillRange is a generic
@@ -190,14 +195,13 @@ int decompressOnepass(JpegDecompress cinfo, JSampImage outputBuf) {
             continue;
           }
 
-          final inverseDct =
-              cinfo.idct!.inverseDct[compptr.componentIndex]!;
+          final inverseDct = cinfo.idct!.inverseDct[compptr.componentIndex]!;
           final usefulWidth = (mcuColNum < lastMcuCol)
               ? compptr.mcuWidth
               : compptr.lastColWidth;
           var outputPtr = outputBuf[compptr.componentIndex];
-          final startCol = (mcuColNum - cinfo.master!.firstImcuCol) *
-              compptr.mcuSampleWidth;
+          final startCol =
+              (mcuColNum - cinfo.master!.firstImcuCol) * compptr.mcuSampleWidth;
 
           for (int yindex = 0; yindex < compptr.mcuHeight; yindex++) {
             if (cinfo.inputImcuRow < lastImcuRow ||
@@ -207,14 +211,22 @@ int decompressOnepass(JpegDecompress cinfo, JSampImage outputBuf) {
               // need outputBuf[ctr] to be outputPtr[rowOffset + ctr], so
               // pass a list of row references.  It depends only on yindex —
               // build it once per block row, not per block.
-              final rowOffset = (yoffset * compptr.mcuHeight + yindex) *
+              final rowOffset =
+                  (yoffset * compptr.mcuHeight + yindex) *
                   compptr.dctVScaledSize;
               final rowView = List<JSampRow>.generate(
-                  compptr.dctVScaledSize, (r) => outputPtr[rowOffset + r],
-                  growable: false);
+                compptr.dctVScaledSize,
+                (r) => outputPtr[rowOffset + r],
+                growable: false,
+              );
               for (int xindex = 0; xindex < usefulWidth; xindex++) {
-                inverseDct(cinfo, compptr, coef.mcuBuffer[blkn + xindex]!,
-                    rowView, outputCol);
+                inverseDct(
+                  cinfo,
+                  compptr,
+                  coef.mcuBuffer[blkn + xindex]!,
+                  rowView,
+                  outputCol,
+                );
                 outputCol += compptr.dctVScaledSize;
               }
             }
@@ -262,20 +274,25 @@ int consumeData(JpegDecompress cinfo) {
   for (int ci = 0; ci < cinfo.compsInScan; ci++) {
     final compptr = cinfo.curCompInfo[ci];
     buffer[ci] = cinfo.mem!.accessVirtBarray!(
-        cinfo,
-        coef.wholeImage[compptr.componentIndex]!,
-        cinfo.inputImcuRow * compptr.vSampFactor,
-        compptr.vSampFactor,
-        true);
+      cinfo,
+      coef.wholeImage[compptr.componentIndex]!,
+      cinfo.inputImcuRow * compptr.vSampFactor,
+      compptr.vSampFactor,
+      true,
+    );
   }
 
   // Loop to process one whole iMCU row
-  for (int yoffset = coef.mcuVertOffset;
-      yoffset < coef.mcuRowsPerImcuRow;
-      yoffset++) {
-    for (int mcuColNum = coef.mcuCtr;
-        mcuColNum < cinfo.mcusPerRow;
-        mcuColNum++) {
+  for (
+    int yoffset = coef.mcuVertOffset;
+    yoffset < coef.mcuRowsPerImcuRow;
+    yoffset++
+  ) {
+    for (
+      int mcuColNum = coef.mcuCtr;
+      mcuColNum < cinfo.mcusPerRow;
+      mcuColNum++
+    ) {
       // Construct list of pointers to DCT blocks belonging to this MCU
       int blkn = 0;
       for (int ci = 0; ci < cinfo.compsInScan; ci++) {
@@ -283,7 +300,8 @@ int consumeData(JpegDecompress cinfo) {
         final startCol = mcuColNum * compptr.mcuWidth;
         for (int yindex = 0; yindex < compptr.mcuHeight; yindex++) {
           for (int xindex = 0; xindex < compptr.mcuWidth; xindex++) {
-            coef.mcuBuffer[blkn] = buffer[ci][yindex + yoffset][startCol + xindex];
+            coef.mcuBuffer[blkn] =
+                buffer[ci][yindex + yoffset][startCol + xindex];
             blkn++;
           }
         }
@@ -353,11 +371,12 @@ int _decompressData(JpegDecompress cinfo, JSampImage outputBuf) {
 
     // Align the virtual buffer for this component
     final buffer = cinfo.mem!.accessVirtBarray!(
-        cinfo,
-        coef.wholeImage[ci]!,
-        cinfo.outputImcuRow * compptr.vSampFactor,
-        compptr.vSampFactor,
-        false);
+      cinfo,
+      coef.wholeImage[ci]!,
+      cinfo.outputImcuRow * compptr.vSampFactor,
+      compptr.vSampFactor,
+      false,
+    );
 
     // Count non-dummy DCT block rows in this iMCU row
     int blockRows;
@@ -415,8 +434,10 @@ bool _smoothingOk(JpegDecompress cinfo) {
 
   // Allocate latch area if not already done
   if (coef.coefBitsLatch == null) {
-    coef.coefBitsLatch =
-        List<int>.filled(cinfo.numComponents * 2 * savedCoefs, 0);
+    coef.coefBitsLatch = List<int>.filled(
+      cinfo.numComponents * 2 * savedCoefs,
+      0,
+    );
   }
   final coefBitsLatch = coef.coefBitsLatch!;
   var latchOffset = 0;
@@ -520,38 +541,41 @@ int _decompressSmoothData(JpegDecompress cinfo, JSampImage outputBuf) {
     if (cinfo.outputImcuRow > 1) {
       accessRows += 2 * compptr.vSampFactor; // prior two iMCU rows too
       buffer = cinfo.mem!.accessVirtBarray!(
-          cinfo,
-          coef.wholeImage[ci]!,
-          (cinfo.outputImcuRow - 2) * compptr.vSampFactor,
-          accessRows,
-          false);
+        cinfo,
+        coef.wholeImage[ci]!,
+        (cinfo.outputImcuRow - 2) * compptr.vSampFactor,
+        accessRows,
+        false,
+      );
       bufBase = 2 * compptr.vSampFactor; // point to current iMCU row
     } else if (cinfo.outputImcuRow > 0) {
       accessRows += compptr.vSampFactor; // prior iMCU row too
       buffer = cinfo.mem!.accessVirtBarray!(
-          cinfo,
-          coef.wholeImage[ci]!,
-          (cinfo.outputImcuRow - 1) * compptr.vSampFactor,
-          accessRows,
-          false);
+        cinfo,
+        coef.wholeImage[ci]!,
+        (cinfo.outputImcuRow - 1) * compptr.vSampFactor,
+        accessRows,
+        false,
+      );
       bufBase = compptr.vSampFactor; // point to current iMCU row
     } else {
       buffer = cinfo.mem!.accessVirtBarray!(
-          cinfo,
-          coef.wholeImage[ci]!,
-          0,
-          accessRows,
-          false);
+        cinfo,
+        coef.wholeImage[ci]!,
+        0,
+        accessRows,
+        false,
+      );
     }
 
     // Fetch component-dependent info
     final coefBits = (cinfo.outputImcuRow > cinfo.master!.lastGoodImcuRow)
-        ? coef.coefBitsLatch!.sublist(
-            (ci + cinfo.numComponents) * savedCoefs)
+        ? coef.coefBitsLatch!.sublist((ci + cinfo.numComponents) * savedCoefs)
         : coef.coefBitsLatch!.sublist(ci * savedCoefs);
 
     // We only do DC interpolation if no AC coefficient data is available
-    final changeDc = coefBits[1] == -1 &&
+    final changeDc =
+        coefBits[1] == -1 &&
         coefBits[2] == -1 &&
         coefBits[3] == -1 &&
         coefBits[4] == -1 &&
@@ -654,12 +678,30 @@ int _decompressSmoothData(JpegDecompress cinfo, JSampImage outputBuf) {
         // AC01 smoothing
         int al = coefBits[1];
         if (al != 0 && workspace[1] == 0) {
-          int num = q00 * (changeDc
-              ? (-dc01 - dc02 + dc04 + dc05 - 3 * dc06 + 13 * dc07 -
-                  13 * dc09 + 3 * dc10 - 3 * dc11 + 38 * dc12 - 38 * dc14 +
-                  3 * dc15 - 3 * dc16 + 13 * dc17 - 13 * dc19 + 3 * dc20 -
-                  dc21 - dc22 + dc24 + dc25)
-              : (-7 * dc11 + 50 * dc12 - 50 * dc14 + 7 * dc15));
+          int num =
+              q00 *
+              (changeDc
+                  ? (-dc01 -
+                        dc02 +
+                        dc04 +
+                        dc05 -
+                        3 * dc06 +
+                        13 * dc07 -
+                        13 * dc09 +
+                        3 * dc10 -
+                        3 * dc11 +
+                        38 * dc12 -
+                        38 * dc14 +
+                        3 * dc15 -
+                        3 * dc16 +
+                        13 * dc17 -
+                        13 * dc19 +
+                        3 * dc20 -
+                        dc21 -
+                        dc22 +
+                        dc24 +
+                        dc25)
+                  : (-7 * dc11 + 50 * dc12 - 50 * dc14 + 7 * dc15));
           int pred;
           if (num >= 0) {
             pred = ((q01 << 7) + num) ~/ (q01 << 8);
@@ -675,12 +717,30 @@ int _decompressSmoothData(JpegDecompress cinfo, JSampImage outputBuf) {
         // AC10 smoothing
         al = coefBits[2];
         if (al != 0 && workspace[8] == 0) {
-          int num = q00 * (changeDc
-              ? (-dc01 - 3 * dc02 - 3 * dc03 - 3 * dc04 - dc05 - dc06 +
-                  13 * dc07 + 38 * dc08 + 13 * dc09 - dc10 + dc16 -
-                  13 * dc17 - 38 * dc18 - 13 * dc19 + dc20 + dc21 +
-                  3 * dc22 + 3 * dc23 + 3 * dc24 + dc25)
-              : (-7 * dc03 + 50 * dc08 - 50 * dc18 + 7 * dc23));
+          int num =
+              q00 *
+              (changeDc
+                  ? (-dc01 -
+                        3 * dc02 -
+                        3 * dc03 -
+                        3 * dc04 -
+                        dc05 -
+                        dc06 +
+                        13 * dc07 +
+                        38 * dc08 +
+                        13 * dc09 -
+                        dc10 +
+                        dc16 -
+                        13 * dc17 -
+                        38 * dc18 -
+                        13 * dc19 +
+                        dc20 +
+                        dc21 +
+                        3 * dc22 +
+                        3 * dc23 +
+                        3 * dc24 +
+                        dc25)
+                  : (-7 * dc03 + 50 * dc08 - 50 * dc18 + 7 * dc23));
           int pred;
           if (num >= 0) {
             pred = ((q10 << 7) + num) ~/ (q10 << 8);
@@ -696,10 +756,21 @@ int _decompressSmoothData(JpegDecompress cinfo, JSampImage outputBuf) {
         // AC20 smoothing
         al = coefBits[3];
         if (al != 0 && workspace[16] == 0) {
-          int num = q00 * (changeDc
-              ? (dc03 + 2 * dc07 + 7 * dc08 + 2 * dc09 - 5 * dc12 -
-                  14 * dc13 - 5 * dc14 + 2 * dc17 + 7 * dc18 + 2 * dc19 + dc23)
-              : (-dc03 + 13 * dc08 - 24 * dc13 + 13 * dc18 - dc23));
+          int num =
+              q00 *
+              (changeDc
+                  ? (dc03 +
+                        2 * dc07 +
+                        7 * dc08 +
+                        2 * dc09 -
+                        5 * dc12 -
+                        14 * dc13 -
+                        5 * dc14 +
+                        2 * dc17 +
+                        7 * dc18 +
+                        2 * dc19 +
+                        dc23)
+                  : (-dc03 + 13 * dc08 - 24 * dc13 + 13 * dc18 - dc23));
           int pred;
           final q20val = q20;
           if (num >= 0) {
@@ -716,11 +787,29 @@ int _decompressSmoothData(JpegDecompress cinfo, JSampImage outputBuf) {
         // AC11 smoothing
         al = coefBits[4];
         if (al != 0 && workspace[9] == 0) {
-          int num = q00 * (changeDc
-              ? (-dc01 + dc05 + 9 * dc07 - 9 * dc09 - 9 * dc17 +
-                  9 * dc19 + dc21 - dc25)
-              : (dc10 + dc16 - 10 * dc17 + 10 * dc19 - dc02 - dc20 +
-                  dc22 - dc24 + dc04 - dc06 + 10 * dc07 - 10 * dc09));
+          int num =
+              q00 *
+              (changeDc
+                  ? (-dc01 +
+                        dc05 +
+                        9 * dc07 -
+                        9 * dc09 -
+                        9 * dc17 +
+                        9 * dc19 +
+                        dc21 -
+                        dc25)
+                  : (dc10 +
+                        dc16 -
+                        10 * dc17 +
+                        10 * dc19 -
+                        dc02 -
+                        dc20 +
+                        dc22 -
+                        dc24 +
+                        dc04 -
+                        dc06 +
+                        10 * dc07 -
+                        10 * dc09));
           int pred;
           if (num >= 0) {
             pred = ((q11 << 7) + num) ~/ (q11 << 8);
@@ -736,10 +825,21 @@ int _decompressSmoothData(JpegDecompress cinfo, JSampImage outputBuf) {
         // AC02 smoothing
         al = coefBits[5];
         if (al != 0 && workspace[2] == 0) {
-          int num = q00 * (changeDc
-              ? (2 * dc07 - 5 * dc08 + 2 * dc09 + dc11 + 7 * dc12 -
-                  14 * dc13 + 7 * dc14 + dc15 + 2 * dc17 - 5 * dc18 + 2 * dc19)
-              : (-dc11 + 13 * dc12 - 24 * dc13 + 13 * dc14 - dc15));
+          int num =
+              q00 *
+              (changeDc
+                  ? (2 * dc07 -
+                        5 * dc08 +
+                        2 * dc09 +
+                        dc11 +
+                        7 * dc12 -
+                        14 * dc13 +
+                        7 * dc14 +
+                        dc15 +
+                        2 * dc17 -
+                        5 * dc18 +
+                        2 * dc19)
+                  : (-dc11 + 13 * dc12 - 24 * dc13 + 13 * dc14 - dc15));
           int pred;
           if (num >= 0) {
             pred = ((q02 << 7) + num) ~/ (q02 << 8);
@@ -763,8 +863,7 @@ int _decompressSmoothData(JpegDecompress cinfo, JSampImage outputBuf) {
           // AC03
           al = coefBits[6];
           if (al != 0 && workspace[3] == 0) {
-            int num = q00 *
-                (dc07 - dc09 + 2 * dc12 - 2 * dc14 + dc17 - dc19);
+            int num = q00 * (dc07 - dc09 + 2 * dc12 - 2 * dc14 + dc17 - dc19);
             int pred;
             if (num >= 0) {
               pred = ((q03 << 7) + num) ~/ (q03 << 8);
@@ -780,8 +879,7 @@ int _decompressSmoothData(JpegDecompress cinfo, JSampImage outputBuf) {
           // AC12
           al = coefBits[7];
           if (al != 0 && workspace[10] == 0) {
-            int num = q00 *
-                (dc07 - 3 * dc08 + dc09 - dc17 + 3 * dc18 - dc19);
+            int num = q00 * (dc07 - 3 * dc08 + dc09 - dc17 + 3 * dc18 - dc19);
             int pred;
             if (num >= 0) {
               pred = ((q12 << 7) + num) ~/ (q12 << 8);
@@ -797,8 +895,7 @@ int _decompressSmoothData(JpegDecompress cinfo, JSampImage outputBuf) {
           // AC21
           al = coefBits[8];
           if (al != 0 && workspace[17] == 0) {
-            int num = q00 *
-                (dc07 - dc09 - 3 * dc12 + 3 * dc14 + dc17 - dc19);
+            int num = q00 * (dc07 - dc09 - 3 * dc12 + 3 * dc14 + dc17 - dc19);
             int pred;
             if (num >= 0) {
               pred = ((q21 << 7) + num) ~/ (q21 << 8);
@@ -814,8 +911,7 @@ int _decompressSmoothData(JpegDecompress cinfo, JSampImage outputBuf) {
           // AC30
           al = coefBits[9];
           if (al != 0 && workspace[24] == 0) {
-            int num = q00 *
-                (dc07 + 2 * dc08 + dc09 - dc17 - 2 * dc18 - dc19);
+            int num = q00 * (dc07 + 2 * dc08 + dc09 - dc17 - 2 * dc18 - dc19);
             int pred;
             if (num >= 0) {
               pred = ((q30 << 7) + num) ~/ (q30 << 8);
@@ -829,12 +925,33 @@ int _decompressSmoothData(JpegDecompress cinfo, JSampImage outputBuf) {
           }
 
           // DC smoothing
-          int num = q00 *
-              (-2 * dc01 - 6 * dc02 - 8 * dc03 - 6 * dc04 - 2 * dc05 -
-                  6 * dc06 + 6 * dc07 + 42 * dc08 + 6 * dc09 - 6 * dc10 -
-                  8 * dc11 + 42 * dc12 + 152 * dc13 + 42 * dc14 - 8 * dc15 -
-                  6 * dc16 + 6 * dc17 + 42 * dc18 + 6 * dc19 - 6 * dc20 -
-                  2 * dc21 - 6 * dc22 - 8 * dc23 - 6 * dc24 - 2 * dc25);
+          int num =
+              q00 *
+              (-2 * dc01 -
+                  6 * dc02 -
+                  8 * dc03 -
+                  6 * dc04 -
+                  2 * dc05 -
+                  6 * dc06 +
+                  6 * dc07 +
+                  42 * dc08 +
+                  6 * dc09 -
+                  6 * dc10 -
+                  8 * dc11 +
+                  42 * dc12 +
+                  152 * dc13 +
+                  42 * dc14 -
+                  8 * dc15 -
+                  6 * dc16 +
+                  6 * dc17 +
+                  42 * dc18 +
+                  6 * dc19 -
+                  6 * dc20 -
+                  2 * dc21 -
+                  6 * dc22 -
+                  8 * dc23 -
+                  6 * dc24 -
+                  2 * dc25);
           int pred;
           if (num >= 0) {
             pred = ((q00 << 7) + num) ~/ (q00 << 8);
@@ -849,11 +966,26 @@ int _decompressSmoothData(JpegDecompress cinfo, JSampImage outputBuf) {
         inverseDct(cinfo, compptr, workspace, outputRows, outputCol);
 
         // Advance for next column — shift DC values
-        dc01 = dc02; dc02 = dc03; dc03 = dc04; dc04 = dc05;
-        dc06 = dc07; dc07 = dc08; dc08 = dc09; dc09 = dc10;
-        dc11 = dc12; dc12 = dc13; dc13 = dc14; dc14 = dc15;
-        dc16 = dc17; dc17 = dc18; dc18 = dc19; dc19 = dc20;
-        dc21 = dc22; dc22 = dc23; dc23 = dc24; dc24 = dc25;
+        dc01 = dc02;
+        dc02 = dc03;
+        dc03 = dc04;
+        dc04 = dc05;
+        dc06 = dc07;
+        dc07 = dc08;
+        dc08 = dc09;
+        dc09 = dc10;
+        dc11 = dc12;
+        dc12 = dc13;
+        dc13 = dc14;
+        dc14 = dc15;
+        dc16 = dc17;
+        dc17 = dc18;
+        dc18 = dc19;
+        dc19 = dc20;
+        dc21 = dc22;
+        dc22 = dc23;
+        dc23 = dc24;
+        dc24 = dc25;
 
         outputCol += compptr.dctVScaledSize;
       }
@@ -872,7 +1004,6 @@ int _decompressSmoothData(JpegDecompress cinfo, JSampImage outputBuf) {
 
 /// Initialize coefficient buffer controller.
 void jinitDCoefController(JpegDecompress cinfo, bool needFullBuffer) {
-
   if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12) {
     errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
@@ -893,12 +1024,13 @@ void jinitDCoefController(JpegDecompress cinfo, bool needFullBuffer) {
         accessRows *= 5;
       }
       coef.wholeImage[ci] = cinfo.mem!.requestVirtBarray!(
-          cinfo,
-          jpoolImage,
-          true, // pre-zero
-          jroundUp(compptr.widthInBlocks, compptr.hSampFactor),
-          jroundUp(compptr.heightInBlocks, compptr.vSampFactor),
-          accessRows);
+        cinfo,
+        jpoolImage,
+        true, // pre-zero
+        jroundUp(compptr.widthInBlocks, compptr.hSampFactor),
+        jroundUp(compptr.heightInBlocks, compptr.vSampFactor),
+        accessRows,
+      );
     }
     coef.consumeData = consumeData;
     coef.decompressData = _decompressData;

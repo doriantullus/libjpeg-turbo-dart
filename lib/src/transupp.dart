@@ -38,17 +38,17 @@ const bool transformsSupported = true;
 
 /// Codes for supported types of image transformations.
 enum JXformCode {
-  none,       // no transformation
-  flipH,      // horizontal flip
-  flipV,      // vertical flip
-  transpose,  // transpose across UL-to-LR axis
+  none, // no transformation
+  flipH, // horizontal flip
+  flipV, // vertical flip
+  transpose, // transpose across UL-to-LR axis
   transverse, // transpose across UR-to-LL axis
-  rot90,      // 90-degree clockwise rotation
-  rot180,    // 180-degree rotation
-  rot270,    // 270-degree clockwise (or 90 ccw)
-  wipe,      // wipe
-  drop,      // drop
-  roll,      // roll (shift with wraparound)
+  rot90, // 90-degree clockwise rotation
+  rot180, // 180-degree rotation
+  rot270, // 270-degree clockwise (or 90 ccw)
+  wipe, // wipe
+  drop, // drop
+  roll, // roll (shift with wraparound)
 }
 
 // ============================================================
@@ -58,24 +58,18 @@ enum JXformCode {
 /// Codes for crop parameters, which can individually be unspecified,
 /// positive or negative for xoffset or yoffset,
 /// positive or force or reflect for width or height.
-enum JCropCode {
-  unset,
-  pos,
-  neg,
-  force,
-  reflect,
-}
+enum JCropCode { unset, pos, neg, force, reflect }
 
 // ============================================================
 // Copy option codes
 // ============================================================
 
 enum JCopyOption {
-  none,           // copy no optional markers
-  comments,       // copy only comment (COM) markers
-  all,            // copy all optional markers
-  allExceptIcc,  // copy all optional markers except APP2
-  icc,           // copy only ICC profile (APP2) markers
+  none, // copy no optional markers
+  comments, // copy only comment (COM) markers
+  all, // copy all optional markers
+  allExceptIcc, // copy all optional markers except APP2
+  icc, // copy only ICC profile (APP2) markers
 }
 
 const JCopyOption jcopyoptDefault = JCopyOption.comments;
@@ -90,20 +84,21 @@ const JCopyOption jcopyoptDefault = JCopyOption.comments;
 class JpegTransformInfo {
   // Options: set by caller
   JXformCode transform = JXformCode.none; // image transform operator
-  bool perfect = false;       // if TRUE, fail if partial MCUs are requested
-  bool trim = false;          // if TRUE, trim partial MCUs as needed
+  bool perfect = false; // if TRUE, fail if partial MCUs are requested
+  bool trim = false; // if TRUE, trim partial MCUs as needed
   bool forceGrayscale = false; // if TRUE, convert color image to grayscale
-  bool crop = false;          // if TRUE, crop or wipe source image, or drop
-  bool slowHflip = false;     // if TRUE, use slower double-buffered flip_h
+  bool crop = false; // if TRUE, crop or wipe source image, or drop
+  bool slowHflip = false; // if TRUE, use slower double-buffered flip_h
 
   // Crop parameters: application need not set these unless crop is TRUE.
-  int cropWidth = 0;          // Width of selected region
+  int cropWidth = 0; // Width of selected region
   JCropCode cropWidthSet = JCropCode.unset; // (force-disables adjustment)
-  int cropHeight = 0;         // Height of selected region
+  int cropHeight = 0; // Height of selected region
   JCropCode cropHeightSet = JCropCode.unset;
-  int cropXoffset = 0;       // X offset of selected region
-  JCropCode cropXoffsetSet = JCropCode.unset; // (negative measures from right edge)
-  int cropYoffset = 0;       // Y offset of selected region
+  int cropXoffset = 0; // X offset of selected region
+  JCropCode cropXoffsetSet =
+      JCropCode.unset; // (negative measures from right edge)
+  int cropYoffset = 0; // Y offset of selected region
   JCropCode cropYoffsetSet = JCropCode.unset;
 
   // Drop parameters: set by caller for drop request
@@ -111,15 +106,15 @@ class JpegTransformInfo {
   List<JvirtBarrayPtr>? dropCoefArrays;
 
   // Internal workspace: caller should not touch these
-  int numComponents = 0;     // # of components in workspace
+  int numComponents = 0; // # of components in workspace
   List<JvirtBarrayPtr>? workspaceCoefArrays; // workspace for transformations
-  int outputWidth = 0;       // cropped destination dimensions
+  int outputWidth = 0; // cropped destination dimensions
   int outputHeight = 0;
-  int xCropOffset = 0;       // destination crop offsets measured in iMCUs
+  int xCropOffset = 0; // destination crop offsets measured in iMCUs
   int yCropOffset = 0;
-  int dropWidth = 0;         // drop/wipe dimensions measured in iMCUs
+  int dropWidth = 0; // drop/wipe dimensions measured in iMCUs
   int dropHeight = 0;
-  int iMCUSampleWidth = 0;   // destination iMCU size
+  int iMCUSampleWidth = 0; // destination iMCU size
   int iMCUSampleHeight = 0;
 }
 
@@ -142,12 +137,25 @@ int _srcInfoMinDctVScaledSize(JpegDecompress srcinfo) =>
 // ============================================================
 
 /// Dequantize a component: multiply by source quant table, divide by dest.
-void _dequantComp(JpegDecompress cinfo, JpegComponentInfo compptr,
-    JvirtBarrayPtr coefArray, JQuantTbl qtblptr1) {
+void _dequantComp(
+  JpegDecompress cinfo,
+  JpegComponentInfo compptr,
+  JvirtBarrayPtr coefArray,
+  JQuantTbl qtblptr1,
+) {
   final qtblptr = compptr.quantTable!;
-  for (int blkY = 0; blkY < compptr.heightInBlocks; blkY += compptr.vSampFactor) {
-    final buffer = cinfo.mem!.accessVirtBarray!(cinfo, coefArray, blkY,
-        compptr.vSampFactor, true);
+  for (
+    int blkY = 0;
+    blkY < compptr.heightInBlocks;
+    blkY += compptr.vSampFactor
+  ) {
+    final buffer = cinfo.mem!.accessVirtBarray!(
+      cinfo,
+      coefArray,
+      blkY,
+      compptr.vSampFactor,
+      true,
+    );
     for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
       for (int blkX = 0; blkX < compptr.widthInBlocks; blkX++) {
         final ptr = buffer[offsetY][blkX];
@@ -165,12 +173,25 @@ void _dequantComp(JpegDecompress cinfo, JpegComponentInfo compptr,
 }
 
 /// Requantize a component: multiply by source quant, divide by dest with rounding.
-void _requantComp(JpegDecompress cinfo, JpegComponentInfo compptr,
-    JvirtBarrayPtr coefArray, JQuantTbl qtblptr1) {
+void _requantComp(
+  JpegDecompress cinfo,
+  JpegComponentInfo compptr,
+  JvirtBarrayPtr coefArray,
+  JQuantTbl qtblptr1,
+) {
   final qtblptr = compptr.quantTable!;
-  for (int blkY = 0; blkY < compptr.heightInBlocks; blkY += compptr.vSampFactor) {
-    final buffer = cinfo.mem!.accessVirtBarray!(cinfo, coefArray, blkY,
-        compptr.vSampFactor, true);
+  for (
+    int blkY = 0;
+    blkY < compptr.heightInBlocks;
+    blkY += compptr.vSampFactor
+  ) {
+    final buffer = cinfo.mem!.accessVirtBarray!(
+      cinfo,
+      coefArray,
+      blkY,
+      compptr.vSampFactor,
+      true,
+    );
     for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
       for (int blkX = 0; blkX < compptr.widthInBlocks; blkX++) {
         final ptr = buffer[offsetY][blkX];
@@ -183,11 +204,17 @@ void _requantComp(JpegDecompress cinfo, JpegComponentInfo compptr,
             if (temp < 0) {
               temp = -temp;
               temp += qval >> 1; // for rounding
-              if (temp >= qval) temp = temp ~/ qval; else temp = 0;
+              if (temp >= qval)
+                temp = temp ~/ qval;
+              else
+                temp = 0;
               temp = -temp;
             } else {
               temp += qval >> 1; // for rounding
-              if (temp >= qval) temp = temp ~/ qval; else temp = 0;
+              if (temp >= qval)
+                temp = temp ~/ qval;
+              else
+                temp = 0;
             }
             ptr[k] = temp;
           }
@@ -211,10 +238,19 @@ int _largestCommonDenominator(int a, int b) {
 }
 
 /// Adjust quantization tables for drop operation.
-void _adjustQuant(JpegDecompress srcinfo, List<JvirtBarrayPtr> srcCoefArrays,
-    JpegDecompress dropinfo, List<JvirtBarrayPtr> dropCoefArrays,
-    bool trim, JpegCompress dstinfo) {
-  for (int ci = 0; ci < dstinfo.numComponents && ci < dropinfo.numComponents; ci++) {
+void _adjustQuant(
+  JpegDecompress srcinfo,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  JpegDecompress dropinfo,
+  List<JvirtBarrayPtr> dropCoefArrays,
+  bool trim,
+  JpegCompress dstinfo,
+) {
+  for (
+    int ci = 0;
+    ci < dstinfo.numComponents && ci < dropinfo.numComponents;
+    ci++
+  ) {
     final compptr1 = srcinfo.compInfo[ci];
     final compptr2 = dropinfo.compInfo[ci];
     final qtblptr1 = compptr1.quantTable;
@@ -233,9 +269,10 @@ void _adjustQuant(JpegDecompress srcinfo, List<JvirtBarrayPtr> srcCoefArrays,
           final qtblptr3 = dstinfo.quantTblPtrs[compptr1.quantTblNo]!;
           for (int k2 = 0; k2 < dctSize2; k2++) {
             if (qtblptr1.quantval[k2] != qtblptr2.quantval[k2]) {
-              qtblptr3.quantval[k2] =
-                  _largestCommonDenominator(qtblptr1.quantval[k2],
-                                              qtblptr2.quantval[k2]);
+              qtblptr3.quantval[k2] = _largestCommonDenominator(
+                qtblptr1.quantval[k2],
+                qtblptr2.quantval[k2],
+              );
             }
           }
           _dequantComp(srcinfo, compptr1, srcCoefArrays[ci], qtblptr3);
@@ -251,11 +288,17 @@ void _adjustQuant(JpegDecompress srcinfo, List<JvirtBarrayPtr> srcCoefArrays,
 // Drop (insert) operation
 // ============================================================
 
-void _doDrop(JpegDecompress srcinfo, JpegCompress dstinfo,
-    int xCropOffset, int yCropOffset,
-    List<JvirtBarrayPtr> srcCoefArrays,
-    JpegDecompress dropinfo, List<JvirtBarrayPtr> dropCoefArrays,
-    int dropWidth, int dropHeight) {
+void _doDrop(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  int xCropOffset,
+  int yCropOffset,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  JpegDecompress dropinfo,
+  List<JvirtBarrayPtr> dropCoefArrays,
+  int dropWidth,
+  int dropHeight,
+) {
   for (int ci = 0; ci < dstinfo.numComponents; ci++) {
     final compptr = dstinfo.compInfo[ci];
     int compWidth = dropWidth * compptr.hSampFactor;
@@ -264,12 +307,20 @@ void _doDrop(JpegDecompress srcinfo, JpegCompress dstinfo,
     int yDropBlocks = yCropOffset * compptr.vSampFactor;
     for (int blkY = 0; blkY < compHeight; blkY += compptr.vSampFactor) {
       final dstBuffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, srcCoefArrays[ci], blkY + yDropBlocks,
-          compptr.vSampFactor, true);
+        srcinfo,
+        srcCoefArrays[ci],
+        blkY + yDropBlocks,
+        compptr.vSampFactor,
+        true,
+      );
       if (ci < dropinfo.numComponents) {
         final srcBuffer = dropinfo.mem!.accessVirtBarray!(
-            dropinfo, dropCoefArrays[ci], blkY,
-            compptr.vSampFactor, false);
+          dropinfo,
+          dropCoefArrays[ci],
+          blkY,
+          compptr.vSampFactor,
+          false,
+        );
         for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
           // C: jcopy_block_row(src_buffer[offset_y],
           //                    dst_buffer[offset_y] + x_drop_blocks,
@@ -316,37 +367,61 @@ void _copyBlockInto(JBlock src, JBlock dst) {
 // Crop operations
 // ============================================================
 
-void _doCrop(JpegDecompress srcinfo, JpegCompress dstinfo,
-    int xCropOffset, int yCropOffset,
-    List<JvirtBarrayPtr> srcCoefArrays,
-    List<JvirtBarrayPtr> dstCoefArrays) {
+void _doCrop(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  int xCropOffset,
+  int yCropOffset,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  List<JvirtBarrayPtr> dstCoefArrays,
+) {
   for (int ci = 0; ci < dstinfo.numComponents; ci++) {
     final compptr = dstinfo.compInfo[ci];
     int xCropBlocks = xCropOffset * compptr.hSampFactor;
     int yCropBlocks = yCropOffset * compptr.vSampFactor;
-    for (int dstBlkY = 0; dstBlkY < compptr.heightInBlocks;
-         dstBlkY += compptr.vSampFactor) {
+    for (
+      int dstBlkY = 0;
+      dstBlkY < compptr.heightInBlocks;
+      dstBlkY += compptr.vSampFactor
+    ) {
       final dstBuffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, dstCoefArrays[ci], dstBlkY,
-          compptr.vSampFactor, true);
+        srcinfo,
+        dstCoefArrays[ci],
+        dstBlkY,
+        compptr.vSampFactor,
+        true,
+      );
       final srcBuffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, srcCoefArrays[ci], dstBlkY + yCropBlocks,
-          compptr.vSampFactor, false);
+        srcinfo,
+        srcCoefArrays[ci],
+        dstBlkY + yCropBlocks,
+        compptr.vSampFactor,
+        false,
+      );
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
         for (int blkX = 0; blkX < compptr.widthInBlocks; blkX++) {
-          _copyBlockInto(srcBuffer[offsetY][blkX + xCropBlocks], dstBuffer[offsetY][blkX]);
+          _copyBlockInto(
+            srcBuffer[offsetY][blkX + xCropBlocks],
+            dstBuffer[offsetY][blkX],
+          );
         }
       }
     }
   }
 }
 
-void _doCropExtZero(JpegDecompress srcinfo, JpegCompress dstinfo,
-    JpegTransformInfo info, List<JvirtBarrayPtr> srcCoefArrays,
-    List<JvirtBarrayPtr> dstCoefArrays) {
-  int mcuCols = srcinfo.outputWidth ~/
+void _doCropExtZero(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  JpegTransformInfo info,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  List<JvirtBarrayPtr> dstCoefArrays,
+) {
+  int mcuCols =
+      srcinfo.outputWidth ~/
       (dstinfo.maxHSampFactor * _dstInfoMinDctHScaledSize(dstinfo));
-  int mcuRows = srcinfo.outputHeight ~/
+  int mcuRows =
+      srcinfo.outputHeight ~/
       (dstinfo.maxVSampFactor * _dstInfoMinDctVScaledSize(dstinfo));
   if (!info.trim) {
     int mcuWidth, mcuHeight;
@@ -367,11 +442,18 @@ void _doCropExtZero(JpegDecompress srcinfo, JpegCompress dstinfo,
     int compHeight = mcuRows * compptr.vSampFactor;
     int xCropBlocks = info.xCropOffset * compptr.hSampFactor;
     int yCropBlocks = info.yCropOffset * compptr.vSampFactor;
-    for (int dstBlkY = 0; dstBlkY < compptr.heightInBlocks;
-         dstBlkY += compptr.vSampFactor) {
+    for (
+      int dstBlkY = 0;
+      dstBlkY < compptr.heightInBlocks;
+      dstBlkY += compptr.vSampFactor
+    ) {
       final dstBuffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, dstCoefArrays[ci], dstBlkY,
-          compptr.vSampFactor, true);
+        srcinfo,
+        dstCoefArrays[ci],
+        dstBlkY,
+        compptr.vSampFactor,
+        true,
+      );
       if (dstinfo.jpegHeight > srcinfo.outputHeight) {
         if (dstBlkY < yCropBlocks || dstBlkY >= yCropBlocks + compHeight) {
           for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
@@ -384,8 +466,12 @@ void _doCropExtZero(JpegDecompress srcinfo, JpegCompress dstinfo,
           continue;
         }
         final srcBuffer = srcinfo.mem!.accessVirtBarray!(
-            srcinfo, srcCoefArrays[ci], dstBlkY - yCropBlocks,
-            compptr.vSampFactor, false);
+          srcinfo,
+          srcCoefArrays[ci],
+          dstBlkY - yCropBlocks,
+          compptr.vSampFactor,
+          false,
+        );
         for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
           if (dstinfo.jpegWidth > srcinfo.outputWidth) {
             if (xCropBlocks > 0) {
@@ -396,11 +482,17 @@ void _doCropExtZero(JpegDecompress srcinfo, JpegCompress dstinfo,
               }
             }
             for (int blkX = 0; blkX < compWidth; blkX++) {
-              _copyBlockInto(srcBuffer[offsetY][blkX], dstBuffer[offsetY][blkX + xCropBlocks]);
+              _copyBlockInto(
+                srcBuffer[offsetY][blkX],
+                dstBuffer[offsetY][blkX + xCropBlocks],
+              );
             }
             if (compptr.widthInBlocks > xCropBlocks + compWidth) {
-              for (int blkX = xCropBlocks + compWidth;
-                   blkX < compptr.widthInBlocks; blkX++) {
+              for (
+                int blkX = xCropBlocks + compWidth;
+                blkX < compptr.widthInBlocks;
+                blkX++
+              ) {
                 for (int k = 0; k < dctSize2; k++) {
                   dstBuffer[offsetY][blkX][k] = 0;
                 }
@@ -408,14 +500,21 @@ void _doCropExtZero(JpegDecompress srcinfo, JpegCompress dstinfo,
             }
           } else {
             for (int blkX = 0; blkX < compptr.widthInBlocks; blkX++) {
-              _copyBlockInto(srcBuffer[offsetY][blkX + xCropBlocks], dstBuffer[offsetY][blkX]);
+              _copyBlockInto(
+                srcBuffer[offsetY][blkX + xCropBlocks],
+                dstBuffer[offsetY][blkX],
+              );
             }
           }
         }
       } else {
         final srcBuffer = srcinfo.mem!.accessVirtBarray!(
-            srcinfo, srcCoefArrays[ci], dstBlkY + yCropBlocks,
-            compptr.vSampFactor, false);
+          srcinfo,
+          srcCoefArrays[ci],
+          dstBlkY + yCropBlocks,
+          compptr.vSampFactor,
+          false,
+        );
         for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
           if (dstinfo.jpegWidth > srcinfo.outputWidth) {
             if (xCropBlocks > 0) {
@@ -426,11 +525,17 @@ void _doCropExtZero(JpegDecompress srcinfo, JpegCompress dstinfo,
               }
             }
             for (int blkX = 0; blkX < compWidth; blkX++) {
-              _copyBlockInto(srcBuffer[offsetY][blkX], dstBuffer[offsetY][blkX + xCropBlocks]);
+              _copyBlockInto(
+                srcBuffer[offsetY][blkX],
+                dstBuffer[offsetY][blkX + xCropBlocks],
+              );
             }
             if (compptr.widthInBlocks > xCropBlocks + compWidth) {
-              for (int blkX = xCropBlocks + compWidth;
-                   blkX < compptr.widthInBlocks; blkX++) {
+              for (
+                int blkX = xCropBlocks + compWidth;
+                blkX < compptr.widthInBlocks;
+                blkX++
+              ) {
                 for (int k = 0; k < dctSize2; k++) {
                   dstBuffer[offsetY][blkX][k] = 0;
                 }
@@ -438,7 +543,10 @@ void _doCropExtZero(JpegDecompress srcinfo, JpegCompress dstinfo,
             }
           } else {
             for (int blkX = 0; blkX < compptr.widthInBlocks; blkX++) {
-              _copyBlockInto(srcBuffer[offsetY][blkX + xCropBlocks], dstBuffer[offsetY][blkX]);
+              _copyBlockInto(
+                srcBuffer[offsetY][blkX + xCropBlocks],
+                dstBuffer[offsetY][blkX],
+              );
             }
           }
         }
@@ -447,12 +555,18 @@ void _doCropExtZero(JpegDecompress srcinfo, JpegCompress dstinfo,
   }
 }
 
-void _doCropExtFlat(JpegDecompress srcinfo, JpegCompress dstinfo,
-    JpegTransformInfo info, List<JvirtBarrayPtr> srcCoefArrays,
-    List<JvirtBarrayPtr> dstCoefArrays) {
-  int mcuCols = srcinfo.outputWidth ~/
+void _doCropExtFlat(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  JpegTransformInfo info,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  List<JvirtBarrayPtr> dstCoefArrays,
+) {
+  int mcuCols =
+      srcinfo.outputWidth ~/
       (dstinfo.maxHSampFactor * _dstInfoMinDctHScaledSize(dstinfo));
-  int mcuRows = srcinfo.outputHeight ~/
+  int mcuRows =
+      srcinfo.outputHeight ~/
       (dstinfo.maxVSampFactor * _dstInfoMinDctVScaledSize(dstinfo));
   if (!info.trim) {
     int mcuWidth, mcuHeight;
@@ -476,11 +590,18 @@ void _doCropExtFlat(JpegDecompress srcinfo, JpegCompress dstinfo,
     int compHeight = mcuRows * compptr.vSampFactor;
     int xCropBlocks = info.xCropOffset * compptr.hSampFactor;
     int yCropBlocks = info.yCropOffset * compptr.vSampFactor;
-    for (int dstBlkY = 0; dstBlkY < compptr.heightInBlocks;
-         dstBlkY += compptr.vSampFactor) {
+    for (
+      int dstBlkY = 0;
+      dstBlkY < compptr.heightInBlocks;
+      dstBlkY += compptr.vSampFactor
+    ) {
       final dstBuffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, dstCoefArrays[ci], dstBlkY,
-          compptr.vSampFactor, true);
+        srcinfo,
+        dstCoefArrays[ci],
+        dstBlkY,
+        compptr.vSampFactor,
+        true,
+      );
       // (Simplified version of do_crop_ext_flat - fill with DC of adjacent block)
       JBlockArray srcBuffer;
       if (dstinfo.jpegHeight > srcinfo.outputHeight) {
@@ -495,12 +616,20 @@ void _doCropExtFlat(JpegDecompress srcinfo, JpegCompress dstinfo,
           continue;
         }
         srcBuffer = srcinfo.mem!.accessVirtBarray!(
-            srcinfo, srcCoefArrays[ci], dstBlkY - yCropBlocks,
-            compptr.vSampFactor, false);
+          srcinfo,
+          srcCoefArrays[ci],
+          dstBlkY - yCropBlocks,
+          compptr.vSampFactor,
+          false,
+        );
       } else {
         srcBuffer = srcinfo.mem!.accessVirtBarray!(
-            srcinfo, srcCoefArrays[ci], dstBlkY + yCropBlocks,
-            compptr.vSampFactor, false);
+          srcinfo,
+          srcCoefArrays[ci],
+          dstBlkY + yCropBlocks,
+          compptr.vSampFactor,
+          false,
+        );
       }
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
         if (xCropBlocks > 0) {
@@ -515,18 +644,27 @@ void _doCropExtFlat(JpegDecompress srcinfo, JpegCompress dstinfo,
           }
         }
         for (int blkX = 0; blkX < compWidth; blkX++) {
-          _copyBlockInto(srcBuffer[offsetY][blkX], dstBuffer[offsetY][blkX + xCropBlocks]);
+          _copyBlockInto(
+            srcBuffer[offsetY][blkX],
+            dstBuffer[offsetY][blkX + xCropBlocks],
+          );
         }
         if (compptr.widthInBlocks > xCropBlocks + compWidth) {
-          for (int blkX = xCropBlocks + compWidth;
-               blkX < compptr.widthInBlocks; blkX++) {
+          for (
+            int blkX = xCropBlocks + compWidth;
+            blkX < compptr.widthInBlocks;
+            blkX++
+          ) {
             for (int k = 0; k < dctSize2; k++) {
               dstBuffer[offsetY][blkX][k] = 0;
             }
           }
           int dc = srcBuffer[offsetY][compWidth - 1][0];
-          for (int blkX = xCropBlocks + compWidth;
-               blkX < compptr.widthInBlocks; blkX++) {
+          for (
+            int blkX = xCropBlocks + compWidth;
+            blkX < compptr.widthInBlocks;
+            blkX++
+          ) {
             dstBuffer[offsetY][blkX][0] = dc;
           }
         }
@@ -535,12 +673,18 @@ void _doCropExtFlat(JpegDecompress srcinfo, JpegCompress dstinfo,
   }
 }
 
-void _doCropExtReflect(JpegDecompress srcinfo, JpegCompress dstinfo,
-    JpegTransformInfo info, List<JvirtBarrayPtr> srcCoefArrays,
-    List<JvirtBarrayPtr> dstCoefArrays) {
-  int mcuCols = srcinfo.outputWidth ~/
+void _doCropExtReflect(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  JpegTransformInfo info,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  List<JvirtBarrayPtr> dstCoefArrays,
+) {
+  int mcuCols =
+      srcinfo.outputWidth ~/
       (dstinfo.maxHSampFactor * _dstInfoMinDctHScaledSize(dstinfo));
-  int mcuRows = srcinfo.outputHeight ~/
+  int mcuRows =
+      srcinfo.outputHeight ~/
       (dstinfo.maxVSampFactor * _dstInfoMinDctVScaledSize(dstinfo));
   if (!info.trim) {
     int mcuWidth, mcuHeight;
@@ -564,11 +708,18 @@ void _doCropExtReflect(JpegDecompress srcinfo, JpegCompress dstinfo,
     int compHeight = mcuRows * compptr.vSampFactor;
     int xCropBlocks = info.xCropOffset * compptr.hSampFactor;
     int yCropBlocks = info.yCropOffset * compptr.vSampFactor;
-    for (int dstBlkY = 0; dstBlkY < compptr.heightInBlocks;
-         dstBlkY += compptr.vSampFactor) {
+    for (
+      int dstBlkY = 0;
+      dstBlkY < compptr.heightInBlocks;
+      dstBlkY += compptr.vSampFactor
+    ) {
       final dstBuffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, dstCoefArrays[ci], dstBlkY,
-          compptr.vSampFactor, true);
+        srcinfo,
+        dstCoefArrays[ci],
+        dstBlkY,
+        compptr.vSampFactor,
+        true,
+      );
       JBlockArray srcBuffer;
       if (dstinfo.jpegHeight > srcinfo.outputHeight) {
         if (dstBlkY < yCropBlocks || dstBlkY >= yCropBlocks + compHeight) {
@@ -582,17 +733,28 @@ void _doCropExtReflect(JpegDecompress srcinfo, JpegCompress dstinfo,
           continue;
         }
         srcBuffer = srcinfo.mem!.accessVirtBarray!(
-            srcinfo, srcCoefArrays[ci], dstBlkY - yCropBlocks,
-            compptr.vSampFactor, false);
+          srcinfo,
+          srcCoefArrays[ci],
+          dstBlkY - yCropBlocks,
+          compptr.vSampFactor,
+          false,
+        );
       } else {
         srcBuffer = srcinfo.mem!.accessVirtBarray!(
-            srcinfo, srcCoefArrays[ci], dstBlkY + yCropBlocks,
-            compptr.vSampFactor, false);
+          srcinfo,
+          srcCoefArrays[ci],
+          dstBlkY + yCropBlocks,
+          compptr.vSampFactor,
+          false,
+        );
       }
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
         // Copy source region
         for (int blkX = 0; blkX < compWidth; blkX++) {
-          _copyBlockInto(srcBuffer[offsetY][blkX], dstBuffer[offsetY][blkX + xCropBlocks]);
+          _copyBlockInto(
+            srcBuffer[offsetY][blkX],
+            dstBuffer[offsetY][blkX + xCropBlocks],
+          );
         }
         // Reflect to left
         if (xCropBlocks > 0) {
@@ -619,10 +781,23 @@ void _doCropExtReflect(JpegDecompress srcinfo, JpegCompress dstinfo,
             while (srcBlkX > 0 && dstBlkX > 0) {
               srcBlkX--;
               dstBlkX--;
-              final dstPtr = dstBuffer[offsetY][xCropBlocks + compWidth +
-                  (compptr.widthInBlocks - xCropBlocks - compWidth - 1 - dstBlkX)];
-              final srcPtr = dstBuffer[offsetY][xCropBlocks + compWidth +
-                  (compptr.widthInBlocks - xCropBlocks - compWidth - 1 - dstBlkX) - 1];
+              final dstPtr =
+                  dstBuffer[offsetY][xCropBlocks +
+                      compWidth +
+                      (compptr.widthInBlocks -
+                          xCropBlocks -
+                          compWidth -
+                          1 -
+                          dstBlkX)];
+              final srcPtr =
+                  dstBuffer[offsetY][xCropBlocks +
+                      compWidth +
+                      (compptr.widthInBlocks -
+                          xCropBlocks -
+                          compWidth -
+                          1 -
+                          dstBlkX) -
+                      1];
               for (int k = 0; k < dctSize2; k += 2) {
                 dstPtr[k] = srcPtr[k];
                 dstPtr[k + 1] = -srcPtr[k + 1];
@@ -639,10 +814,15 @@ void _doCropExtReflect(JpegDecompress srcinfo, JpegCompress dstinfo,
 // Wipe / flatten / reflect operations
 // ============================================================
 
-void _doWipe(JpegDecompress srcinfo, JpegCompress dstinfo,
-    int xCropOffset, int yCropOffset,
-    List<JvirtBarrayPtr> srcCoefArrays,
-    int dropWidth, int dropHeight) {
+void _doWipe(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  int xCropOffset,
+  int yCropOffset,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  int dropWidth,
+  int dropHeight,
+) {
   for (int ci = 0; ci < dstinfo.numComponents; ci++) {
     final compptr = dstinfo.compInfo[ci];
     int xWipeBlocks = xCropOffset * compptr.hSampFactor;
@@ -651,8 +831,12 @@ void _doWipe(JpegDecompress srcinfo, JpegCompress dstinfo,
     int wipeBottom = dropHeight * compptr.vSampFactor + yWipeBlocks;
     while (yWipeBlocks < wipeBottom) {
       final buffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, srcCoefArrays[ci], yWipeBlocks,
-          compptr.vSampFactor, true);
+        srcinfo,
+        srcCoefArrays[ci],
+        yWipeBlocks,
+        compptr.vSampFactor,
+        true,
+      );
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
         for (int blkX = xWipeBlocks; blkX < xWipeBlocks + wipeWidth; blkX++) {
           for (int k = 0; k < dctSize2; k++) {
@@ -665,10 +849,15 @@ void _doWipe(JpegDecompress srcinfo, JpegCompress dstinfo,
   }
 }
 
-void _doFlatten(JpegDecompress srcinfo, JpegCompress dstinfo,
-    int xCropOffset, int yCropOffset,
-    List<JvirtBarrayPtr> srcCoefArrays,
-    int dropWidth, int dropHeight) {
+void _doFlatten(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  int xCropOffset,
+  int yCropOffset,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  int dropWidth,
+  int dropHeight,
+) {
   for (int ci = 0; ci < dstinfo.numComponents; ci++) {
     final compptr = dstinfo.compInfo[ci];
     int xWipeBlocks = xCropOffset * compptr.hSampFactor;
@@ -678,8 +867,12 @@ void _doFlatten(JpegDecompress srcinfo, JpegCompress dstinfo,
     int wipeBottom = dropHeight * compptr.vSampFactor + yWipeBlocks;
     while (yWipeBlocks < wipeBottom) {
       final buffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, srcCoefArrays[ci], yWipeBlocks,
-          compptr.vSampFactor, true);
+        srcinfo,
+        srcCoefArrays[ci],
+        yWipeBlocks,
+        compptr.vSampFactor,
+        true,
+      );
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
         // Zero the wipe region
         for (int blkX = xWipeBlocks; blkX < wipeRight; blkX++) {
@@ -710,19 +903,31 @@ void _doFlatten(JpegDecompress srcinfo, JpegCompress dstinfo,
   }
 }
 
-void _doReflect(JpegDecompress srcinfo, JpegCompress dstinfo,
-    int xCropOffset, List<JvirtBarrayPtr> srcCoefArrays,
-    int dropWidth, int dropHeight) {
+void _doReflect(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  int xCropOffset,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  int dropWidth,
+  int dropHeight,
+) {
   for (int ci = 0; ci < dstinfo.numComponents; ci++) {
     final compptr = dstinfo.compInfo[ci];
     int xWipeBlocks = xCropOffset * compptr.hSampFactor;
     int wipeWidth = dropWidth * compptr.hSampFactor;
     int wipeBottom = dropHeight * compptr.vSampFactor;
-    for (int yWipeBlocks = 0; yWipeBlocks < wipeBottom;
-         yWipeBlocks += compptr.vSampFactor) {
+    for (
+      int yWipeBlocks = 0;
+      yWipeBlocks < wipeBottom;
+      yWipeBlocks += compptr.vSampFactor
+    ) {
       final buffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, srcCoefArrays[ci], yWipeBlocks,
-          compptr.vSampFactor, true);
+        srcinfo,
+        srcCoefArrays[ci],
+        yWipeBlocks,
+        compptr.vSampFactor,
+        true,
+      );
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
         if (xWipeBlocks > 0) {
           // Reflect from left
@@ -748,7 +953,8 @@ void _doReflect(JpegDecompress srcinfo, JpegCompress dstinfo,
             while (srcBlkX > 0 && dstBlkX > 0) {
               srcBlkX--;
               dstBlkX--;
-              final dstPtr = buffer[offsetY][xWipeBlocks + wipeWidth - dstBlkX - 1];
+              final dstPtr =
+                  buffer[offsetY][xWipeBlocks + wipeWidth - dstBlkX - 1];
               final srcPtr = buffer[offsetY][xWipeBlocks + wipeWidth - dstBlkX];
               for (int k = 0; k < dctSize2; k += 2) {
                 dstPtr[k] = srcPtr[k];
@@ -772,20 +978,32 @@ void _doReflect(JpegDecompress srcinfo, JpegCompress dstinfo,
 // Flip operations
 // ============================================================
 
-void _doFlipHNoCrop(JpegDecompress srcinfo, JpegCompress dstinfo,
-    int xCropOffset, List<JvirtBarrayPtr> srcCoefArrays) {
-  int mcuCols = srcinfo.outputWidth ~/
+void _doFlipHNoCrop(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  int xCropOffset,
+  List<JvirtBarrayPtr> srcCoefArrays,
+) {
+  int mcuCols =
+      srcinfo.outputWidth ~/
       (dstinfo.maxHSampFactor * _dstInfoMinDctHScaledSize(dstinfo));
 
   for (int ci = 0; ci < dstinfo.numComponents; ci++) {
     final compptr = dstinfo.compInfo[ci];
     int compWidth = mcuCols * compptr.hSampFactor;
     int xCropBlocks = xCropOffset * compptr.hSampFactor;
-    for (int blkY = 0; blkY < compptr.heightInBlocks;
-         blkY += compptr.vSampFactor) {
+    for (
+      int blkY = 0;
+      blkY < compptr.heightInBlocks;
+      blkY += compptr.vSampFactor
+    ) {
       final buffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, srcCoefArrays[ci], blkY,
-          compptr.vSampFactor, true);
+        srcinfo,
+        srcCoefArrays[ci],
+        blkY,
+        compptr.vSampFactor,
+        true,
+      );
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
         // Do the mirroring
         for (int blkX = 0; blkX * 2 < compWidth; blkX++) {
@@ -805,7 +1023,10 @@ void _doFlipHNoCrop(JpegDecompress srcinfo, JpegCompress dstinfo,
         if (xCropBlocks > 0) {
           // Left-justify the portion of the data to be kept
           for (int blkX = 0; blkX < compptr.widthInBlocks; blkX++) {
-            _copyBlockInto(buffer[offsetY][blkX + xCropBlocks], buffer[offsetY][blkX]);
+            _copyBlockInto(
+              buffer[offsetY][blkX + xCropBlocks],
+              buffer[offsetY][blkX],
+            );
           }
         }
       }
@@ -813,11 +1034,16 @@ void _doFlipHNoCrop(JpegDecompress srcinfo, JpegCompress dstinfo,
   }
 }
 
-void _doFlipH(JpegDecompress srcinfo, JpegCompress dstinfo,
-    int xCropOffset, int yCropOffset,
-    List<JvirtBarrayPtr> srcCoefArrays,
-    List<JvirtBarrayPtr> dstCoefArrays) {
-  int mcuCols = srcinfo.outputWidth ~/
+void _doFlipH(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  int xCropOffset,
+  int yCropOffset,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  List<JvirtBarrayPtr> dstCoefArrays,
+) {
+  int mcuCols =
+      srcinfo.outputWidth ~/
       (dstinfo.maxHSampFactor * _dstInfoMinDctHScaledSize(dstinfo));
 
   for (int ci = 0; ci < dstinfo.numComponents; ci++) {
@@ -825,27 +1051,42 @@ void _doFlipH(JpegDecompress srcinfo, JpegCompress dstinfo,
     int compWidth = mcuCols * compptr.hSampFactor;
     int xCropBlocks = xCropOffset * compptr.hSampFactor;
     int yCropBlocks = yCropOffset * compptr.vSampFactor;
-    for (int dstBlkY = 0; dstBlkY < compptr.heightInBlocks;
-         dstBlkY += compptr.vSampFactor) {
+    for (
+      int dstBlkY = 0;
+      dstBlkY < compptr.heightInBlocks;
+      dstBlkY += compptr.vSampFactor
+    ) {
       final dstBuffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, dstCoefArrays[ci], dstBlkY,
-          compptr.vSampFactor, true);
+        srcinfo,
+        dstCoefArrays[ci],
+        dstBlkY,
+        compptr.vSampFactor,
+        true,
+      );
       final srcBuffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, srcCoefArrays[ci], dstBlkY + yCropBlocks,
-          compptr.vSampFactor, false);
+        srcinfo,
+        srcCoefArrays[ci],
+        dstBlkY + yCropBlocks,
+        compptr.vSampFactor,
+        false,
+      );
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
         for (int dstBlkX = 0; dstBlkX < compptr.widthInBlocks; dstBlkX++) {
           if (xCropBlocks + dstBlkX < compWidth) {
             // Do the mirrorable blocks
             final dstPtr = dstBuffer[offsetY][dstBlkX];
-            final srcPtr = srcBuffer[offsetY][compWidth - xCropBlocks - dstBlkX - 1];
+            final srcPtr =
+                srcBuffer[offsetY][compWidth - xCropBlocks - dstBlkX - 1];
             for (int k = 0; k < dctSize2; k += 2) {
               dstPtr[k] = srcPtr[k];
               dstPtr[k + 1] = -srcPtr[k + 1];
             }
           } else {
             // Copy last partial block(s) verbatim
-            _copyBlockInto(srcBuffer[offsetY][dstBlkX + xCropBlocks], dstBuffer[offsetY][dstBlkX]);
+            _copyBlockInto(
+              srcBuffer[offsetY][dstBlkX + xCropBlocks],
+              dstBuffer[offsetY][dstBlkX],
+            );
           }
         }
       }
@@ -853,11 +1094,16 @@ void _doFlipH(JpegDecompress srcinfo, JpegCompress dstinfo,
   }
 }
 
-void _doFlipV(JpegDecompress srcinfo, JpegCompress dstinfo,
-    int xCropOffset, int yCropOffset,
-    List<JvirtBarrayPtr> srcCoefArrays,
-    List<JvirtBarrayPtr> dstCoefArrays) {
-  int mcuRows = srcinfo.outputHeight ~/
+void _doFlipV(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  int xCropOffset,
+  int yCropOffset,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  List<JvirtBarrayPtr> dstCoefArrays,
+) {
+  int mcuRows =
+      srcinfo.outputHeight ~/
       (dstinfo.maxVSampFactor * _dstInfoMinDctVScaledSize(dstinfo));
 
   for (int ci = 0; ci < dstinfo.numComponents; ci++) {
@@ -865,23 +1111,37 @@ void _doFlipV(JpegDecompress srcinfo, JpegCompress dstinfo,
     int compHeight = mcuRows * compptr.vSampFactor;
     int xCropBlocks = xCropOffset * compptr.hSampFactor;
     int yCropBlocks = yCropOffset * compptr.vSampFactor;
-    for (int dstBlkY = 0; dstBlkY < compptr.heightInBlocks;
-         dstBlkY += compptr.vSampFactor) {
+    for (
+      int dstBlkY = 0;
+      dstBlkY < compptr.heightInBlocks;
+      dstBlkY += compptr.vSampFactor
+    ) {
       final dstBuffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, dstCoefArrays[ci], dstBlkY,
-          compptr.vSampFactor, true);
+        srcinfo,
+        dstCoefArrays[ci],
+        dstBlkY,
+        compptr.vSampFactor,
+        true,
+      );
       JBlockArray srcBuffer;
       if (yCropBlocks + dstBlkY < compHeight) {
         // Row is within the mirrorable area
         srcBuffer = srcinfo.mem!.accessVirtBarray!(
-            srcinfo, srcCoefArrays[ci],
-            compHeight - yCropBlocks - dstBlkY - compptr.vSampFactor,
-            compptr.vSampFactor, false);
+          srcinfo,
+          srcCoefArrays[ci],
+          compHeight - yCropBlocks - dstBlkY - compptr.vSampFactor,
+          compptr.vSampFactor,
+          false,
+        );
       } else {
         // Bottom-edge blocks will be copied verbatim
         srcBuffer = srcinfo.mem!.accessVirtBarray!(
-            srcinfo, srcCoefArrays[ci], dstBlkY + yCropBlocks,
-            compptr.vSampFactor, false);
+          srcinfo,
+          srcCoefArrays[ci],
+          dstBlkY + yCropBlocks,
+          compptr.vSampFactor,
+          false,
+        );
       }
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
         if (yCropBlocks + dstBlkY < compHeight) {
@@ -905,7 +1165,10 @@ void _doFlipV(JpegDecompress srcinfo, JpegCompress dstinfo,
         } else {
           // Just copy row verbatim
           for (int dstBlkX = 0; dstBlkX < compptr.widthInBlocks; dstBlkX++) {
-            _copyBlockInto(srcBuffer[offsetY][dstBlkX + xCropBlocks], dstBuffer[offsetY][dstBlkX]);
+            _copyBlockInto(
+              srcBuffer[offsetY][dstBlkX + xCropBlocks],
+              dstBuffer[offsetY][dstBlkX],
+            );
           }
         }
       }
@@ -917,26 +1180,43 @@ void _doFlipV(JpegDecompress srcinfo, JpegCompress dstinfo,
 // Transpose operation
 // ============================================================
 
-void _doTranspose(JpegDecompress srcinfo, JpegCompress dstinfo,
-    int xCropOffset, int yCropOffset,
-    List<JvirtBarrayPtr> srcCoefArrays,
-    List<JvirtBarrayPtr> dstCoefArrays) {
+void _doTranspose(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  int xCropOffset,
+  int yCropOffset,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  List<JvirtBarrayPtr> dstCoefArrays,
+) {
   for (int ci = 0; ci < dstinfo.numComponents; ci++) {
     final compptr = dstinfo.compInfo[ci];
     int xCropBlocks = xCropOffset * compptr.hSampFactor;
     int yCropBlocks = yCropOffset * compptr.vSampFactor;
-    for (int dstBlkY = 0; dstBlkY < compptr.heightInBlocks;
-         dstBlkY += compptr.vSampFactor) {
+    for (
+      int dstBlkY = 0;
+      dstBlkY < compptr.heightInBlocks;
+      dstBlkY += compptr.vSampFactor
+    ) {
       final dstBuffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, dstCoefArrays[ci], dstBlkY,
-          compptr.vSampFactor, true);
+        srcinfo,
+        dstCoefArrays[ci],
+        dstBlkY,
+        compptr.vSampFactor,
+        true,
+      );
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
-        for (int dstBlkX = 0; dstBlkX < compptr.widthInBlocks;
-             dstBlkX += compptr.hSampFactor) {
+        for (
+          int dstBlkX = 0;
+          dstBlkX < compptr.widthInBlocks;
+          dstBlkX += compptr.hSampFactor
+        ) {
           final srcBuffer = srcinfo.mem!.accessVirtBarray!(
-              srcinfo, srcCoefArrays[ci],
-              dstBlkX + xCropBlocks,
-              compptr.hSampFactor, false);
+            srcinfo,
+            srcCoefArrays[ci],
+            dstBlkX + xCropBlocks,
+            compptr.hSampFactor,
+            false,
+          );
           for (int offsetX = 0; offsetX < compptr.hSampFactor; offsetX++) {
             final dstPtr = dstBuffer[offsetY][dstBlkX + offsetX];
             final srcPtr = srcBuffer[offsetX][dstBlkY + offsetY + yCropBlocks];
@@ -956,11 +1236,16 @@ void _doTranspose(JpegDecompress srcinfo, JpegCompress dstinfo,
 // Rotation operations
 // ============================================================
 
-void _doRot90(JpegDecompress srcinfo, JpegCompress dstinfo,
-    int xCropOffset, int yCropOffset,
-    List<JvirtBarrayPtr> srcCoefArrays,
-    List<JvirtBarrayPtr> dstCoefArrays) {
-  int mcuCols = srcinfo.outputHeight ~/
+void _doRot90(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  int xCropOffset,
+  int yCropOffset,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  List<JvirtBarrayPtr> dstCoefArrays,
+) {
+  int mcuCols =
+      srcinfo.outputHeight ~/
       (dstinfo.maxHSampFactor * _dstInfoMinDctHScaledSize(dstinfo));
 
   for (int ci = 0; ci < dstinfo.numComponents; ci++) {
@@ -968,34 +1253,52 @@ void _doRot90(JpegDecompress srcinfo, JpegCompress dstinfo,
     int compWidth = mcuCols * compptr.hSampFactor;
     int xCropBlocks = xCropOffset * compptr.hSampFactor;
     int yCropBlocks = yCropOffset * compptr.vSampFactor;
-    for (int dstBlkY = 0; dstBlkY < compptr.heightInBlocks;
-         dstBlkY += compptr.vSampFactor) {
+    for (
+      int dstBlkY = 0;
+      dstBlkY < compptr.heightInBlocks;
+      dstBlkY += compptr.vSampFactor
+    ) {
       final dstBuffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, dstCoefArrays[ci], dstBlkY,
-          compptr.vSampFactor, true);
+        srcinfo,
+        dstCoefArrays[ci],
+        dstBlkY,
+        compptr.vSampFactor,
+        true,
+      );
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
-        for (int dstBlkX = 0; dstBlkX < compptr.widthInBlocks;
-             dstBlkX += compptr.hSampFactor) {
+        for (
+          int dstBlkX = 0;
+          dstBlkX < compptr.widthInBlocks;
+          dstBlkX += compptr.hSampFactor
+        ) {
           JBlockArray srcBuffer;
           if (xCropBlocks + dstBlkX < compWidth) {
             // Block is within the mirrorable area
             srcBuffer = srcinfo.mem!.accessVirtBarray!(
-                srcinfo, srcCoefArrays[ci],
-                compWidth - xCropBlocks - dstBlkX - compptr.hSampFactor,
-                compptr.hSampFactor, false);
+              srcinfo,
+              srcCoefArrays[ci],
+              compWidth - xCropBlocks - dstBlkX - compptr.hSampFactor,
+              compptr.hSampFactor,
+              false,
+            );
           } else {
             // Edge blocks are transposed but not mirrored
             srcBuffer = srcinfo.mem!.accessVirtBarray!(
-                srcinfo, srcCoefArrays[ci],
-                dstBlkX + xCropBlocks,
-                compptr.hSampFactor, false);
+              srcinfo,
+              srcCoefArrays[ci],
+              dstBlkX + xCropBlocks,
+              compptr.hSampFactor,
+              false,
+            );
           }
           for (int offsetX = 0; offsetX < compptr.hSampFactor; offsetX++) {
             final dstPtr = dstBuffer[offsetY][dstBlkX + offsetX];
             if (xCropBlocks + dstBlkX < compWidth) {
               // Block is within the mirrorable area
-              final srcPtr = srcBuffer[compptr.hSampFactor - offsetX - 1]
-                  [dstBlkY + offsetY + yCropBlocks];
+              final srcPtr =
+                  srcBuffer[compptr.hSampFactor - offsetX - 1][dstBlkY +
+                      offsetY +
+                      yCropBlocks];
               for (int i = 0; i < dctSize; i += 2) {
                 for (int j = 0; j < dctSize; j++) {
                   dstPtr[j * dctSize + i] = srcPtr[i * dctSize + j];
@@ -1006,8 +1309,8 @@ void _doRot90(JpegDecompress srcinfo, JpegCompress dstinfo,
               }
             } else {
               // Edge blocks are transposed but not mirrored
-              final srcPtr = srcBuffer[offsetX]
-                  [dstBlkY + offsetY + yCropBlocks];
+              final srcPtr =
+                  srcBuffer[offsetX][dstBlkY + offsetY + yCropBlocks];
               for (int i = 0; i < dctSize; i++) {
                 for (int j = 0; j < dctSize; j++) {
                   dstPtr[j * dctSize + i] = srcPtr[i * dctSize + j];
@@ -1021,11 +1324,16 @@ void _doRot90(JpegDecompress srcinfo, JpegCompress dstinfo,
   }
 }
 
-void _doRot270(JpegDecompress srcinfo, JpegCompress dstinfo,
-    int xCropOffset, int yCropOffset,
-    List<JvirtBarrayPtr> srcCoefArrays,
-    List<JvirtBarrayPtr> dstCoefArrays) {
-  int mcuRows = srcinfo.outputWidth ~/
+void _doRot270(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  int xCropOffset,
+  int yCropOffset,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  List<JvirtBarrayPtr> dstCoefArrays,
+) {
+  int mcuRows =
+      srcinfo.outputWidth ~/
       (dstinfo.maxVSampFactor * _dstInfoMinDctVScaledSize(dstinfo));
 
   for (int ci = 0; ci < dstinfo.numComponents; ci++) {
@@ -1033,24 +1341,41 @@ void _doRot270(JpegDecompress srcinfo, JpegCompress dstinfo,
     int compHeight = mcuRows * compptr.vSampFactor;
     int xCropBlocks = xCropOffset * compptr.hSampFactor;
     int yCropBlocks = yCropOffset * compptr.vSampFactor;
-    for (int dstBlkY = 0; dstBlkY < compptr.heightInBlocks;
-         dstBlkY += compptr.vSampFactor) {
+    for (
+      int dstBlkY = 0;
+      dstBlkY < compptr.heightInBlocks;
+      dstBlkY += compptr.vSampFactor
+    ) {
       final dstBuffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, dstCoefArrays[ci], dstBlkY,
-          compptr.vSampFactor, true);
+        srcinfo,
+        dstCoefArrays[ci],
+        dstBlkY,
+        compptr.vSampFactor,
+        true,
+      );
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
-        for (int dstBlkX = 0; dstBlkX < compptr.widthInBlocks;
-             dstBlkX += compptr.hSampFactor) {
+        for (
+          int dstBlkX = 0;
+          dstBlkX < compptr.widthInBlocks;
+          dstBlkX += compptr.hSampFactor
+        ) {
           final srcBuffer = srcinfo.mem!.accessVirtBarray!(
-              srcinfo, srcCoefArrays[ci],
-              dstBlkX + xCropBlocks,
-              compptr.hSampFactor, false);
+            srcinfo,
+            srcCoefArrays[ci],
+            dstBlkX + xCropBlocks,
+            compptr.hSampFactor,
+            false,
+          );
           for (int offsetX = 0; offsetX < compptr.hSampFactor; offsetX++) {
             final dstPtr = dstBuffer[offsetY][dstBlkX + offsetX];
             if (yCropBlocks + dstBlkY < compHeight) {
               // Block is within the mirrorable area
-              final srcPtr = srcBuffer[offsetX]
-                  [compHeight - yCropBlocks - dstBlkY - offsetY - 1];
+              final srcPtr =
+                  srcBuffer[offsetX][compHeight -
+                      yCropBlocks -
+                      dstBlkY -
+                      offsetY -
+                      1];
               for (int i = 0; i < dctSize; i++) {
                 for (int j = 0; j < dctSize; j += 2) {
                   dstPtr[j * dctSize + i] = srcPtr[i * dctSize + j];
@@ -1059,8 +1384,8 @@ void _doRot270(JpegDecompress srcinfo, JpegCompress dstinfo,
               }
             } else {
               // Edge blocks are transposed but not mirrored
-              final srcPtr = srcBuffer[offsetX]
-                  [dstBlkY + offsetY + yCropBlocks];
+              final srcPtr =
+                  srcBuffer[offsetX][dstBlkY + offsetY + yCropBlocks];
               for (int i = 0; i < dctSize; i++) {
                 for (int j = 0; j < dctSize; j++) {
                   dstPtr[j * dctSize + i] = srcPtr[i * dctSize + j];
@@ -1074,13 +1399,19 @@ void _doRot270(JpegDecompress srcinfo, JpegCompress dstinfo,
   }
 }
 
-void _doRot180(JpegDecompress srcinfo, JpegCompress dstinfo,
-    int xCropOffset, int yCropOffset,
-    List<JvirtBarrayPtr> srcCoefArrays,
-    List<JvirtBarrayPtr> dstCoefArrays) {
-  int mcuCols = srcinfo.outputWidth ~/
+void _doRot180(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  int xCropOffset,
+  int yCropOffset,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  List<JvirtBarrayPtr> dstCoefArrays,
+) {
+  int mcuCols =
+      srcinfo.outputWidth ~/
       (dstinfo.maxHSampFactor * _dstInfoMinDctHScaledSize(dstinfo));
-  int mcuRows = srcinfo.outputHeight ~/
+  int mcuRows =
+      srcinfo.outputHeight ~/
       (dstinfo.maxVSampFactor * _dstInfoMinDctVScaledSize(dstinfo));
 
   for (int ci = 0; ci < dstinfo.numComponents; ci++) {
@@ -1089,24 +1420,37 @@ void _doRot180(JpegDecompress srcinfo, JpegCompress dstinfo,
     int compHeight = mcuRows * compptr.vSampFactor;
     int xCropBlocks = xCropOffset * compptr.hSampFactor;
     int yCropBlocks = yCropOffset * compptr.vSampFactor;
-    for (int dstBlkY = 0; dstBlkY < compptr.heightInBlocks;
-         dstBlkY += compptr.vSampFactor) {
+    for (
+      int dstBlkY = 0;
+      dstBlkY < compptr.heightInBlocks;
+      dstBlkY += compptr.vSampFactor
+    ) {
       final dstBuffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, dstCoefArrays[ci], dstBlkY,
-          compptr.vSampFactor, true);
+        srcinfo,
+        dstCoefArrays[ci],
+        dstBlkY,
+        compptr.vSampFactor,
+        true,
+      );
       JBlockArray srcBuffer;
       if (yCropBlocks + dstBlkY < compHeight) {
         // Row is within the vertically mirrorable area
         srcBuffer = srcinfo.mem!.accessVirtBarray!(
-            srcinfo, srcCoefArrays[ci],
-            compHeight - yCropBlocks - dstBlkY - compptr.vSampFactor,
-            compptr.vSampFactor, false);
+          srcinfo,
+          srcCoefArrays[ci],
+          compHeight - yCropBlocks - dstBlkY - compptr.vSampFactor,
+          compptr.vSampFactor,
+          false,
+        );
       } else {
         // Bottom-edge rows are only mirrored horizontally
         srcBuffer = srcinfo.mem!.accessVirtBarray!(
-            srcinfo, srcCoefArrays[ci],
-            dstBlkY + yCropBlocks,
-            compptr.vSampFactor, false);
+          srcinfo,
+          srcCoefArrays[ci],
+          dstBlkY + yCropBlocks,
+          compptr.vSampFactor,
+          false,
+        );
       }
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
         if (yCropBlocks + dstBlkY < compHeight) {
@@ -1125,8 +1469,10 @@ void _doRot180(JpegDecompress srcinfo, JpegCompress dstinfo,
                 }
                 // For odd row, negate every even column
                 for (int j = 0; j < dctSize; j += 2) {
-                  dstPtr[(i + 1) * dctSize + j] = -srcPtr[(i + 1) * dctSize + j];
-                  dstPtr[(i + 1) * dctSize + j + 1] = srcPtr[(i + 1) * dctSize + j + 1];
+                  dstPtr[(i + 1) * dctSize + j] =
+                      -srcPtr[(i + 1) * dctSize + j];
+                  dstPtr[(i + 1) * dctSize + j + 1] =
+                      srcPtr[(i + 1) * dctSize + j + 1];
                 }
               }
             } else {
@@ -1137,7 +1483,8 @@ void _doRot180(JpegDecompress srcinfo, JpegCompress dstinfo,
                   dstPtr[i * dctSize + j] = srcPtr[i * dctSize + j];
                 }
                 for (int j = 0; j < dctSize; j++) {
-                  dstPtr[(i + 1) * dctSize + j] = -srcPtr[(i + 1) * dctSize + j];
+                  dstPtr[(i + 1) * dctSize + j] =
+                      -srcPtr[(i + 1) * dctSize + j];
                 }
               }
             }
@@ -1156,7 +1503,10 @@ void _doRot180(JpegDecompress srcinfo, JpegCompress dstinfo,
               }
             } else {
               // Any remaining right-edge blocks are only copied
-              _copyBlockInto(srcRow[dstBlkX + xCropBlocks], dstBuffer[offsetY][dstBlkX]);
+              _copyBlockInto(
+                srcRow[dstBlkX + xCropBlocks],
+                dstBuffer[offsetY][dstBlkX],
+              );
             }
           }
         }
@@ -1165,13 +1515,19 @@ void _doRot180(JpegDecompress srcinfo, JpegCompress dstinfo,
   }
 }
 
-void _doTransverse(JpegDecompress srcinfo, JpegCompress dstinfo,
-    int xCropOffset, int yCropOffset,
-    List<JvirtBarrayPtr> srcCoefArrays,
-    List<JvirtBarrayPtr> dstCoefArrays) {
-  int mcuCols = srcinfo.outputHeight ~/
+void _doTransverse(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  int xCropOffset,
+  int yCropOffset,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  List<JvirtBarrayPtr> dstCoefArrays,
+) {
+  int mcuCols =
+      srcinfo.outputHeight ~/
       (dstinfo.maxHSampFactor * _dstInfoMinDctHScaledSize(dstinfo));
-  int mcuRows = srcinfo.outputWidth ~/
+  int mcuRows =
+      srcinfo.outputWidth ~/
       (dstinfo.maxVSampFactor * _dstInfoMinDctVScaledSize(dstinfo));
 
   for (int ci = 0; ci < dstinfo.numComponents; ci++) {
@@ -1180,37 +1536,58 @@ void _doTransverse(JpegDecompress srcinfo, JpegCompress dstinfo,
     int compHeight = mcuRows * compptr.vSampFactor;
     int xCropBlocks = xCropOffset * compptr.hSampFactor;
     int yCropBlocks = yCropOffset * compptr.vSampFactor;
-    for (int dstBlkY = 0; dstBlkY < compptr.heightInBlocks;
-         dstBlkY += compptr.vSampFactor) {
+    for (
+      int dstBlkY = 0;
+      dstBlkY < compptr.heightInBlocks;
+      dstBlkY += compptr.vSampFactor
+    ) {
       final dstBuffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, dstCoefArrays[ci], dstBlkY,
-          compptr.vSampFactor, true);
+        srcinfo,
+        dstCoefArrays[ci],
+        dstBlkY,
+        compptr.vSampFactor,
+        true,
+      );
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
-        for (int dstBlkX = 0; dstBlkX < compptr.widthInBlocks;
-             dstBlkX += compptr.hSampFactor) {
+        for (
+          int dstBlkX = 0;
+          dstBlkX < compptr.widthInBlocks;
+          dstBlkX += compptr.hSampFactor
+        ) {
           JBlockArray srcBuffer;
           if (xCropBlocks + dstBlkX < compWidth) {
             srcBuffer = srcinfo.mem!.accessVirtBarray!(
-                srcinfo, srcCoefArrays[ci],
-                compWidth - xCropBlocks - dstBlkX - compptr.hSampFactor,
-                compptr.hSampFactor, false);
+              srcinfo,
+              srcCoefArrays[ci],
+              compWidth - xCropBlocks - dstBlkX - compptr.hSampFactor,
+              compptr.hSampFactor,
+              false,
+            );
           } else {
             srcBuffer = srcinfo.mem!.accessVirtBarray!(
-                srcinfo, srcCoefArrays[ci],
-                dstBlkX + xCropBlocks,
-                compptr.hSampFactor, false);
+              srcinfo,
+              srcCoefArrays[ci],
+              dstBlkX + xCropBlocks,
+              compptr.hSampFactor,
+              false,
+            );
           }
           for (int offsetX = 0; offsetX < compptr.hSampFactor; offsetX++) {
             final dstPtr = dstBuffer[offsetY][dstBlkX + offsetX];
             if (yCropBlocks + dstBlkY < compHeight) {
               if (xCropBlocks + dstBlkX < compWidth) {
                 // Block is within the mirrorable area
-                final srcPtr = srcBuffer[compptr.hSampFactor - offsetX - 1]
-                    [compHeight - yCropBlocks - dstBlkY - offsetY - 1];
+                final srcPtr =
+                    srcBuffer[compptr.hSampFactor - offsetX - 1][compHeight -
+                        yCropBlocks -
+                        dstBlkY -
+                        offsetY -
+                        1];
                 for (int i = 0; i < dctSize; i++) {
                   for (int j = 0; j < dctSize; j += 2) {
                     dstPtr[j * dctSize + i] = srcPtr[i * dctSize + j];
-                    dstPtr[(j + 1) * dctSize + i] = -srcPtr[i * dctSize + j + 1];
+                    dstPtr[(j + 1) * dctSize + i] =
+                        -srcPtr[i * dctSize + j + 1];
                   }
                   i++;
                   for (int j = 0; j < dctSize; j += 2) {
@@ -1220,20 +1597,27 @@ void _doTransverse(JpegDecompress srcinfo, JpegCompress dstinfo,
                 }
               } else {
                 // Right-edge blocks are mirrored in y only
-                final srcPtr = srcBuffer[offsetX]
-                    [compHeight - yCropBlocks - dstBlkY - offsetY - 1];
+                final srcPtr =
+                    srcBuffer[offsetX][compHeight -
+                        yCropBlocks -
+                        dstBlkY -
+                        offsetY -
+                        1];
                 for (int i = 0; i < dctSize; i++) {
                   for (int j = 0; j < dctSize; j += 2) {
                     dstPtr[j * dctSize + i] = srcPtr[i * dctSize + j];
-                    dstPtr[(j + 1) * dctSize + i] = -srcPtr[i * dctSize + j + 1];
+                    dstPtr[(j + 1) * dctSize + i] =
+                        -srcPtr[i * dctSize + j + 1];
                   }
                 }
               }
             } else {
               if (xCropBlocks + dstBlkX < compWidth) {
                 // Bottom-edge blocks are mirrored in x only
-                final srcPtr = srcBuffer[compptr.hSampFactor - offsetX - 1]
-                    [dstBlkY + offsetY + yCropBlocks];
+                final srcPtr =
+                    srcBuffer[compptr.hSampFactor - offsetX - 1][dstBlkY +
+                        offsetY +
+                        yCropBlocks];
                 for (int i = 0; i < dctSize; i++) {
                   for (int j = 0; j < dctSize; j++) {
                     dstPtr[j * dctSize + i] = srcPtr[i * dctSize + j];
@@ -1245,8 +1629,8 @@ void _doTransverse(JpegDecompress srcinfo, JpegCompress dstinfo,
                 }
               } else {
                 // At lower right corner, just transpose, no mirroring
-                final srcPtr = srcBuffer[offsetX]
-                    [dstBlkY + offsetY + yCropBlocks];
+                final srcPtr =
+                    srcBuffer[offsetX][dstBlkY + offsetY + yCropBlocks];
                 for (int i = 0; i < dctSize; i++) {
                   for (int j = 0; j < dctSize; j++) {
                     dstPtr[j * dctSize + i] = srcPtr[i * dctSize + j];
@@ -1265,13 +1649,19 @@ void _doTransverse(JpegDecompress srcinfo, JpegCompress dstinfo,
 // Roll (shift with wraparound)
 // ============================================================
 
-void _doRoll(JpegDecompress srcinfo, JpegCompress dstinfo,
-    int xShiftOffset, int yShiftOffset,
-    List<JvirtBarrayPtr> srcCoefArrays,
-    List<JvirtBarrayPtr> dstCoefArrays) {
-  int mcuCols = srcinfo.outputWidth ~/
+void _doRoll(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  int xShiftOffset,
+  int yShiftOffset,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  List<JvirtBarrayPtr> dstCoefArrays,
+) {
+  int mcuCols =
+      srcinfo.outputWidth ~/
       (dstinfo.maxHSampFactor * _dstInfoMinDctHScaledSize(dstinfo));
-  int mcuRows = srcinfo.outputHeight ~/
+  int mcuRows =
+      srcinfo.outputHeight ~/
       (dstinfo.maxVSampFactor * _dstInfoMinDctVScaledSize(dstinfo));
 
   for (int ci = 0; ci < dstinfo.numComponents; ci++) {
@@ -1280,11 +1670,18 @@ void _doRoll(JpegDecompress srcinfo, JpegCompress dstinfo,
     int compHeight = mcuRows * compptr.vSampFactor;
     int xShiftBlocks = xShiftOffset * compptr.hSampFactor;
     int yShiftBlocks = yShiftOffset * compptr.vSampFactor;
-    for (int dstBlkY = 0; dstBlkY < compptr.heightInBlocks;
-         dstBlkY += compptr.vSampFactor) {
+    for (
+      int dstBlkY = 0;
+      dstBlkY < compptr.heightInBlocks;
+      dstBlkY += compptr.vSampFactor
+    ) {
       final dstBuffer = srcinfo.mem!.accessVirtBarray!(
-          srcinfo, dstCoefArrays[ci], dstBlkY,
-          compptr.vSampFactor, true);
+        srcinfo,
+        dstCoefArrays[ci],
+        dstBlkY,
+        compptr.vSampFactor,
+        true,
+      );
       for (int offsetY = 0; offsetY < compptr.vSampFactor; offsetY++) {
         for (int dstBlkX = 0; dstBlkX < compptr.widthInBlocks; dstBlkX++) {
           // Calculate source block position with wraparound
@@ -1303,9 +1700,16 @@ void _doRoll(JpegDecompress srcinfo, JpegCompress dstinfo,
           if (dstBlkY >= compHeight) srcBlkY = dstBlkY;
           if (dstBlkX >= compWidth) srcBlkX = dstBlkX;
           final srcBuffer = srcinfo.mem!.accessVirtBarray!(
-              srcinfo, srcCoefArrays[ci], srcBlkY,
-              compptr.vSampFactor, false);
-          _copyBlockInto(srcBuffer[offsetY][srcBlkX], dstBuffer[offsetY][dstBlkX]);
+            srcinfo,
+            srcCoefArrays[ci],
+            srcBlkY,
+            compptr.vSampFactor,
+            false,
+          );
+          _copyBlockInto(
+            srcBuffer[offsetY][srcBlkX],
+            dstBuffer[offsetY][dstBlkX],
+          );
         }
       }
     }
@@ -1319,7 +1723,8 @@ void _doRoll(JpegDecompress srcinfo, JpegCompress dstinfo,
 void _trimRightEdge(JpegTransformInfo info, int fullWidth) {
   int xCropOffset = info.transform == JXformCode.roll ? 0 : info.xCropOffset;
   int mcuCols = info.outputWidth ~/ info.iMCUSampleWidth;
-  if (mcuCols > 0 && xCropOffset + mcuCols == fullWidth ~/ info.iMCUSampleWidth) {
+  if (mcuCols > 0 &&
+      xCropOffset + mcuCols == fullWidth ~/ info.iMCUSampleWidth) {
     info.outputWidth = mcuCols * info.iMCUSampleWidth;
   }
 }
@@ -1327,7 +1732,8 @@ void _trimRightEdge(JpegTransformInfo info, int fullWidth) {
 void _trimBottomEdge(JpegTransformInfo info, int fullHeight) {
   int yCropOffset = info.transform == JXformCode.roll ? 0 : info.yCropOffset;
   int mcuRows = info.outputHeight ~/ info.iMCUSampleHeight;
-  if (mcuRows > 0 && yCropOffset + mcuRows == fullHeight ~/ info.iMCUSampleHeight) {
+  if (mcuRows > 0 &&
+      yCropOffset + mcuRows == fullHeight ~/ info.iMCUSampleHeight) {
     info.outputHeight = mcuRows * info.iMCUSampleHeight;
   }
 }
@@ -1374,34 +1780,40 @@ bool jtransformParseCropSpec(JpegTransformInfo info, String specStr) {
     if (!_jtReadInteger(spec, idx, result)) return false;
     info.cropWidth = result[0];
     idx = result[1];
-    if (idx < spec.length && (spec[idx] == 0x66 || spec[idx] == 0x46)) { // 'f' or 'F'
+    if (idx < spec.length && (spec[idx] == 0x66 || spec[idx] == 0x46)) {
+      // 'f' or 'F'
       idx++;
       info.cropWidthSet = JCropCode.force;
-    } else if (idx < spec.length && (spec[idx] == 0x72 || spec[idx] == 0x52)) { // 'r' or 'R'
+    } else if (idx < spec.length && (spec[idx] == 0x72 || spec[idx] == 0x52)) {
+      // 'r' or 'R'
       idx++;
       info.cropWidthSet = JCropCode.reflect;
     } else {
       info.cropWidthSet = JCropCode.pos;
     }
   }
-  if (idx < spec.length && (spec[idx] == 0x78 || spec[idx] == 0x58)) { // 'x' or 'X'
+  if (idx < spec.length && (spec[idx] == 0x78 || spec[idx] == 0x58)) {
+    // 'x' or 'X'
     // fetch height
     idx++;
     List<int> result = [0, 0];
     if (!_jtReadInteger(spec, idx, result)) return false;
     info.cropHeight = result[0];
     idx = result[1];
-    if (idx < spec.length && (spec[idx] == 0x66 || spec[idx] == 0x46)) { // 'f' or 'F'
+    if (idx < spec.length && (spec[idx] == 0x66 || spec[idx] == 0x46)) {
+      // 'f' or 'F'
       idx++;
       info.cropHeightSet = JCropCode.force;
-    } else if (idx < spec.length && (spec[idx] == 0x72 || spec[idx] == 0x52)) { // 'r' or 'R'
+    } else if (idx < spec.length && (spec[idx] == 0x72 || spec[idx] == 0x52)) {
+      // 'r' or 'R'
       idx++;
       info.cropHeightSet = JCropCode.reflect;
     } else {
       info.cropHeightSet = JCropCode.pos;
     }
   }
-  if (idx < spec.length && (spec[idx] == 0x2B || spec[idx] == 0x2D)) { // '+' or '-'
+  if (idx < spec.length && (spec[idx] == 0x2B || spec[idx] == 0x2D)) {
+    // '+' or '-'
     // fetch xoffset
     info.cropXoffsetSet = (spec[idx] == 0x2D) ? JCropCode.neg : JCropCode.pos;
     idx++;
@@ -1410,7 +1822,8 @@ bool jtransformParseCropSpec(JpegTransformInfo info, String specStr) {
     info.cropXoffset = result[0];
     idx = result[1];
   }
-  if (idx < spec.length && (spec[idx] == 0x2B || spec[idx] == 0x2D)) { // '+' or '-'
+  if (idx < spec.length && (spec[idx] == 0x2B || spec[idx] == 0x2D)) {
+    // '+' or '-'
     // fetch yoffset
     info.cropYoffsetSet = (spec[idx] == 0x2D) ? JCropCode.neg : JCropCode.pos;
     idx++;
@@ -1432,7 +1845,10 @@ bool jtransformParseCropSpec(JpegTransformInfo info, String specStr) {
 /// Request any required workspace.
 /// Returns false right away if -perfect is given and transformation
 /// is not perfect.  Otherwise returns true.
-bool jtransformRequestWorkspace(JpegDecompress srcinfo, JpegTransformInfo info) {
+bool jtransformRequestWorkspace(
+  JpegDecompress srcinfo,
+  JpegTransformInfo info,
+) {
   bool needWorkspace, transposeIt;
   int xoffset, yoffset, dtemp;
   int widthInImcus, heightInImcus;
@@ -1462,8 +1878,13 @@ bool jtransformRequestWorkspace(JpegDecompress srcinfo, JpegTransformInfo info) 
 
   // Return right away if -perfect is given and transformation is not perfect
   if (info.perfect &&
-      !jtransformPerfectTransform(srcinfo.outputWidth, srcinfo.outputHeight,
-          mcuWidth, mcuHeight, info)) {
+      !jtransformPerfectTransform(
+        srcinfo.outputWidth,
+        srcinfo.outputHeight,
+        mcuWidth,
+        mcuHeight,
+        info,
+      )) {
     return false;
   }
 
@@ -1479,8 +1900,10 @@ bool jtransformRequestWorkspace(JpegDecompress srcinfo, JpegTransformInfo info) 
         info.iMCUSampleWidth = _srcInfoMinDctVScaledSize(srcinfo);
         info.iMCUSampleHeight = _srcInfoMinDctHScaledSize(srcinfo);
       } else {
-        info.iMCUSampleWidth = srcinfo.maxVSampFactor * _srcInfoMinDctVScaledSize(srcinfo);
-        info.iMCUSampleHeight = srcinfo.maxHSampFactor * _srcInfoMinDctHScaledSize(srcinfo);
+        info.iMCUSampleWidth =
+            srcinfo.maxVSampFactor * _srcInfoMinDctVScaledSize(srcinfo);
+        info.iMCUSampleHeight =
+            srcinfo.maxHSampFactor * _srcInfoMinDctHScaledSize(srcinfo);
       }
       break;
     default:
@@ -1490,8 +1913,10 @@ bool jtransformRequestWorkspace(JpegDecompress srcinfo, JpegTransformInfo info) 
         info.iMCUSampleWidth = _srcInfoMinDctHScaledSize(srcinfo);
         info.iMCUSampleHeight = _srcInfoMinDctVScaledSize(srcinfo);
       } else {
-        info.iMCUSampleWidth = srcinfo.maxHSampFactor * _srcInfoMinDctHScaledSize(srcinfo);
-        info.iMCUSampleHeight = srcinfo.maxVSampFactor * _srcInfoMinDctVScaledSize(srcinfo);
+        info.iMCUSampleWidth =
+            srcinfo.maxHSampFactor * _srcInfoMinDctHScaledSize(srcinfo);
+        info.iMCUSampleHeight =
+            srcinfo.maxVSampFactor * _srcInfoMinDctVScaledSize(srcinfo);
       }
       break;
   }
@@ -1592,11 +2017,13 @@ bool jtransformRequestWorkspace(JpegDecompress srcinfo, JpegTransformInfo info) 
         break;
       case JXformCode.wipe:
         info.dropWidth = jdivRoundUp(
-            info.cropWidth + (xoffset % info.iMCUSampleWidth),
-            info.iMCUSampleWidth);
+          info.cropWidth + (xoffset % info.iMCUSampleWidth),
+          info.iMCUSampleWidth,
+        );
         info.dropHeight = jdivRoundUp(
-            info.cropHeight + (yoffset % info.iMCUSampleHeight),
-            info.iMCUSampleHeight);
+          info.cropHeight + (yoffset % info.iMCUSampleHeight),
+          info.iMCUSampleHeight,
+        );
         break;
       default:
         if (info.cropWidthSet == JCropCode.force ||
@@ -1609,7 +2036,8 @@ bool jtransformRequestWorkspace(JpegDecompress srcinfo, JpegTransformInfo info) 
             info.cropHeight > info.outputHeight) {
           info.outputHeight = info.cropHeight;
         } else if (info.transform != JXformCode.roll) {
-          info.outputHeight = info.cropHeight + (yoffset % info.iMCUSampleHeight);
+          info.outputHeight =
+              info.cropHeight + (yoffset % info.iMCUSampleHeight);
         }
     }
     info.xCropOffset = xoffset ~/ info.iMCUSampleWidth;
@@ -1624,7 +2052,8 @@ bool jtransformRequestWorkspace(JpegDecompress srcinfo, JpegTransformInfo info) 
   transposeIt = false;
   switch (info.transform) {
     case JXformCode.none:
-      if (info.xCropOffset != 0 || info.yCropOffset != 0 ||
+      if (info.xCropOffset != 0 ||
+          info.yCropOffset != 0 ||
           info.outputWidth > srcinfo.outputWidth ||
           info.outputHeight > srcinfo.outputHeight) {
         needWorkspace = true;
@@ -1683,7 +2112,9 @@ bool jtransformRequestWorkspace(JpegDecompress srcinfo, JpegTransformInfo info) 
   // Allocate workspace if needed
   if (needWorkspace) {
     List<JvirtBarrayPtr> coefArrays = List<JvirtBarrayPtr>.generate(
-        info.numComponents, (_) => JvirtBarrayPtr());
+      info.numComponents,
+      (_) => JvirtBarrayPtr(),
+    );
     widthInImcus = jdivRoundUp(info.outputWidth, info.iMCUSampleWidth);
     heightInImcus = jdivRoundUp(info.outputHeight, info.iMCUSampleHeight);
     for (ci = 0; ci < info.numComponents; ci++) {
@@ -1701,8 +2132,13 @@ bool jtransformRequestWorkspace(JpegDecompress srcinfo, JpegTransformInfo info) 
       widthInBlocks = widthInImcus * hSampFactor;
       heightInBlocks = heightInImcus * vSampFactor;
       coefArrays[ci] = srcinfo.mem!.requestVirtBarray!(
-          srcinfo, jpoolImage, false,
-          widthInBlocks, heightInBlocks, vSampFactor);
+        srcinfo,
+        jpoolImage,
+        false,
+        widthInBlocks,
+        heightInBlocks,
+        vSampFactor,
+      );
     }
     info.workspaceCoefArrays = coefArrays;
   } else {
@@ -1743,8 +2179,7 @@ void _transposeCriticalParameters(JpegCompress dstinfo) {
       for (i = 0; i < dctSize; i++) {
         for (j = 0; j < i; j++) {
           int qtemp = qtblptr.quantval[i * dctSize + j];
-          qtblptr.quantval[i * dctSize + j] =
-              qtblptr.quantval[j * dctSize + i];
+          qtblptr.quantval[i * dctSize + j] = qtblptr.quantval[j * dctSize + i];
           qtblptr.quantval[j * dctSize + i] = qtemp;
         }
       }
@@ -1756,7 +2191,12 @@ void _transposeCriticalParameters(JpegCompress dstinfo) {
 // Adjust Exif parameters
 // ============================================================
 
-void _adjustExifParameters(List<int> data, int length, int newWidth, int newHeight) {
+void _adjustExifParameters(
+  List<int> data,
+  int length,
+  int newWidth,
+  int newHeight,
+) {
   bool isMotorola;
   int numberOfTags, tagnum;
   int firstoffset, offset;
@@ -1916,14 +2356,17 @@ void _adjustExifParameters(List<int> data, int length, int newWidth, int newHeig
 /// (either the ones allocated by jtransformRequestWorkspace, or the
 /// original source data arrays).
 List<JvirtBarrayPtr> jtransformAdjustParameters(
-    JpegDecompress srcinfo, JpegCompress dstinfo,
-    List<JvirtBarrayPtr> srcCoefArrays, JpegTransformInfo info) {
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  JpegTransformInfo info,
+) {
   // If force-to-grayscale is requested, adjust destination parameters
   if (info.forceGrayscale) {
     if (((dstinfo.jpegColorSpace == JColorSpace.yCbCr &&
-          dstinfo.numComponents == 3) ||
-         (dstinfo.jpegColorSpace == JColorSpace.grayscale &&
-          dstinfo.numComponents == 1)) &&
+                dstinfo.numComponents == 3) ||
+            (dstinfo.jpegColorSpace == JColorSpace.grayscale &&
+                dstinfo.numComponents == 1)) &&
         srcinfo.compInfo[0].hSampFactor == srcinfo.maxHSampFactor &&
         srcinfo.compInfo[0].vSampFactor == srcinfo.maxVSampFactor) {
       // We use jpegSetColorspace to make sure subsidiary settings get
@@ -1956,9 +2399,14 @@ List<JvirtBarrayPtr> jtransformAdjustParameters(
       break;
     case JXformCode.drop:
       if (info.dropWidth != 0 && info.dropHeight != 0) {
-        _adjustQuant(srcinfo, srcCoefArrays,
-                     info.dropPtr!, info.dropCoefArrays!,
-                     info.trim, dstinfo);
+        _adjustQuant(
+          srcinfo,
+          srcCoefArrays,
+          info.dropPtr!,
+          info.dropCoefArrays!,
+          info.trim,
+          dstinfo,
+        );
       }
       break;
     default:
@@ -1981,9 +2429,11 @@ List<JvirtBarrayPtr> jtransformAdjustParameters(
     if (dstinfo.jpegWidth != srcinfo.imageWidth ||
         dstinfo.jpegHeight != srcinfo.imageHeight) {
       _adjustExifParameters(
-          srcinfo.markerList!.data.sublist(6),
-          srcinfo.markerList!.dataLength - 6,
-          dstinfo.jpegWidth, dstinfo.jpegHeight);
+        srcinfo.markerList!.data.sublist(6),
+        srcinfo.markerList!.dataLength - 6,
+        dstinfo.jpegWidth,
+        dstinfo.jpegHeight,
+      );
     }
   }
 
@@ -2003,8 +2453,12 @@ List<JvirtBarrayPtr> jtransformAdjustParameters(
 /// This must be called *after* jpegWriteCoefficients, because it depends
 /// on jpegWriteCoefficients to have computed subsidiary values such as
 /// the per-component width and height fields in the destination object.
-void jtransformExecuteTransform(JpegDecompress srcinfo, JpegCompress dstinfo,
-    List<JvirtBarrayPtr> srcCoefArrays, JpegTransformInfo info) {
+void jtransformExecuteTransform(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  List<JvirtBarrayPtr> srcCoefArrays,
+  JpegTransformInfo info,
+) {
   List<JvirtBarrayPtr>? dstCoefArrays = info.workspaceCoefArrays;
 
   switch (info.transform) {
@@ -2013,85 +2467,179 @@ void jtransformExecuteTransform(JpegDecompress srcinfo, JpegCompress dstinfo,
           info.outputHeight > srcinfo.outputHeight) {
         if (info.outputWidth > srcinfo.outputWidth &&
             info.cropWidthSet == JCropCode.reflect) {
-          _doCropExtReflect(srcinfo, dstinfo, info, srcCoefArrays, dstCoefArrays!);
+          _doCropExtReflect(
+            srcinfo,
+            dstinfo,
+            info,
+            srcCoefArrays,
+            dstCoefArrays!,
+          );
         } else if (info.outputWidth > srcinfo.outputWidth &&
-                   info.cropWidthSet == JCropCode.force) {
+            info.cropWidthSet == JCropCode.force) {
           _doCropExtFlat(srcinfo, dstinfo, info, srcCoefArrays, dstCoefArrays!);
         } else {
           _doCropExtZero(srcinfo, dstinfo, info, srcCoefArrays, dstCoefArrays!);
         }
       } else if (info.xCropOffset != 0 || info.yCropOffset != 0) {
-        _doCrop(srcinfo, dstinfo, info.xCropOffset, info.yCropOffset,
-                srcCoefArrays, dstCoefArrays!);
+        _doCrop(
+          srcinfo,
+          dstinfo,
+          info.xCropOffset,
+          info.yCropOffset,
+          srcCoefArrays,
+          dstCoefArrays!,
+        );
       }
       break;
     case JXformCode.flipH:
       if (info.yCropOffset != 0 || info.slowHflip) {
-        _doFlipH(srcinfo, dstinfo, info.xCropOffset, info.yCropOffset,
-                 srcCoefArrays, dstCoefArrays!);
+        _doFlipH(
+          srcinfo,
+          dstinfo,
+          info.xCropOffset,
+          info.yCropOffset,
+          srcCoefArrays,
+          dstCoefArrays!,
+        );
       } else {
         _doFlipHNoCrop(srcinfo, dstinfo, info.xCropOffset, srcCoefArrays);
       }
       break;
     case JXformCode.flipV:
-      _doFlipV(srcinfo, dstinfo, info.xCropOffset, info.yCropOffset,
-               srcCoefArrays, dstCoefArrays!);
+      _doFlipV(
+        srcinfo,
+        dstinfo,
+        info.xCropOffset,
+        info.yCropOffset,
+        srcCoefArrays,
+        dstCoefArrays!,
+      );
       break;
     case JXformCode.transpose:
-      _doTranspose(srcinfo, dstinfo, info.xCropOffset, info.yCropOffset,
-                   srcCoefArrays, dstCoefArrays!);
+      _doTranspose(
+        srcinfo,
+        dstinfo,
+        info.xCropOffset,
+        info.yCropOffset,
+        srcCoefArrays,
+        dstCoefArrays!,
+      );
       break;
     case JXformCode.transverse:
-      _doTransverse(srcinfo, dstinfo, info.xCropOffset, info.yCropOffset,
-                    srcCoefArrays, dstCoefArrays!);
+      _doTransverse(
+        srcinfo,
+        dstinfo,
+        info.xCropOffset,
+        info.yCropOffset,
+        srcCoefArrays,
+        dstCoefArrays!,
+      );
       break;
     case JXformCode.rot90:
-      _doRot90(srcinfo, dstinfo, info.xCropOffset, info.yCropOffset,
-               srcCoefArrays, dstCoefArrays!);
+      _doRot90(
+        srcinfo,
+        dstinfo,
+        info.xCropOffset,
+        info.yCropOffset,
+        srcCoefArrays,
+        dstCoefArrays!,
+      );
       break;
     case JXformCode.rot180:
-      _doRot180(srcinfo, dstinfo, info.xCropOffset, info.yCropOffset,
-                srcCoefArrays, dstCoefArrays!);
+      _doRot180(
+        srcinfo,
+        dstinfo,
+        info.xCropOffset,
+        info.yCropOffset,
+        srcCoefArrays,
+        dstCoefArrays!,
+      );
       break;
     case JXformCode.rot270:
-      _doRot270(srcinfo, dstinfo, info.xCropOffset, info.yCropOffset,
-                srcCoefArrays, dstCoefArrays!);
+      _doRot270(
+        srcinfo,
+        dstinfo,
+        info.xCropOffset,
+        info.yCropOffset,
+        srcCoefArrays,
+        dstCoefArrays!,
+      );
       break;
     case JXformCode.wipe:
       if (info.cropWidthSet == JCropCode.reflect &&
           info.yCropOffset == 0 &&
-          info.dropHeight == jdivRoundUp(info.outputHeight, info.iMCUSampleHeight) &&
+          info.dropHeight ==
+              jdivRoundUp(info.outputHeight, info.iMCUSampleHeight) &&
           (info.xCropOffset == 0 ||
-           info.xCropOffset + info.dropWidth ==
-               jdivRoundUp(info.outputWidth, info.iMCUSampleWidth))) {
-        _doReflect(srcinfo, dstinfo, info.xCropOffset,
-                   srcCoefArrays, info.dropWidth, info.dropHeight);
+              info.xCropOffset + info.dropWidth ==
+                  jdivRoundUp(info.outputWidth, info.iMCUSampleWidth))) {
+        _doReflect(
+          srcinfo,
+          dstinfo,
+          info.xCropOffset,
+          srcCoefArrays,
+          info.dropWidth,
+          info.dropHeight,
+        );
       } else if (info.cropWidthSet == JCropCode.force) {
-        _doFlatten(srcinfo, dstinfo, info.xCropOffset, info.yCropOffset,
-                   srcCoefArrays, info.dropWidth, info.dropHeight);
+        _doFlatten(
+          srcinfo,
+          dstinfo,
+          info.xCropOffset,
+          info.yCropOffset,
+          srcCoefArrays,
+          info.dropWidth,
+          info.dropHeight,
+        );
       } else {
-        _doWipe(srcinfo, dstinfo, info.xCropOffset, info.yCropOffset,
-                srcCoefArrays, info.dropWidth, info.dropHeight);
+        _doWipe(
+          srcinfo,
+          dstinfo,
+          info.xCropOffset,
+          info.yCropOffset,
+          srcCoefArrays,
+          info.dropWidth,
+          info.dropHeight,
+        );
       }
       break;
     case JXformCode.drop:
       if (info.dropWidth != 0 && info.dropHeight != 0) {
-        _doDrop(srcinfo, dstinfo, info.xCropOffset, info.yCropOffset,
-                srcCoefArrays, info.dropPtr!, info.dropCoefArrays!,
-                info.dropWidth, info.dropHeight);
+        _doDrop(
+          srcinfo,
+          dstinfo,
+          info.xCropOffset,
+          info.yCropOffset,
+          srcCoefArrays,
+          info.dropPtr!,
+          info.dropCoefArrays!,
+          info.dropWidth,
+          info.dropHeight,
+        );
       }
       break;
     case JXformCode.roll:
-      _doRoll(srcinfo, dstinfo, info.xCropOffset, info.yCropOffset,
-              srcCoefArrays, dstCoefArrays!);
+      _doRoll(
+        srcinfo,
+        dstinfo,
+        info.xCropOffset,
+        info.yCropOffset,
+        srcCoefArrays,
+        dstCoefArrays!,
+      );
       break;
   }
 }
 
 /// Determine whether lossless transformation is perfectly possible
 /// for a specified image and transformation.
-bool jtransformPerfectTransform(int imageWidth, int imageHeight,
-    int mcuWidth, int mcuHeight, JpegTransformInfo info) {
+bool jtransformPerfectTransform(
+  int imageWidth,
+  int imageHeight,
+  int mcuWidth,
+  int mcuHeight,
+  JpegTransformInfo info,
+) {
   bool result = true;
 
   switch (info.transform) {
@@ -2146,8 +2694,11 @@ void jcopyMarkersSetup(JpegDecompress srcinfo, JCopyOption option) {
 /// Copy markers saved in the given source object to the destination object.
 /// This should be called just after jpegStartCompress() or
 /// jpegWriteCoefficients().
-void jcopyMarkersExecute(JpegDecompress srcinfo, JpegCompress dstinfo,
-    JCopyOption option) {
+void jcopyMarkersExecute(
+  JpegDecompress srcinfo,
+  JpegCompress dstinfo,
+  JCopyOption option,
+) {
   JpegSavedMarker? marker = srcinfo.markerList;
   while (marker != null) {
     if (option == JCopyOption.none) {
@@ -2200,7 +2751,12 @@ void jcopyMarkersExecute(JpegDecompress srcinfo, JpegCompress dstinfo,
 }
 
 /// Stub for jpeg_write_marker (implemented in jcmarker.dart's API).
-void jpegWriteMarker(JpegCompress cinfo, int marker, List<int> data, int dataLen) {
+void jpegWriteMarker(
+  JpegCompress cinfo,
+  int marker,
+  List<int> data,
+  int dataLen,
+) {
   // This is normally implemented as part of the JPEG library API.
   // See jcmarker.dart for the actual implementation.
   cinfo.marker!.writeMarkerHeader!(cinfo, marker, dataLen);

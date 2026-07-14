@@ -54,7 +54,9 @@ void main(List<String> args) {
       jpegDestroyDecompress(cinfo);
       ok++;
     } on JpegError catch (e) {
-      stderr.writeln('$outPath: JpegError ${e.message} after ${rows.length} rows');
+      stderr.writeln(
+        '$outPath: JpegError ${e.message} after ${rows.length} rows',
+      );
       failed++;
     }
     if (w == 0) {
@@ -63,7 +65,9 @@ void main(List<String> args) {
       continue;
     }
     final out = File(outPath).openSync(mode: FileMode.write);
-    out.writeStringSync(nc == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n');
+    out.writeStringSync(
+      nc == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n',
+    );
     if (maxval > 255) {
       final buf = Uint8List(w * nc * 2);
       for (final r in rows) {

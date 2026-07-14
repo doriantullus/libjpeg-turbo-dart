@@ -64,8 +64,9 @@ int runMain(List<String> args) {
     stderr.writeln('no ICC profile found');
     return 1;
   }
-  File(args[1]).writeAsBytesSync(
-      cinfo.iccProfileData!.sublist(0, cinfo.iccProfileDataLen));
+  File(
+    args[1],
+  ).writeAsBytesSync(cinfo.iccProfileData!.sublist(0, cinfo.iccProfileDataLen));
   stderr.writeln('extracted ${cinfo.iccProfileDataLen} bytes');
   return 0;
 }

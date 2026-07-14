@@ -99,7 +99,10 @@ bool jpegReadIccProfile(JpegDecompress cinfo) {
       if (numMarkers == 0) {
         numMarkers = marker.data[13];
       } else if (numMarkers != marker.data[13]) {
-        warnms(cinfo, JMessageCode.jwrnBogusIcc); // inconsistent num_markers fields
+        warnms(
+          cinfo,
+          JMessageCode.jwrnBogusIcc,
+        ); // inconsistent num_markers fields
         return false;
       }
       seqNo = marker.data[12];

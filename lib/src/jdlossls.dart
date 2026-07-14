@@ -40,8 +40,14 @@ import 'jcdiffct.dart' show JpegLosslessDecompressor;
 /// the rest use the 1-D horizontal predictor (1).
 ///
 /// The reconstructed sample is calculated modulo 2^16.
-void jpegUndifferenceFirstRow(JpegDecompress cinfo, int compIndex,
-    List<int> diffBuf, List<int> prevRow, List<int> undiffBuf, int width) {
+void jpegUndifferenceFirstRow(
+  JpegDecompress cinfo,
+  int compIndex,
+  List<int> diffBuf,
+  List<int> prevRow,
+  List<int> undiffBuf,
+  int width,
+) {
   final Int32List diff = diffBuf as Int32List;
   final Int32List undiff = undiffBuf as Int32List;
   final losslessd = cinfo.idct as JpegLosslessDecompressor;
@@ -84,8 +90,14 @@ void jpegUndifferenceFirstRow(JpegDecompress cinfo, int compIndex,
 
 /// Predictor 1 (Ra): 1-D undifferencer for second and subsequent rows.
 /// The first sample in the row uses the vertical predictor (Rb).
-void jpegUndifference1(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
-    List<int> prevRow, List<int> undiffBuf, int width) {
+void jpegUndifference1(
+  JpegDecompress cinfo,
+  int compIndex,
+  List<int> diffBuf,
+  List<int> prevRow,
+  List<int> undiffBuf,
+  int width,
+) {
   final Int32List diff = diffBuf as Int32List;
   final Int32List prev = prevRow as Int32List;
   final Int32List undiff = undiffBuf as Int32List;
@@ -102,8 +114,14 @@ void jpegUndifference1(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
 /// Note: prevRow and undiffBuf may alias the same storage (in an
 /// interleaved image with Vi=1), so Rb/Rc are buffered before writing the
 /// reconstructed sample.
-void jpegUndifference2(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
-    List<int> prevRow, List<int> undiffBuf, int width) {
+void jpegUndifference2(
+  JpegDecompress cinfo,
+  int compIndex,
+  List<int> diffBuf,
+  List<int> prevRow,
+  List<int> undiffBuf,
+  int width,
+) {
   final Int32List diff = diffBuf as Int32List;
   final Int32List prev = prevRow as Int32List;
   final Int32List undiff = undiffBuf as Int32List;
@@ -118,8 +136,14 @@ void jpegUndifference2(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
 }
 
 /// Predictor 3 (Rc).
-void jpegUndifference3(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
-    List<int> prevRow, List<int> undiffBuf, int width) {
+void jpegUndifference3(
+  JpegDecompress cinfo,
+  int compIndex,
+  List<int> diffBuf,
+  List<int> prevRow,
+  List<int> undiffBuf,
+  int width,
+) {
   final Int32List diff = diffBuf as Int32List;
   final Int32List prev = prevRow as Int32List;
   final Int32List undiff = undiffBuf as Int32List;
@@ -135,8 +159,14 @@ void jpegUndifference3(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
 }
 
 /// Predictor 4 (Ra + Rb - Rc).
-void jpegUndifference4(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
-    List<int> prevRow, List<int> undiffBuf, int width) {
+void jpegUndifference4(
+  JpegDecompress cinfo,
+  int compIndex,
+  List<int> diffBuf,
+  List<int> prevRow,
+  List<int> undiffBuf,
+  int width,
+) {
   final Int32List diff = diffBuf as Int32List;
   final Int32List prev = prevRow as Int32List;
   final Int32List undiff = undiffBuf as Int32List;
@@ -152,8 +182,14 @@ void jpegUndifference4(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
 }
 
 /// Predictor 5 (Ra + ((Rb - Rc) >> 1)).
-void jpegUndifference5(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
-    List<int> prevRow, List<int> undiffBuf, int width) {
+void jpegUndifference5(
+  JpegDecompress cinfo,
+  int compIndex,
+  List<int> diffBuf,
+  List<int> prevRow,
+  List<int> undiffBuf,
+  int width,
+) {
   final Int32List diff = diffBuf as Int32List;
   final Int32List prev = prevRow as Int32List;
   final Int32List undiff = undiffBuf as Int32List;
@@ -169,8 +205,14 @@ void jpegUndifference5(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
 }
 
 /// Predictor 6 (Rb + ((Ra - Rc) >> 1)).
-void jpegUndifference6(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
-    List<int> prevRow, List<int> undiffBuf, int width) {
+void jpegUndifference6(
+  JpegDecompress cinfo,
+  int compIndex,
+  List<int> diffBuf,
+  List<int> prevRow,
+  List<int> undiffBuf,
+  int width,
+) {
   final Int32List diff = diffBuf as Int32List;
   final Int32List prev = prevRow as Int32List;
   final Int32List undiff = undiffBuf as Int32List;
@@ -186,8 +228,14 @@ void jpegUndifference6(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
 }
 
 /// Predictor 7 ((Ra + Rb) >> 1).
-void jpegUndifference7(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
-    List<int> prevRow, List<int> undiffBuf, int width) {
+void jpegUndifference7(
+  JpegDecompress cinfo,
+  int compIndex,
+  List<int> diffBuf,
+  List<int> prevRow,
+  List<int> undiffBuf,
+  int width,
+) {
   final Int32List diff = diffBuf as Int32List;
   final Int32List prev = prevRow as Int32List;
   final Int32List undiff = undiffBuf as Int32List;
@@ -206,7 +254,11 @@ void jpegUndifference7(JpegDecompress cinfo, int compIndex, List<int> diffBuf,
 // ============================================================
 
 void _simpleUpscale(
-    JpegDecompress cinfo, List<int> diffBuf, JSampRow outputBuf, int width) {
+  JpegDecompress cinfo,
+  List<int> diffBuf,
+  JSampRow outputBuf,
+  int width,
+) {
   final Int32List diff = diffBuf as Int32List;
   final Uint16List out = outputBuf as Uint16List;
   final int al = cinfo.al;
@@ -216,7 +268,11 @@ void _simpleUpscale(
 }
 
 void _noscale(
-    JpegDecompress cinfo, List<int> diffBuf, JSampRow outputBuf, int width) {
+  JpegDecompress cinfo,
+  List<int> diffBuf,
+  JSampRow outputBuf,
+  int width,
+) {
   final Int32List diff = diffBuf as Int32List;
   final Uint16List out = outputBuf as Uint16List;
   for (var i = 0; i < width; i++) {
@@ -269,7 +325,6 @@ void startPassLossless(JpegDecompress cinfo) {
 
 /// Initialize the lossless decompressor.
 void jinitLosslessDecompressor(JpegDecompress cinfo) {
-
   // Lossless JPEG images can have 2 to 16 bits per sample.
   if (cinfo.dataPrecision > 16 || cinfo.dataPrecision < 2) {
     errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);

@@ -29,7 +29,9 @@ void main() {
     }
     final scanData = jpeg.sublist(sosStart, jpeg.length - 2);
     // ignore: avoid_print
-    print('Scan data (${scanData.length} bytes): ${scanData.map((b) => b.toRadixString(16).padLeft(2, '0')).join(' ')}');
+    print(
+      'Scan data (${scanData.length} bytes): ${scanData.map((b) => b.toRadixString(16).padLeft(2, '0')).join(' ')}',
+    );
 
     // Expected: DC code for 0 = "00" (2 bits), AC EOB = "1010" (4 bits)
     // Total = 6 bits = 0b001010, padded with 1s = 0b00101011 = 0x2B
@@ -46,15 +48,16 @@ void main() {
     // ignore: avoid_print
     print('Dest:   ${dst.sublist(0, 8)}');
     // ignore: avoid_print
-    print('Match: ${src.length == dst.length && src.asMap().entries.every((e) => (dst[e.key] - e.value).abs() <= 1)}');
+    print(
+      'Match: ${src.length == dst.length && src.asMap().entries.every((e) => (dst[e.key] - e.value).abs() <= 1)}',
+    );
   });
 
   test('encode decode 2x2 MCUs (16x16)', () {
     // 16x16 gradient gray image
     final src = Uint8List(16 * 16);
     for (int y = 0; y < 16; y++)
-      for (int x = 0; x < 16; x++)
-        src[y * 16 + x] = (x + y) & 0xFF;
+      for (int x = 0; x < 16; x++) src[y * 16 + x] = (x + y) & 0xFF;
 
     final tjc = TjInstance.init(TjInit.compress)!;
     tjc.set(TjParam.quality, 100);
@@ -73,7 +76,9 @@ void main() {
     }
     final scanData = jpeg.sublist(sosStart, jpeg.length - 2);
     // ignore: avoid_print
-    print('16x16 scan data (${scanData.length} bytes): ${scanData.map((b) => b.toRadixString(16).padLeft(2, '0')).join(' ')}');
+    print(
+      '16x16 scan data (${scanData.length} bytes): ${scanData.map((b) => b.toRadixString(16).padLeft(2, '0')).join(' ')}',
+    );
 
     // Decompress
     final tjd = TjInstance.init(TjInit.decompress)!;

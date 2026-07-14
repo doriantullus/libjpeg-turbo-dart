@@ -67,17 +67,21 @@ import 'jutils.dart';
 // ============================================================
 
 /// Pointer to routine to downsample a single component
-typedef Downsample1Ptr = void Function(
-    JpegCompress cinfo,
-    JpegComponentInfo compptr,
-    JSampArray inputData,
-    JSampArray outputData);
+typedef Downsample1Ptr =
+    void Function(
+      JpegCompress cinfo,
+      JpegComponentInfo compptr,
+      JSampArray inputData,
+      JSampArray outputData,
+    );
 
 /// Private downsampler state (mirrors my_downsampler)
 class _MyDownsampler extends JpegDownsampler {
   /// Downsampling method pointers, one per component
-  List<Downsample1Ptr?> methods =
-      List<Downsample1Ptr?>.filled(maxComponents, null);
+  List<Downsample1Ptr?> methods = List<Downsample1Ptr?>.filled(
+    maxComponents,
+    null,
+  );
 
   /// True for methods that use context rows (the smooth downsamplers).
   /// Those methods expect the row above the group at inputData[0] (the C
@@ -106,7 +110,11 @@ void startPassDownsample(JpegCompress cinfo) {
 /// Expand a component horizontally from width input_cols to width output_cols,
 /// by duplicating the rightmost samples.
 void expandRightEdge(
-    JSampArray imageData, int numRows, int inputCols, int outputCols) {
+  JSampArray imageData,
+  int numRows,
+  int inputCols,
+  int outputCols,
+) {
   final int numCols = outputCols - inputCols;
   if (numCols > 0) {
     for (int row = 0; row < numRows; row++) {
@@ -126,19 +134,26 @@ void expandRightEdge(
 /// Do downsampling for a whole row group (all components).
 ///
 /// In this version we simply downsample each component independently.
-void sepDownsample(JpegCompress cinfo, JSampImage inputBuf, int inRowIndex,
-    JSampImage outputBuf, int outRowGroupIndex) {
+void sepDownsample(
+  JpegCompress cinfo,
+  JSampImage inputBuf,
+  int inRowIndex,
+  JSampImage outputBuf,
+  int outRowGroupIndex,
+) {
   final _MyDownsampler downsample = _getDownsampler(cinfo);
 
   for (int ci = 0; ci < cinfo.numComponents; ci++) {
     final JpegComponentInfo compptr = cinfo.compInfo[ci];
     // Smooth methods expect the context row above at index 0 (C reads
     // input_data[-1]); plain methods expect the first group row at index 0.
-    final int start =
-        downsample.methodNeedsContext[ci] ? inRowIndex - 1 : inRowIndex;
+    final int start = downsample.methodNeedsContext[ci]
+        ? inRowIndex - 1
+        : inRowIndex;
     final JSampArray inPtr = inputBuf[ci].sublist(start);
-    final JSampArray outPtr =
-        outputBuf[ci].sublist(outRowGroupIndex * compptr.vSampFactor);
+    final JSampArray outPtr = outputBuf[ci].sublist(
+      outRowGroupIndex * compptr.vSampFactor,
+    );
     downsample.methods[ci]!(cinfo, compptr, inPtr, outPtr);
   }
 }
@@ -151,10 +166,15 @@ void sepDownsample(JpegCompress cinfo, JSampImage inputBuf, int inRowIndex,
 /// One row group is processed per call.
 /// This version handles arbitrary integral sampling ratios, without smoothing.
 /// Note that this version is not actually used for customary sampling ratios.
-void intDownsample(JpegCompress cinfo, JpegComponentInfo compptr,
-    JSampArray inputData, JSampArray outputData) {
-  final int dataUnit =
-      (cinfo.master != null && cinfo.master!.lossless) ? 1 : dctSize;
+void intDownsample(
+  JpegCompress cinfo,
+  JpegComponentInfo compptr,
+  JSampArray inputData,
+  JSampArray outputData,
+) {
+  final int dataUnit = (cinfo.master != null && cinfo.master!.lossless)
+      ? 1
+      : dctSize;
   final int outputCols = compptr.widthInBlocks * dataUnit;
   final int hExpand = cinfo.maxHSampFactor ~/ compptr.hSampFactor;
   final int vExpand = cinfo.maxVSampFactor ~/ compptr.vSampFactor;
@@ -164,8 +184,12 @@ void intDownsample(JpegCompress cinfo, JpegComponentInfo compptr,
   // Expand input data enough to let all the output samples be generated
   // by the standard loop.  Special-casing padded output would be more
   // efficient.
-  expandRightEdge(inputData, cinfo.maxVSampFactor, cinfo.imageWidth,
-      outputCols * hExpand);
+  expandRightEdge(
+    inputData,
+    cinfo.maxVSampFactor,
+    cinfo.imageWidth,
+    outputCols * hExpand,
+  );
 
   int inrow = 0;
   for (int outrow = 0; outrow < compptr.vSampFactor; outrow++) {
@@ -196,17 +220,32 @@ void intDownsample(JpegCompress cinfo, JpegComponentInfo compptr,
 /// Downsample components from a single plane.
 /// This version handles the special case of a full-size component,
 /// without smoothing.
-void fullsizeDownsample(JpegCompress cinfo, JpegComponentInfo compptr,
-    JSampArray inputData, JSampArray outputData) {
-  final int dataUnit =
-      (cinfo.master != null && cinfo.master!.lossless) ? 1 : dctSize;
+void fullsizeDownsample(
+  JpegCompress cinfo,
+  JpegComponentInfo compptr,
+  JSampArray inputData,
+  JSampArray outputData,
+) {
+  final int dataUnit = (cinfo.master != null && cinfo.master!.lossless)
+      ? 1
+      : dctSize;
 
   // Copy the data
-  jcopySampleRows(inputData, 0, outputData, 0, cinfo.maxVSampFactor,
-      cinfo.imageWidth);
+  jcopySampleRows(
+    inputData,
+    0,
+    outputData,
+    0,
+    cinfo.maxVSampFactor,
+    cinfo.imageWidth,
+  );
   // Edge-expand
-  expandRightEdge(outputData, cinfo.maxVSampFactor, cinfo.imageWidth,
-      compptr.widthInBlocks * dataUnit);
+  expandRightEdge(
+    outputData,
+    cinfo.maxVSampFactor,
+    cinfo.imageWidth,
+    compptr.widthInBlocks * dataUnit,
+  );
 }
 
 // ============================================================
@@ -222,17 +261,26 @@ void fullsizeDownsample(JpegCompress cinfo, JpegComponentInfo compptr,
 /// If we did that, we'd introduce a noticeable bias towards larger values.
 /// Instead, this code is arranged so that 0.5 will be rounded up or down at
 /// alternate pixel locations (a simple ordered dither pattern).
-void h2v1Downsample(JpegCompress cinfo, JpegComponentInfo compptr,
-    JSampArray inputData, JSampArray outputData) {
-  final int dataUnit =
-      (cinfo.master != null && cinfo.master!.lossless) ? 1 : dctSize;
+void h2v1Downsample(
+  JpegCompress cinfo,
+  JpegComponentInfo compptr,
+  JSampArray inputData,
+  JSampArray outputData,
+) {
+  final int dataUnit = (cinfo.master != null && cinfo.master!.lossless)
+      ? 1
+      : dctSize;
   final int outputCols = compptr.widthInBlocks * dataUnit;
 
   // Expand input data enough to let all the output samples be generated
   // by the standard loop.  Special-casing padded output would be more
   // efficient.
-  expandRightEdge(inputData, cinfo.maxVSampFactor, cinfo.imageWidth,
-      outputCols * 2);
+  expandRightEdge(
+    inputData,
+    cinfo.maxVSampFactor,
+    cinfo.imageWidth,
+    outputCols * 2,
+  );
 
   for (int outrow = 0; outrow < compptr.vSampFactor; outrow++) {
     final Uint16List outptr = outputData[outrow] as Uint16List;
@@ -254,17 +302,26 @@ void h2v1Downsample(JpegCompress cinfo, JpegComponentInfo compptr,
 /// Downsample components from a single plane.
 /// This version handles the standard case of 2:1 horizontal and 2:1 vertical,
 /// without smoothing.
-void h2v2Downsample(JpegCompress cinfo, JpegComponentInfo compptr,
-    JSampArray inputData, JSampArray outputData) {
-  final int dataUnit =
-      (cinfo.master != null && cinfo.master!.lossless) ? 1 : dctSize;
+void h2v2Downsample(
+  JpegCompress cinfo,
+  JpegComponentInfo compptr,
+  JSampArray inputData,
+  JSampArray outputData,
+) {
+  final int dataUnit = (cinfo.master != null && cinfo.master!.lossless)
+      ? 1
+      : dctSize;
   final int outputCols = compptr.widthInBlocks * dataUnit;
 
   // Expand input data enough to let all the output samples be generated
   // by the standard loop.  Special-casing padded output would be more
   // efficient.
-  expandRightEdge(inputData, cinfo.maxVSampFactor, cinfo.imageWidth,
-      outputCols * 2);
+  expandRightEdge(
+    inputData,
+    cinfo.maxVSampFactor,
+    cinfo.imageWidth,
+    outputCols * 2,
+  );
 
   int inrow = 0;
   for (int outrow = 0; outrow < compptr.vSampFactor; outrow++) {
@@ -275,8 +332,13 @@ void h2v2Downsample(JpegCompress cinfo, JpegComponentInfo compptr,
     int ip0 = 0;
     int ip1 = 0;
     for (int outcol = 0; outcol < outputCols; outcol++) {
-      outptr[outcol] = (inptr0[ip0] + inptr0[ip0 + 1] +
-          inptr1[ip1] + inptr1[ip1 + 1] + bias) >> 2;
+      outptr[outcol] =
+          (inptr0[ip0] +
+              inptr0[ip0 + 1] +
+              inptr1[ip1] +
+              inptr1[ip1 + 1] +
+              bias) >>
+          2;
       bias ^= 3; // 1=>2, 2=>1
       ip0 += 2;
       ip1 += 2;
@@ -298,17 +360,26 @@ void h2v2Downsample(JpegCompress cinfo, JpegComponentInfo compptr,
 /// and one extra row below. The first real data row is at index 1. This
 /// mirrors the C convention where `input_data[-1]` accesses the context row
 /// above.
-void h2v2SmoothDownsample(JpegCompress cinfo, JpegComponentInfo compptr,
-    JSampArray inputData, JSampArray outputData) {
-  final int dataUnit =
-      (cinfo.master != null && cinfo.master!.lossless) ? 1 : dctSize;
+void h2v2SmoothDownsample(
+  JpegCompress cinfo,
+  JpegComponentInfo compptr,
+  JSampArray inputData,
+  JSampArray outputData,
+) {
+  final int dataUnit = (cinfo.master != null && cinfo.master!.lossless)
+      ? 1
+      : dctSize;
   final int outputCols = compptr.widthInBlocks * dataUnit;
 
   // In the C code: expand_right_edge(input_data - 1, max_v_samp_factor + 2, ...)
   // Since inputData[0] is the context row above, we expand all
   // max_v_samp_factor + 2 rows starting from index 0.
-  expandRightEdge(inputData, cinfo.maxVSampFactor + 2,
-      cinfo.imageWidth, outputCols * 2);
+  expandRightEdge(
+    inputData,
+    cinfo.maxVSampFactor + 2,
+    cinfo.imageWidth,
+    outputCols * 2,
+  );
 
   // We don't bother to form the individual "smoothed" input component values;
   // we can directly compute the output which is the average of the four
@@ -322,7 +393,8 @@ void h2v2SmoothDownsample(JpegCompress cinfo, JpegComponentInfo compptr,
   // arithmetic, these factors are scaled by 2^16 = 65536.  Also recall that
   // SF = smoothing_factor / 1024.
 
-  final int memberscale = 16384 - cinfo.smoothingFactor * 80; // scaled (1-5*SF)/4
+  final int memberscale =
+      16384 - cinfo.smoothingFactor * 80; // scaled (1-5*SF)/4
   final int neighscale = cinfo.smoothingFactor * 16; // scaled SF/4
 
   // inputData[0] is the context row above; real data starts at index 1.
@@ -337,8 +409,15 @@ void h2v2SmoothDownsample(JpegCompress cinfo, JpegComponentInfo compptr,
 
     // Special case for first column: pretend column -1 is same as column 0
     int membersum = inptr0[0] + inptr0[1] + inptr1[0] + inptr1[1];
-    int neighsum = abovePtr[0] + abovePtr[1] + belowPtr[0] + belowPtr[1] +
-        inptr0[0] + inptr0[2] + inptr1[0] + inptr1[2];
+    int neighsum =
+        abovePtr[0] +
+        abovePtr[1] +
+        belowPtr[0] +
+        belowPtr[1] +
+        inptr0[0] +
+        inptr0[2] +
+        inptr1[0] +
+        inptr1[2];
     neighsum += neighsum;
     neighsum += abovePtr[0] + abovePtr[2] + belowPtr[0] + belowPtr[2];
     membersum = membersum * memberscale + neighsum * neighscale;
@@ -353,14 +432,23 @@ void h2v2SmoothDownsample(JpegCompress cinfo, JpegComponentInfo compptr,
       // sum of components directly mapped to this output element
       membersum = inptr0[ip0] + inptr0[ip0 + 1] + inptr1[ip1] + inptr1[ip1 + 1];
       // sum of edge-neighbor components
-      neighsum = abovePtr[iap] + abovePtr[iap + 1] + belowPtr[ibp] +
+      neighsum =
+          abovePtr[iap] +
+          abovePtr[iap + 1] +
+          belowPtr[ibp] +
           belowPtr[ibp + 1] +
-          inptr0[ip0 - 1] + inptr0[ip0 + 2] + inptr1[ip1 - 1] + inptr1[ip1 + 2];
+          inptr0[ip0 - 1] +
+          inptr0[ip0 + 2] +
+          inptr1[ip1 - 1] +
+          inptr1[ip1 + 2];
       // The edge-neighbors count twice as much as corner-neighbors
       neighsum += neighsum;
       // Add in the corner-neighbors
-      neighsum += abovePtr[iap - 1] + abovePtr[iap + 2] +
-          belowPtr[ibp - 1] + belowPtr[ibp + 2];
+      neighsum +=
+          abovePtr[iap - 1] +
+          abovePtr[iap + 2] +
+          belowPtr[ibp - 1] +
+          belowPtr[ibp + 2];
       // form final output scaled up by 2^16
       membersum = membersum * memberscale + neighsum * neighscale;
       // round, descale and output it
@@ -373,12 +461,21 @@ void h2v2SmoothDownsample(JpegCompress cinfo, JpegComponentInfo compptr,
 
     // Special case for last column
     membersum = inptr0[ip0] + inptr0[ip0 + 1] + inptr1[ip1] + inptr1[ip1 + 1];
-    neighsum = abovePtr[iap] + abovePtr[iap + 1] + belowPtr[ibp] +
+    neighsum =
+        abovePtr[iap] +
+        abovePtr[iap + 1] +
+        belowPtr[ibp] +
         belowPtr[ibp + 1] +
-        inptr0[ip0 - 1] + inptr0[ip0 + 1] + inptr1[ip1 - 1] + inptr1[ip1 + 1];
+        inptr0[ip0 - 1] +
+        inptr0[ip0 + 1] +
+        inptr1[ip1 - 1] +
+        inptr1[ip1 + 1];
     neighsum += neighsum;
-    neighsum += abovePtr[iap - 1] + abovePtr[iap + 1] +
-        belowPtr[ibp - 1] + belowPtr[ibp + 1];
+    neighsum +=
+        abovePtr[iap - 1] +
+        abovePtr[iap + 1] +
+        belowPtr[ibp - 1] +
+        belowPtr[ibp + 1];
     membersum = membersum * memberscale + neighsum * neighscale;
     outptr[op] = ((membersum + 32768) >> 16);
 
@@ -397,17 +494,26 @@ void h2v2SmoothDownsample(JpegCompress cinfo, JpegComponentInfo compptr,
 /// NOTE: When [JpegDownsampler.needContextRows] is true, the caller (prep
 /// controller) must provide inputData with one extra row above (at index 0)
 /// and one extra row below. The first real data row is at index 1.
-void fullsizeSmoothDownsample(JpegCompress cinfo, JpegComponentInfo compptr,
-    JSampArray inputData, JSampArray outputData) {
-  final int dataUnit =
-      (cinfo.master != null && cinfo.master!.lossless) ? 1 : dctSize;
+void fullsizeSmoothDownsample(
+  JpegCompress cinfo,
+  JpegComponentInfo compptr,
+  JSampArray inputData,
+  JSampArray outputData,
+) {
+  final int dataUnit = (cinfo.master != null && cinfo.master!.lossless)
+      ? 1
+      : dctSize;
   final int outputCols = compptr.widthInBlocks * dataUnit;
 
   // In the C code: expand_right_edge(input_data - 1, max_v_samp_factor + 2, ...)
   // Since inputData[0] is the context row above, we expand all
   // max_v_samp_factor + 2 rows starting from index 0.
-  expandRightEdge(inputData, cinfo.maxVSampFactor + 2,
-      cinfo.imageWidth, outputCols);
+  expandRightEdge(
+    inputData,
+    cinfo.maxVSampFactor + 2,
+    cinfo.imageWidth,
+    outputCols,
+  );
 
   // Each of the eight neighbor components contributes a fraction SF to the
   // smoothed component, while the main component contributes (1-8*SF).  In
@@ -502,11 +608,11 @@ void jinitDownsampler(JpegCompress cinfo) {
         downsample.methods[ci] = fullsizeDownsample;
       }
     } else if (compptr.hSampFactor * 2 == cinfo.maxHSampFactor &&
-               compptr.vSampFactor == cinfo.maxVSampFactor) {
+        compptr.vSampFactor == cinfo.maxVSampFactor) {
       smoothok = false;
       downsample.methods[ci] = h2v1Downsample;
     } else if (compptr.hSampFactor * 2 == cinfo.maxHSampFactor &&
-               compptr.vSampFactor * 2 == cinfo.maxVSampFactor) {
+        compptr.vSampFactor * 2 == cinfo.maxVSampFactor) {
       if (cinfo.smoothingFactor != 0 && inputSmoothingSupported) {
         downsample.methods[ci] = h2v2SmoothDownsample;
         downsample.methodNeedsContext[ci] = true;
@@ -515,7 +621,7 @@ void jinitDownsampler(JpegCompress cinfo) {
         downsample.methods[ci] = h2v2Downsample;
       }
     } else if ((cinfo.maxHSampFactor % compptr.hSampFactor) == 0 &&
-               (cinfo.maxVSampFactor % compptr.vSampFactor) == 0) {
+        (cinfo.maxVSampFactor % compptr.vSampFactor) == 0) {
       smoothok = false;
       downsample.methods[ci] = intDownsample;
     } else {

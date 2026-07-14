@@ -19,7 +19,8 @@
 import 'dart:typed_data';
 
 import 'jpeglib.dart' hide JpegErrorMgr;
-import 'jerror.dart' show JpegErrorMgr, JMessageCode, errexit, errexit1, errexit2;
+import 'jerror.dart'
+    show JpegErrorMgr, JMessageCode, errexit, errexit1, errexit2;
 import 'jmorecfg.dart';
 import 'jcparam.dart' show jpegSetDefaults, jpegSetColorspace;
 import 'jmemmgr.dart' show jpegAllocQuantTable;
@@ -35,7 +36,9 @@ import 'jcmarker.dart' show jinitMarkerWriter;
 ///
 /// The number of passed virtual arrays must match cinfo.numComponents.
 void jpegWriteCoefficients(
-    JpegCompress cinfo, List<JvirtBarrayPtr?> coefArrays) {
+  JpegCompress cinfo,
+  List<JvirtBarrayPtr?> coefArrays,
+) {
   if (cinfo.master != null && cinfo.master!.lossless) {
     errexit(cinfo, JMessageCode.jerrNotimpl);
   }
@@ -112,8 +115,12 @@ void jpegCopyCriticalParameters(JpegDecompress srcinfo, JpegCompress dstinfo) {
   // Note we assume jpeg_set_colorspace has allocated the dest compInfo array.
   dstinfo.numComponents = srcinfo.numComponents;
   if (dstinfo.numComponents < 1 || dstinfo.numComponents > maxComponents) {
-    errexit2(dstinfo, JMessageCode.jerrComponentCount, dstinfo.numComponents,
-        maxComponents);
+    errexit2(
+      dstinfo,
+      JMessageCode.jerrComponentCount,
+      dstinfo.numComponents,
+      maxComponents,
+    );
   }
   for (int ci = 0; ci < dstinfo.numComponents; ci++) {
     final incomp = srcinfo.compInfo[ci];
@@ -160,7 +167,9 @@ void jpegCopyCriticalParameters(JpegDecompress srcinfo, JpegCompress dstinfo) {
 /// Master selection of compression modules for transcoding.
 /// This substitutes for jcinit.dart's initialization of the full compressor.
 void _transencodeMasterSelection(
-    JpegCompress cinfo, List<JvirtBarrayPtr?> coefArrays) {
+  JpegCompress cinfo,
+  List<JvirtBarrayPtr?> coefArrays,
+) {
   // Although we don't actually use input_components for transcoding,
   // jcmaster's initial_setup will complain if input_components is 0.
   cinfo.inputComponents = 1;
@@ -220,12 +229,16 @@ class _TransCoefController extends JpegCCoefController {
   /// Workspace for constructing dummy blocks at right/bottom edges
   /// (pre-zeroed; only the DC entry is rewritten per use).
   final List<JBlock> dummyBuffer = List<JBlock>.generate(
-      cMaxBlocksInMcu, (_) => Int16List(dctSize2));
+    cMaxBlocksInMcu,
+    (_) => Int16List(dctSize2),
+  );
 
   /// Persistent one-block rows handed to encode_mcu; row i's element 0 is
   /// set to the block for slot i of the current MCU.  Reused across MCUs.
   final List<JBlockRow> mcuRows = List<JBlockRow>.generate(
-      cMaxBlocksInMcu, (_) => List<JBlock>.filled(1, const []));
+    cMaxBlocksInMcu,
+    (_) => List<JBlock>.filled(1, const []),
+  );
 }
 
 void _startImcuRow(JpegCompress cinfo) {
@@ -277,20 +290,25 @@ bool _compressOutput(JpegCompress cinfo, JSampImage? inputBuf) {
   for (int ci = 0; ci < cinfo.compsInScan; ci++) {
     final compptr = cinfo.curCompInfo[ci];
     buffer[ci] = cinfo.mem!.accessVirtBarray!(
-        cinfo,
-        coef.wholeImage[compptr.componentIndex]!,
-        coef.imcuRowNum * compptr.vSampFactor,
-        compptr.vSampFactor,
-        false);
+      cinfo,
+      coef.wholeImage[compptr.componentIndex]!,
+      coef.imcuRowNum * compptr.vSampFactor,
+      compptr.vSampFactor,
+      false,
+    );
   }
 
   // Loop to process one whole iMCU row
-  for (int yoffset = coef.mcuVertOffset;
-      yoffset < coef.mcuRowsPerImcuRow;
-      yoffset++) {
-    for (int mcuColNum = coef.mcuCtr;
-        mcuColNum < cinfo.mcusPerRow;
-        mcuColNum++) {
+  for (
+    int yoffset = coef.mcuVertOffset;
+    yoffset < coef.mcuRowsPerImcuRow;
+    yoffset++
+  ) {
+    for (
+      int mcuColNum = coef.mcuCtr;
+      mcuColNum < cinfo.mcusPerRow;
+      mcuColNum++
+    ) {
       // Construct list of pointers to DCT blocks belonging to this MCU
       int blkn = 0; // index of current DCT block within MCU
       for (int ci = 0; ci < cinfo.compsInScan; ci++) {
@@ -349,7 +367,9 @@ bool _compressOutput(JpegCompress cinfo, JSampImage? inputBuf) {
 /// coefficient: width_in_blocks wide and height_in_blocks high,
 /// with unitheight at least v_samp_factor.
 void _transencodeCoefController(
-    JpegCompress cinfo, List<JvirtBarrayPtr?> coefArrays) {
+  JpegCompress cinfo,
+  List<JvirtBarrayPtr?> coefArrays,
+) {
   final coef = _TransCoefController();
   cinfo.coef = coef;
   coef.startPass = _startPassCoef;

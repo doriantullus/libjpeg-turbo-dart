@@ -11,8 +11,7 @@ void main() {
   // 16x16 gradient gray image
   final src = Uint8List(16 * 16);
   for (int y = 0; y < 16; y++)
-    for (int x = 0; x < 16; x++)
-      src[y * 16 + x] = (x + y) & 0xFF;
+    for (int x = 0; x < 16; x++) src[y * 16 + x] = (x + y) & 0xFF;
 
   final tjc = TjInstance.init(TjInit.compress)!;
   tjc.set(TjParam.quality, 100);

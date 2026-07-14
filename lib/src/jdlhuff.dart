@@ -52,12 +52,16 @@ class LhuffEntropyDecoder {
   final BitreadPermState bitstate = BitreadPermState();
 
   /// Derived tables (image lifespan).
-  final List<DDerivedTbl?> derivedTbls =
-      List<DDerivedTbl?>.filled(numHuffTbls, null);
+  final List<DDerivedTbl?> derivedTbls = List<DDerivedTbl?>.filled(
+    numHuffTbls,
+    null,
+  );
 
   /// Derived tables to be used for each data unit within an MCU.
-  final List<DDerivedTbl?> curTbls =
-      List<DDerivedTbl?>.filled(dMaxBlocksInMcu, null);
+  final List<DDerivedTbl?> curTbls = List<DDerivedTbl?>.filled(
+    dMaxBlocksInMcu,
+    null,
+  );
 
   /// Output difference row/column positions for each group of data units
   /// within an MCU (the row index and column offset into diff_buf[ci]).
@@ -66,15 +70,19 @@ class LhuffEntropyDecoder {
 
   /// Per-pointer resolved target rows for the current decode_mcus call
   /// (each is diffBuf[ci][rowIdx], an Int32List).
-  final List<Int32List?> outputRows =
-      List<Int32List?>.filled(dMaxBlocksInMcu, null);
+  final List<Int32List?> outputRows = List<Int32List?>.filled(
+    dMaxBlocksInMcu,
+    null,
+  );
 
   /// Number of output pointers in use for the current MCU.
   int numOutputPtrs = 0;
 
   /// Output pointer positioning info.
-  final List<LhdOutputPtrInfo> outputPtrInfo =
-      List<LhdOutputPtrInfo>.generate(dMaxBlocksInMcu, (_) => LhdOutputPtrInfo());
+  final List<LhdOutputPtrInfo> outputPtrInfo = List<LhdOutputPtrInfo>.generate(
+    dMaxBlocksInMcu,
+    (_) => LhdOutputPtrInfo(),
+  );
 
   /// Index of the proper output pointer for each data unit within an MCU.
   final Int32List outputPtrIndex = Int32List(dMaxBlocksInMcu);
@@ -99,14 +107,19 @@ void startPassLhuffDecoder(JpegDecompress cinfo) {
     final compptr = cinfo.curCompInfo[ci];
     final dctbl = compptr.dcTblNo;
     // Make sure requested tables are present.
-    if (dctbl < 0 || dctbl >= numHuffTbls ||
+    if (dctbl < 0 ||
+        dctbl >= numHuffTbls ||
         cinfo.dcHuffTblPtrs[dctbl] == null) {
       throw JpegError('No Huffman table $dctbl', JMessageCode.jerrNoHuffTable);
     }
     // Compute derived values for Huffman tables.
     final htbl = cinfo.dcHuffTblPtrs[dctbl]!;
-    entropy.derivedTbls[dctbl] =
-        jpegMakeDDerivedTbl(true, htbl, lossless: true, dtbl: entropy.derivedTbls[dctbl]);
+    entropy.derivedTbls[dctbl] = jpegMakeDDerivedTbl(
+      true,
+      htbl,
+      lossless: true,
+      dtbl: entropy.derivedTbls[dctbl],
+    );
   }
 
   // Precalculate decoding info for each sample in an MCU of this scan.
@@ -152,7 +165,9 @@ bool processRestartLhuff(JpegDecompress cinfo) {
 
   // Advance past the RSTn marker.
   if (cinfo.marker!.readRestartMarker == null ||
-      !(cinfo.marker!.readRestartMarker as bool Function(JpegDecompress))(cinfo)) {
+      !(cinfo.marker!.readRestartMarker as bool Function(JpegDecompress))(
+        cinfo,
+      )) {
     return false;
   }
 
@@ -173,7 +188,9 @@ bool processRestartLhuff(JpegDecompress cinfo) {
 /// permanent state (the state object and fill callback are reused across
 /// calls; C keeps this on the stack).
 BitreadWorkingState _loadBitState(
-    JpegDecompress cinfo, LhuffEntropyDecoder entropy) {
+  JpegDecompress cinfo,
+  LhuffEntropyDecoder entropy,
+) {
   final state = entropy.workState;
   state.getBuffer = entropy.bitstate.getBuffer;
   state.bitsLeft = entropy.bitstate.bitsLeft;
@@ -202,8 +219,13 @@ BitreadWorkingState _loadBitState(
 /// [getBuffer]/[bitsLeft] are the local register values, which hold the
 /// latest bit positions (the state object is only updated by
 /// jpegFillBitBuffer).
-void _saveBitState(JpegDecompress cinfo, LhuffEntropyDecoder entropy,
-    BitreadWorkingState state, int getBuffer, int bitsLeft) {
+void _saveBitState(
+  JpegDecompress cinfo,
+  LhuffEntropyDecoder entropy,
+  BitreadWorkingState state,
+  int getBuffer,
+  int bitsLeft,
+) {
   entropy.bitstate.getBuffer = getBuffer;
   entropy.bitstate.bitsLeft = bitsLeft;
   entropy.insufficientData = state.insufficientData;
@@ -299,8 +321,8 @@ int decodeMcus(
           }
         }
         if (!slow) {
-          final e =
-              dctbl.lookup[(getBuffer >> (bitsLeft - huffLookahead)) & lookMask];
+          final e = dctbl
+              .lookup[(getBuffer >> (bitsLeft - huffLookahead)) & lookMask];
           nb = e >> huffLookahead;
           if (nb <= huffLookahead) {
             bitsLeft -= nb;

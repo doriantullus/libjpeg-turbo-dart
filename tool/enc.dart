@@ -33,7 +33,10 @@ Pnm readPnm(String path) {
     // skip whitespace and comments
     while (true) {
       while (pos < d.length &&
-          (d[pos] == 0x20 || d[pos] == 0x09 || d[pos] == 0x0A || d[pos] == 0x0D)) {
+          (d[pos] == 0x20 ||
+              d[pos] == 0x09 ||
+              d[pos] == 0x0A ||
+              d[pos] == 0x0D)) {
         pos++;
       }
       if (pos < d.length && d[pos] == 0x23) {
@@ -46,7 +49,10 @@ Pnm readPnm(String path) {
     }
     final start = pos;
     while (pos < d.length &&
-        d[pos] != 0x20 && d[pos] != 0x09 && d[pos] != 0x0A && d[pos] != 0x0D) {
+        d[pos] != 0x20 &&
+        d[pos] != 0x09 &&
+        d[pos] != 0x0A &&
+        d[pos] != 0x0D) {
       pos++;
     }
     return String.fromCharCodes(d.sublist(start, pos));
@@ -89,7 +95,7 @@ class _ScriptReader {
   /// text_getc: next char, comments ('#' to newline) read as newline.
   int textGetc() {
     int ch = getc();
-    if (ch == 0x23 /* # */) {
+    if (ch == 0x23 /* # */ ) {
       do {
         ch = getc();
       } while (ch != 0x0A && ch != eof);
@@ -98,8 +104,12 @@ class _ScriptReader {
   }
 
   static bool _isSpace(int ch) =>
-      ch == 0x20 || ch == 0x09 || ch == 0x0A || ch == 0x0D ||
-      ch == 0x0B || ch == 0x0C;
+      ch == 0x20 ||
+      ch == 0x09 ||
+      ch == 0x0A ||
+      ch == 0x0D ||
+      ch == 0x0B ||
+      ch == 0x0C;
   static bool _isDigit(int ch) => ch >= 0x30 && ch <= 0x39;
 
   /// read_text_integer: skip leading whitespace, read an unsigned decimal
@@ -142,7 +152,7 @@ class _ScriptReader {
     if (_isDigit(ch)) {
       pos--; // ungetc
       ch = 0x20;
-    } else if (ch != eof && ch != 0x3B /* ; */ && ch != 0x3A /* : */) {
+    } else if (ch != eof && ch != 0x3B /* ; */ && ch != 0x3A /* : */ ) {
       ch = 0x20;
     }
     termchar[0] = ch;
@@ -185,19 +195,16 @@ bool readScanScript(JpegCompress cinfo, String path) {
       ncomps++;
     }
     scan.compsInScan = ncomps;
-    if (termchar[0] == 0x3A /* : */) {
-      if ((val = r.readScanInteger(termchar)) == null ||
-          termchar[0] != 0x20) {
+    if (termchar[0] == 0x3A /* : */ ) {
+      if ((val = r.readScanInteger(termchar)) == null || termchar[0] != 0x20) {
         return bogus();
       }
       scan.ss = val!;
-      if ((val = r.readScanInteger(termchar)) == null ||
-          termchar[0] != 0x20) {
+      if ((val = r.readScanInteger(termchar)) == null || termchar[0] != 0x20) {
         return bogus();
       }
       scan.se = val!;
-      if ((val = r.readScanInteger(termchar)) == null ||
-          termchar[0] != 0x20) {
+      if ((val = r.readScanInteger(termchar)) == null || termchar[0] != 0x20) {
         return bogus();
       }
       scan.ah = val!;
@@ -314,8 +321,7 @@ void main(List<String> args) {
   cinfo.imageWidth = pnm.width;
   cinfo.imageHeight = pnm.height;
   cinfo.inputComponents = pnm.ncomp;
-  cinfo.inColorSpace =
-      pnm.ncomp == 3 ? JColorSpace.rgb : JColorSpace.grayscale;
+  cinfo.inColorSpace = pnm.ncomp == 3 ? JColorSpace.rgb : JColorSpace.grayscale;
   cinfo.dataPrecision = precision;
 
   jpegSetDefaults(cinfo);
@@ -352,8 +358,10 @@ void main(List<String> args) {
   int row = 0;
   while (cinfo.nextScanline < cinfo.imageHeight) {
     final r = List<int>.generate(
-        w * nc, (i) => pnm.samples[row * w * nc + i],
-        growable: false);
+      w * nc,
+      (i) => pnm.samples[row * w * nc + i],
+      growable: false,
+    );
     jpegWriteScanlines(cinfo, [r], 1);
     row++;
   }

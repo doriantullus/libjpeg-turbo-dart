@@ -27,7 +27,7 @@ class _MapReader {
   /// Read next char, skipping over any comments.
   int pbmGetc() {
     int ch = getc();
-    if (ch == 0x23 /* # */) {
+    if (ch == 0x23 /* # */ ) {
       do {
         ch = getc();
       } while (ch != 0x0A && ch != -1);
@@ -73,12 +73,14 @@ void _addMapEntry(JpegDecompress cinfo, int r, int g, int b) {
 
 /// Set cinfo.colormap/actualNumberOfColors from a PPM file (djpeg -map).
 void readColorMap(JpegDecompress cinfo, Uint8List mapBytes) {
-  cinfo.colormap =
-      List.generate(3, (_) => List<int>.filled(cinfo.maxSample + 1, 0));
+  cinfo.colormap = List.generate(
+    3,
+    (_) => List<int>.filled(cinfo.maxSample + 1, 0),
+  );
   cinfo.actualNumberOfColors = 0;
 
   final f = _MapReader(mapBytes);
-  if (f.getc() != 0x50 /* P */) {
+  if (f.getc() != 0x50 /* P */ ) {
     throw const FormatException('bad colormap file (PPM only)');
   }
   final c = f.getc(); // format discriminator
@@ -93,11 +95,11 @@ void readColorMap(JpegDecompress cinfo, Uint8List mapBytes) {
   for (int row = 0; row < h; row++) {
     for (int col = 0; col < w; col++) {
       int r, g, b;
-      if (c == 0x33 /* 3 */) {
+      if (c == 0x33 /* 3 */ ) {
         r = f.readPbmInteger(maxval);
         g = f.readPbmInteger(maxval);
         b = f.readPbmInteger(maxval);
-      } else if (c == 0x36 /* 6 */) {
+      } else if (c == 0x36 /* 6 */ ) {
         r = f.getc();
         g = f.getc();
         b = f.getc();
@@ -136,7 +138,8 @@ void main(List<String> args) {
   }
   final w = cinfo.outputWidth, h = cinfo.outputHeight;
   stderr.writeln(
-      'quantized: ${w}x$h outputComponents=${cinfo.outputComponents} actualColors=${cinfo.actualNumberOfColors}');
+    'quantized: ${w}x$h outputComponents=${cinfo.outputComponents} actualColors=${cinfo.actualNumberOfColors}',
+  );
   final ncomp = cinfo.outColorComponents; // colormap rows
   final maxval = (1 << cinfo.dataPrecision) - 1;
   final pixels = List<int>.filled(w * h * ncomp, 0);
@@ -156,7 +159,8 @@ void main(List<String> args) {
   // Match djpeg's PNM output: quantized output is demapped through the
   // colormap and written as 2-byte big-endian samples when maxval > 255.
   out.writeStringSync(
-      ncomp == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n');
+    ncomp == 3 ? 'P6\n$w $h\n$maxval\n' : 'P5\n$w $h\n$maxval\n',
+  );
   if (maxval > 255) {
     final buf = Uint8List(pixels.length * 2);
     for (int i = 0; i < pixels.length; i++) {

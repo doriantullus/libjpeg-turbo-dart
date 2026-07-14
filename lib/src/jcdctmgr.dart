@@ -33,14 +33,18 @@ import 'jfdct_float.dart';
 
 typedef _ForwardDctMethodPtr = void Function(List<int> data);
 typedef _ForwardDctFloatMethodPtr = void Function(List<double> data);
-typedef _ConvsampMethodPtr = void Function(
-    JSampArray sampleData, int startCol, List<int> workspace);
-typedef _QuantizeMethodPtr = void Function(
-    List<int> coefBlock, List<int> divisors, List<int> workspace);
-typedef _FloatConvsampMethodPtr = void Function(
-    JSampArray sampleData, int startCol, List<double> workspace);
-typedef _FloatQuantizeMethodPtr = void Function(
-    List<int> coefBlock, List<double> divisors, List<double> workspace);
+typedef _ConvsampMethodPtr =
+    void Function(JSampArray sampleData, int startCol, List<int> workspace);
+typedef _QuantizeMethodPtr =
+    void Function(List<int> coefBlock, List<int> divisors, List<int> workspace);
+typedef _FloatConvsampMethodPtr =
+    void Function(JSampArray sampleData, int startCol, List<double> workspace);
+typedef _FloatQuantizeMethodPtr =
+    void Function(
+      List<int> coefBlock,
+      List<double> divisors,
+      List<double> workspace,
+    );
 
 // ============================================================
 // Private subobject for this module
@@ -64,8 +68,10 @@ class _MyFdctController extends JpegForwardDct {
   _ForwardDctFloatMethodPtr? floatDct;
   _FloatConvsampMethodPtr? floatConvsamp;
   _FloatQuantizeMethodPtr? floatQuantize;
-  List<List<double>?> floatDivisors =
-      List<List<double>?>.filled(numQuantTbls, null);
+  List<List<double>?> floatDivisors = List<List<double>?>.filled(
+    numQuantTbls,
+    null,
+  );
   List<double>? floatWorkspace;
 }
 
@@ -169,7 +175,11 @@ void _convsamp(JSampArray sampleData, int startCol, List<int> workspace) {
 /// center is threaded as a parameter (captured once in a closure by
 /// jinitForwardDct) so the hot loop reads only locals.
 void _convsampN(
-    JSampArray sampleData, int startCol, List<int> workspace, int center) {
+  JSampArray sampleData,
+  int startCol,
+  List<int> workspace,
+  int center,
+) {
   final Int32List ws = workspace as Int32List;
   int wp = 0; // workspace pointer
   for (int elemr = 0; elemr < dctSize; elemr++) {
@@ -184,8 +194,7 @@ void _convsampN(
 // quantize — quantize/descale the coefficients
 // ============================================================
 
-void _quantize(List<int> coefBlock, List<int> divisors,
-    List<int> workspace) {
+void _quantize(List<int> coefBlock, List<int> divisors, List<int> workspace) {
   // Int64List divisors: the reciprocal entries reach 2^32 (32-bit DCTELEM
   // variant of compute_reciprocal), which does not fit a signed 32-bit lane.
   final Int16List out = coefBlock as Int16List;
@@ -219,8 +228,7 @@ void _quantize(List<int> coefBlock, List<int> divisors,
 /// (jcdctmgr.c:449-483): force the dividend positive, add qval >> 1 for
 /// rounding, and DIVIDE_BY with the a < b fast-zero test (FAST_DIVIDE is
 /// off by default).
-void _quantize12(List<int> coefBlock, List<int> divisors,
-    List<int> workspace) {
+void _quantize12(List<int> coefBlock, List<int> divisors, List<int> workspace) {
   final Int16List out = coefBlock as Int16List;
   final Int64List div = divisors as Int64List;
   final Int32List ws = workspace as Int32List;
@@ -253,8 +261,11 @@ void _quantize12(List<int> coefBlock, List<int> divisors,
 // Float versions
 // ============================================================
 
-void _convsampFloat(JSampArray sampleData, int startCol,
-    List<double> workspace) {
+void _convsampFloat(
+  JSampArray sampleData,
+  int startCol,
+  List<double> workspace,
+) {
   int wp = 0;
   for (int elemr = 0; elemr < dctSize; elemr++) {
     final elemptr = sampleData[elemr];
@@ -265,8 +276,12 @@ void _convsampFloat(JSampArray sampleData, int startCol,
 }
 
 /// Runtime-center variant of [_convsampFloat] (see [_convsampN]).
-void _convsampFloatN(JSampArray sampleData, int startCol,
-    List<double> workspace, int center) {
+void _convsampFloatN(
+  JSampArray sampleData,
+  int startCol,
+  List<double> workspace,
+  int center,
+) {
   int wp = 0;
   for (int elemr = 0; elemr < dctSize; elemr++) {
     final elemptr = sampleData[elemr];
@@ -276,8 +291,11 @@ void _convsampFloatN(JSampArray sampleData, int startCol,
   }
 }
 
-void _quantizeFloat(List<int> coefBlock, List<double> divisors,
-    List<double> workspace) {
+void _quantizeFloat(
+  List<int> coefBlock,
+  List<double> divisors,
+  List<double> workspace,
+) {
   for (int i = 0; i < dctSize2; i++) {
     double temp = workspace[i] * divisors[i];
     // Round to nearest integer
@@ -291,9 +309,15 @@ void _quantizeFloat(List<int> coefBlock, List<double> divisors,
 
 /// Perform forward DCT on one or more blocks of a component.
 /// This version is used for integer DCT implementations.
-void _forwardDct(JpegCompress cinfo, JpegComponentInfo compptr,
-    JSampArray sampleData, JBlockRow coefBlocks,
-    int startRow, int startCol, int numBlocks) {
+void _forwardDct(
+  JpegCompress cinfo,
+  JpegComponentInfo compptr,
+  JSampArray sampleData,
+  JBlockRow coefBlocks,
+  int startRow,
+  int startCol,
+  int numBlocks,
+) {
   final fdct = _getFdct(cinfo);
   final divisors = fdct.divisors[compptr.quantTblNo]!;
   final workspace = fdct.workspace!;
@@ -324,9 +348,15 @@ void _forwardDct(JpegCompress cinfo, JpegComponentInfo compptr,
 
 /// Perform forward DCT on one or more blocks of a component.
 /// This version is used for floating-point DCT implementations.
-void _forwardDctFloat(JpegCompress cinfo, JpegComponentInfo compptr,
-    JSampArray sampleData, JBlockRow coefBlocks,
-    int startRow, int startCol, int numBlocks) {
+void _forwardDctFloat(
+  JpegCompress cinfo,
+  JpegComponentInfo compptr,
+  JSampArray sampleData,
+  JBlockRow coefBlocks,
+  int startRow,
+  int startCol,
+  int numBlocks,
+) {
   final fdct = _getFdct(cinfo);
   final divisors = fdct.floatDivisors[compptr.quantTblNo]!;
   final workspace = fdct.floatWorkspace!;
@@ -364,7 +394,8 @@ void _startPassFdctmgr(JpegCompress cinfo) {
     final compptr = cinfo.compInfo[ci];
     int qtblno = compptr.quantTblNo;
     // Make sure specified quantization table is present
-    if (qtblno < 0 || qtblno >= numQuantTbls ||
+    if (qtblno < 0 ||
+        qtblno >= numQuantTbls ||
         cinfo.quantTblPtrs[qtblno] == null) {
       errexit1(cinfo, JMessageCode.jerrNoQuantTable, qtblno);
     }
@@ -408,14 +439,70 @@ void _startPassFdctmgr(JpegCompress cinfo) {
         // We apply a further scale factor of 8.
         const int constBits = 14;
         const List<int> aanscales = [
-          16384, 22725, 21407, 19266, 16384, 12873, 8867, 4520,
-          22725, 31521, 29692, 26722, 22725, 17855, 12299, 6270,
-          21407, 29692, 27969, 25172, 21407, 16819, 11585, 5906,
-          19266, 26722, 25172, 22654, 19266, 15137, 10426, 5315,
-          16384, 22725, 21407, 19266, 16384, 12873, 8867, 4520,
-          12873, 17855, 16819, 15137, 12873, 10114, 6967, 3552,
-          8867, 12299, 11585, 10426, 8867, 6967, 4799, 2446,
-          4520, 6270, 5906, 5315, 4520, 3552, 2446, 1247
+          16384,
+          22725,
+          21407,
+          19266,
+          16384,
+          12873,
+          8867,
+          4520,
+          22725,
+          31521,
+          29692,
+          26722,
+          22725,
+          17855,
+          12299,
+          6270,
+          21407,
+          29692,
+          27969,
+          25172,
+          21407,
+          16819,
+          11585,
+          5906,
+          19266,
+          26722,
+          25172,
+          22654,
+          19266,
+          15137,
+          10426,
+          5315,
+          16384,
+          22725,
+          21407,
+          19266,
+          16384,
+          12873,
+          8867,
+          4520,
+          12873,
+          17855,
+          16819,
+          15137,
+          12873,
+          10114,
+          6967,
+          3552,
+          8867,
+          12299,
+          11585,
+          10426,
+          8867,
+          6967,
+          4799,
+          2446,
+          4520,
+          6270,
+          5906,
+          5315,
+          4520,
+          3552,
+          2446,
+          1247,
         ];
         if (fdct.divisors[qtblno] == null) {
           fdct.divisors[qtblno] = Int64List(dctSize2 * 4);
@@ -425,8 +512,7 @@ void _startPassFdctmgr(JpegCompress cinfo) {
           for (int i = 0; i < dctSize2; i++) {
             int scaled = (qtbl.quantval[i] * aanscales[i]);
             // DESCALE(scaled, CONST_BITS - 3)
-            int descaled = (scaled + (1 << (constBits - 4))) >>
-                (constBits - 3);
+            int descaled = (scaled + (1 << (constBits - 4))) >> (constBits - 3);
             _computeReciprocal(descaled, dtbl, i);
           }
           if (fdct.quantize != _quantize) {
@@ -456,8 +542,14 @@ void _startPassFdctmgr(JpegCompress cinfo) {
         // What's actually stored is 1/divisor so that the inner loop can
         // use a multiplication rather than a division.
         const List<double> aanscalefactor = [
-          1.0, 1.387039845, 1.306562965, 1.175875602,
-          1.0, 0.785694958, 0.541196100, 0.275899379
+          1.0,
+          1.387039845,
+          1.306562965,
+          1.175875602,
+          1.0,
+          0.785694958,
+          0.541196100,
+          0.275899379,
         ];
         if (fdct.floatDivisors[qtblno] == null) {
           fdct.floatDivisors[qtblno] = List<double>.filled(dctSize2, 0.0);
@@ -466,9 +558,12 @@ void _startPassFdctmgr(JpegCompress cinfo) {
         int i = 0;
         for (int row = 0; row < dctSize; row++) {
           for (int col = 0; col < dctSize; col++) {
-            fdtbl[i] = 1.0 /
-                ((qtbl.quantval[i] * aanscalefactor[row] *
-                    aanscalefactor[col] * 8.0));
+            fdtbl[i] =
+                1.0 /
+                ((qtbl.quantval[i] *
+                    aanscalefactor[row] *
+                    aanscalefactor[col] *
+                    8.0));
             i++;
           }
         }

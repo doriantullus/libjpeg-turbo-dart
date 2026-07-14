@@ -53,10 +53,10 @@ const int _constBits = 8;
 // Pre-calculated constants for CONST_BITS == 8
 // ============================================================
 
-const int _fix1_082392200 = 277;   // FIX(1.082392200)
-const int _fix1_414213562 = 362;   // FIX(1.414213562)
-const int _fix1_847759065 = 473;   // FIX(1.847759065)
-const int _fix2_613125930 = 669;   // FIX(2.613125930)
+const int _fix1_082392200 = 277; // FIX(1.082392200)
+const int _fix1_414213562 = 362; // FIX(1.414213562)
+const int _fix1_847759065 = 473; // FIX(1.847759065)
+const int _fix2_613125930 = 669; // FIX(2.613125930)
 
 /// Multiply a DCTELEM variable by a constant, and immediately descale.
 /// We omit the addition in a descaling shift (inaccurate rounding).
@@ -85,8 +85,12 @@ int _dequantize(int coef, int quantval, int shift) {
 /// [quantTable] is the dequantization table (List<int> of length 64).
 /// [outputBuf] is the output sample array (List<List<int>>).
 /// [outputCol] is the starting column offset in the output array.
-void jpegIdctIfast(List<int> coefBlock, List<int> quantTable,
-    List<List<int>> outputBuf, int outputCol) {
+void jpegIdctIfast(
+  List<int> coefBlock,
+  List<int> quantTable,
+  List<List<int>> outputBuf,
+  int outputCol,
+) {
   // Hoist the per-invocation precision context into locals: the
   // module-level values are mutable globals and per-sample reads of
   // them cost measurably (see jidct_islow for the const-specialized
@@ -124,8 +128,10 @@ void jpegIdctIfast(List<int> coefBlock, List<int> quantTable,
         coefBlock[ctr + dctSize * 7] == 0) {
       /* AC terms all zero */
       int dcval = _dequantize(
-          coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0],
-          dqShift);
+        coefBlock[ctr + dctSize * 0],
+        quantTable[ctr + dctSize * 0],
+        dqShift,
+      );
 
       workspace[ctr + dctSize * 0] = dcval;
       workspace[ctr + dctSize * 1] = dcval;
@@ -140,42 +146,74 @@ void jpegIdctIfast(List<int> coefBlock, List<int> quantTable,
 
     /* Even part */
 
-    tmp0 = _dequantize(coefBlock[ctr + dctSize * 0], quantTable[ctr + dctSize * 0], dqShift);
-    tmp1 = _dequantize(coefBlock[ctr + dctSize * 2], quantTable[ctr + dctSize * 2], dqShift);
-    tmp2 = _dequantize(coefBlock[ctr + dctSize * 4], quantTable[ctr + dctSize * 4], dqShift);
-    tmp3 = _dequantize(coefBlock[ctr + dctSize * 6], quantTable[ctr + dctSize * 6], dqShift);
+    tmp0 = _dequantize(
+      coefBlock[ctr + dctSize * 0],
+      quantTable[ctr + dctSize * 0],
+      dqShift,
+    );
+    tmp1 = _dequantize(
+      coefBlock[ctr + dctSize * 2],
+      quantTable[ctr + dctSize * 2],
+      dqShift,
+    );
+    tmp2 = _dequantize(
+      coefBlock[ctr + dctSize * 4],
+      quantTable[ctr + dctSize * 4],
+      dqShift,
+    );
+    tmp3 = _dequantize(
+      coefBlock[ctr + dctSize * 6],
+      quantTable[ctr + dctSize * 6],
+      dqShift,
+    );
 
-    tmp10 = tmp0 + tmp2;  /* phase 3 */
+    tmp10 = tmp0 + tmp2; /* phase 3 */
     tmp11 = tmp0 - tmp2;
 
-    tmp13 = tmp1 + tmp3;  /* phases 5-3 */
-    tmp12 = _multiply(tmp1 - tmp3, _fix1_414213562) - tmp13;  /* 2*c4 */
+    tmp13 = tmp1 + tmp3; /* phases 5-3 */
+    tmp12 = _multiply(tmp1 - tmp3, _fix1_414213562) - tmp13; /* 2*c4 */
 
-    tmp0 = tmp10 + tmp13;  /* phase 2 */
+    tmp0 = tmp10 + tmp13; /* phase 2 */
     tmp3 = tmp10 - tmp13;
     tmp1 = tmp11 + tmp12;
     tmp2 = tmp11 - tmp12;
 
     /* Odd part */
 
-    tmp4 = _dequantize(coefBlock[ctr + dctSize * 1], quantTable[ctr + dctSize * 1], dqShift);
-    tmp5 = _dequantize(coefBlock[ctr + dctSize * 3], quantTable[ctr + dctSize * 3], dqShift);
-    tmp6 = _dequantize(coefBlock[ctr + dctSize * 5], quantTable[ctr + dctSize * 5], dqShift);
-    tmp7 = _dequantize(coefBlock[ctr + dctSize * 7], quantTable[ctr + dctSize * 7], dqShift);
+    tmp4 = _dequantize(
+      coefBlock[ctr + dctSize * 1],
+      quantTable[ctr + dctSize * 1],
+      dqShift,
+    );
+    tmp5 = _dequantize(
+      coefBlock[ctr + dctSize * 3],
+      quantTable[ctr + dctSize * 3],
+      dqShift,
+    );
+    tmp6 = _dequantize(
+      coefBlock[ctr + dctSize * 5],
+      quantTable[ctr + dctSize * 5],
+      dqShift,
+    );
+    tmp7 = _dequantize(
+      coefBlock[ctr + dctSize * 7],
+      quantTable[ctr + dctSize * 7],
+      dqShift,
+    );
 
-    z13 = tmp6 + tmp5;  /* phase 6 */
+    z13 = tmp6 + tmp5; /* phase 6 */
     z10 = tmp6 - tmp5;
     z11 = tmp4 + tmp7;
     z12 = tmp4 - tmp7;
 
-    tmp7 = z11 + z13;  /* phase 5 */
-    tmp11 = _multiply(z11 - z13, _fix1_414213562);  /* 2*c4 */
+    tmp7 = z11 + z13; /* phase 5 */
+    tmp11 = _multiply(z11 - z13, _fix1_414213562); /* 2*c4 */
 
-    z5 = _multiply(z10 + z12, _fix1_847759065);     /* 2*c2 */
-    tmp10 = _multiply(z12, _fix1_082392200) - z5;  /* 2*(c2-c6) */
-    tmp12 = _multiply(z10, -_fix2_613125930) + z5;  /* -2*(c2+c6) */
+    z5 = _multiply(z10 + z12, _fix1_847759065); /* 2*c2 */
+    tmp10 = _multiply(z12, _fix1_082392200) - z5; /* 2*(c2-c6) */
+    tmp12 = _multiply(z10, -_fix2_613125930) + z5; /* -2*(c2+c6) */
 
-    tmp6 = tmp12 - tmp7;  /* phase 2 */
+    tmp6 = tmp12 - tmp7; /* phase 2 */
     tmp5 = tmp11 - tmp6;
     tmp4 = tmp10 + tmp5;
 
@@ -207,8 +245,11 @@ void jpegIdctIfast(List<int> coefBlock, List<int> quantTable,
         workspace[wsBase + 6] == 0 &&
         workspace[wsBase + 7] == 0) {
       /* AC terms all zero */
-      int dcval = rangeLimitP(rl, rmask, 
-          _idescale(workspace[wsBase + 0], pass1Bits + 3));
+      int dcval = rangeLimitP(
+        rl,
+        rmask,
+        _idescale(workspace[wsBase + 0], pass1Bits + 3),
+      );
 
       outptr[outputCol + 0] = dcval;
       outptr[outputCol + 1] = dcval;
@@ -227,8 +268,12 @@ void jpegIdctIfast(List<int> coefBlock, List<int> quantTable,
     tmp11 = workspace[wsBase + 0] - workspace[wsBase + 4];
 
     tmp13 = workspace[wsBase + 2] + workspace[wsBase + 6];
-    tmp12 = _multiply(
-        workspace[wsBase + 2] - workspace[wsBase + 6], _fix1_414213562) - tmp13;
+    tmp12 =
+        _multiply(
+          workspace[wsBase + 2] - workspace[wsBase + 6],
+          _fix1_414213562,
+        ) -
+        tmp13;
 
     tmp0 = tmp10 + tmp13;
     tmp3 = tmp10 - tmp13;
@@ -242,36 +287,61 @@ void jpegIdctIfast(List<int> coefBlock, List<int> quantTable,
     z11 = workspace[wsBase + 1] + workspace[wsBase + 7];
     z12 = workspace[wsBase + 1] - workspace[wsBase + 7];
 
-    tmp7 = z11 + z13;  /* phase 5 */
-    tmp11 = _multiply(z11 - z13, _fix1_414213562);  /* 2*c4 */
+    tmp7 = z11 + z13; /* phase 5 */
+    tmp11 = _multiply(z11 - z13, _fix1_414213562); /* 2*c4 */
 
-    z5 = _multiply(z10 + z12, _fix1_847759065);     /* 2*c2 */
-    tmp10 = _multiply(z12, _fix1_082392200) - z5;  /* 2*(c2-c6) */
-    tmp12 = _multiply(z10, -_fix2_613125930) + z5;  /* -2*(c2+c6) */
+    z5 = _multiply(z10 + z12, _fix1_847759065); /* 2*c2 */
+    tmp10 = _multiply(z12, _fix1_082392200) - z5; /* 2*(c2-c6) */
+    tmp12 = _multiply(z10, -_fix2_613125930) + z5; /* -2*(c2+c6) */
 
-    tmp6 = tmp12 - tmp7;  /* phase 2 */
+    tmp6 = tmp12 - tmp7; /* phase 2 */
     tmp5 = tmp11 - tmp6;
     tmp4 = tmp10 + tmp5;
 
     /* Final output stage: scale down by a factor of 8 and range-limit */
 
-    outptr[outputCol + 0] = rangeLimitP(rl, rmask, 
-        _idescale(tmp0 + tmp7, pass1Bits + 3));
-    outptr[outputCol + 7] = rangeLimitP(rl, rmask, 
-        _idescale(tmp0 - tmp7, pass1Bits + 3));
-    outptr[outputCol + 1] = rangeLimitP(rl, rmask, 
-        _idescale(tmp1 + tmp6, pass1Bits + 3));
-    outptr[outputCol + 6] = rangeLimitP(rl, rmask, 
-        _idescale(tmp1 - tmp6, pass1Bits + 3));
-    outptr[outputCol + 2] = rangeLimitP(rl, rmask, 
-        _idescale(tmp2 + tmp5, pass1Bits + 3));
-    outptr[outputCol + 5] = rangeLimitP(rl, rmask, 
-        _idescale(tmp2 - tmp5, pass1Bits + 3));
-    outptr[outputCol + 4] = rangeLimitP(rl, rmask, 
-        _idescale(tmp3 + tmp4, pass1Bits + 3));
-    outptr[outputCol + 3] = rangeLimitP(rl, rmask, 
-        _idescale(tmp3 - tmp4, pass1Bits + 3));
+    outptr[outputCol + 0] = rangeLimitP(
+      rl,
+      rmask,
+      _idescale(tmp0 + tmp7, pass1Bits + 3),
+    );
+    outptr[outputCol + 7] = rangeLimitP(
+      rl,
+      rmask,
+      _idescale(tmp0 - tmp7, pass1Bits + 3),
+    );
+    outptr[outputCol + 1] = rangeLimitP(
+      rl,
+      rmask,
+      _idescale(tmp1 + tmp6, pass1Bits + 3),
+    );
+    outptr[outputCol + 6] = rangeLimitP(
+      rl,
+      rmask,
+      _idescale(tmp1 - tmp6, pass1Bits + 3),
+    );
+    outptr[outputCol + 2] = rangeLimitP(
+      rl,
+      rmask,
+      _idescale(tmp2 + tmp5, pass1Bits + 3),
+    );
+    outptr[outputCol + 5] = rangeLimitP(
+      rl,
+      rmask,
+      _idescale(tmp2 - tmp5, pass1Bits + 3),
+    );
+    outptr[outputCol + 4] = rangeLimitP(
+      rl,
+      rmask,
+      _idescale(tmp3 + tmp4, pass1Bits + 3),
+    );
+    outptr[outputCol + 3] = rangeLimitP(
+      rl,
+      rmask,
+      _idescale(tmp3 - tmp4, pass1Bits + 3),
+    );
   }
 }
+
 // Module-level IDCT work arrays (see notes at each use site).
 final Int32List _workspace1 = Int32List(dctSize2);

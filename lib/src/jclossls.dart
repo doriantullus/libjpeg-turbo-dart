@@ -36,8 +36,14 @@ JpegLosslessCompressor _getLossless(JpegCompress cinfo) =>
 
 /// Predictor 1 (Ra): 1-D differencer for second and subsequent rows.
 /// The first sample in the row uses the vertical predictor (Rb).
-void jpegDifference1(JpegCompress cinfo, int ci, JSampRow inputBuf,
-    JSampRow prevRow, List<int> diffBuf, int width) {
+void jpegDifference1(
+  JpegCompress cinfo,
+  int ci,
+  JSampRow inputBuf,
+  JSampRow prevRow,
+  List<int> diffBuf,
+  int width,
+) {
   final losslessc = _getLossless(cinfo);
 
   var samp = inputBuf[0];
@@ -57,8 +63,14 @@ void jpegDifference1(JpegCompress cinfo, int ci, JSampRow inputBuf,
 }
 
 /// Predictor 2 (Rb).
-void jpegDifference2(JpegCompress cinfo, int ci, JSampRow inputBuf,
-    JSampRow prevRow, List<int> diffBuf, int width) {
+void jpegDifference2(
+  JpegCompress cinfo,
+  int ci,
+  JSampRow inputBuf,
+  JSampRow prevRow,
+  List<int> diffBuf,
+  int width,
+) {
   final losslessc = _getLossless(cinfo);
 
   var rb = prevRow[0];
@@ -78,8 +90,14 @@ void jpegDifference2(JpegCompress cinfo, int ci, JSampRow inputBuf,
 }
 
 /// Predictor 3 (Rc).
-void jpegDifference3(JpegCompress cinfo, int ci, JSampRow inputBuf,
-    JSampRow prevRow, List<int> diffBuf, int width) {
+void jpegDifference3(
+  JpegCompress cinfo,
+  int ci,
+  JSampRow inputBuf,
+  JSampRow prevRow,
+  List<int> diffBuf,
+  int width,
+) {
   final losslessc = _getLossless(cinfo);
 
   var rb = prevRow[0];
@@ -100,8 +118,14 @@ void jpegDifference3(JpegCompress cinfo, int ci, JSampRow inputBuf,
 }
 
 /// Predictor 4 (Ra + Rb - Rc).
-void jpegDifference4(JpegCompress cinfo, int ci, JSampRow inputBuf,
-    JSampRow prevRow, List<int> diffBuf, int width) {
+void jpegDifference4(
+  JpegCompress cinfo,
+  int ci,
+  JSampRow inputBuf,
+  JSampRow prevRow,
+  List<int> diffBuf,
+  int width,
+) {
   final losslessc = _getLossless(cinfo);
 
   var rb = prevRow[0];
@@ -123,8 +147,14 @@ void jpegDifference4(JpegCompress cinfo, int ci, JSampRow inputBuf,
 }
 
 /// Predictor 5 (Ra + ((Rb - Rc) >> 1)).
-void jpegDifference5(JpegCompress cinfo, int ci, JSampRow inputBuf,
-    JSampRow prevRow, List<int> diffBuf, int width) {
+void jpegDifference5(
+  JpegCompress cinfo,
+  int ci,
+  JSampRow inputBuf,
+  JSampRow prevRow,
+  List<int> diffBuf,
+  int width,
+) {
   final losslessc = _getLossless(cinfo);
 
   var rb = prevRow[0];
@@ -146,8 +176,14 @@ void jpegDifference5(JpegCompress cinfo, int ci, JSampRow inputBuf,
 }
 
 /// Predictor 6 (Rb + ((Ra - Rc) >> 1)).
-void jpegDifference6(JpegCompress cinfo, int ci, JSampRow inputBuf,
-    JSampRow prevRow, List<int> diffBuf, int width) {
+void jpegDifference6(
+  JpegCompress cinfo,
+  int ci,
+  JSampRow inputBuf,
+  JSampRow prevRow,
+  List<int> diffBuf,
+  int width,
+) {
   final losslessc = _getLossless(cinfo);
 
   var rb = prevRow[0];
@@ -169,8 +205,14 @@ void jpegDifference6(JpegCompress cinfo, int ci, JSampRow inputBuf,
 }
 
 /// Predictor 7 ((Ra + Rb) >> 1).
-void jpegDifference7(JpegCompress cinfo, int ci, JSampRow inputBuf,
-    JSampRow prevRow, List<int> diffBuf, int width) {
+void jpegDifference7(
+  JpegCompress cinfo,
+  int ci,
+  JSampRow inputBuf,
+  JSampRow prevRow,
+  List<int> diffBuf,
+  int width,
+) {
   final losslessc = _getLossless(cinfo);
 
   var rb = prevRow[0];
@@ -194,8 +236,14 @@ void jpegDifference7(JpegCompress cinfo, int ci, JSampRow inputBuf,
 /// sample in the row is differenced using the special predictor constant
 /// x = 2^(P-Pt-1).  The rest of the samples are differenced using the
 /// 1-D horizontal predictor (1).
-void jpegDifferenceFirstRow(JpegCompress cinfo, int ci, JSampRow inputBuf,
-    JSampRow prevRow, List<int> diffBuf, int width) {
+void jpegDifferenceFirstRow(
+  JpegCompress cinfo,
+  int ci,
+  JSampRow inputBuf,
+  JSampRow prevRow,
+  List<int> diffBuf,
+  int width,
+) {
   final losslessc = _getLossless(cinfo);
   var restart = false;
 
@@ -255,8 +303,7 @@ void _resetPredictor(JpegCompress cinfo, int ci) {
   final losslessc = _getLossless(cinfo);
 
   // Initialize restart counter.
-  losslessc.restartRowsToGo[ci] =
-      cinfo.restartInterval ~/ cinfo.mcusPerRow;
+  losslessc.restartRowsToGo[ci] = cinfo.restartInterval ~/ cinfo.mcusPerRow;
 
   // Set difference function to first row function.
   losslessc.predictDifference[ci] = jpegDifferenceFirstRow;
@@ -267,14 +314,22 @@ void _resetPredictor(JpegCompress cinfo, int ci) {
 // ============================================================
 
 void _simpleDownscale(
-    JpegCompress cinfo, JSampRow inputBuf, JSampRow outputBuf, int width) {
+  JpegCompress cinfo,
+  JSampRow inputBuf,
+  JSampRow outputBuf,
+  int width,
+) {
   for (var i = 0; i < width; i++) {
     outputBuf[i] = inputBuf[i] >> cinfo.al;
   }
 }
 
 void _noscale(
-    JpegCompress cinfo, JSampRow inputBuf, JSampRow outputBuf, int width) {
+  JpegCompress cinfo,
+  JSampRow inputBuf,
+  JSampRow outputBuf,
+  int width,
+) {
   for (var i = 0; i < width; i++) {
     outputBuf[i] = inputBuf[i];
   }
@@ -298,8 +353,12 @@ void startPassLosslessC(JpegCompress cinfo) {
   // Check that the restart interval is an integer multiple of the number
   // of MCUs in an MCU row.
   if (cinfo.restartInterval % cinfo.mcusPerRow != 0) {
-    errexit2(cinfo, JMessageCode.jerrBadRestart, cinfo.restartInterval,
-        cinfo.mcusPerRow);
+    errexit2(
+      cinfo,
+      JMessageCode.jerrBadRestart,
+      cinfo.restartInterval,
+      cinfo.mcusPerRow,
+    );
   }
 
   // Set predictors for start of pass.
@@ -314,7 +373,6 @@ void startPassLosslessC(JpegCompress cinfo) {
 
 /// Initialize the lossless compressor.
 void jinitLosslessCompressor(JpegCompress cinfo) {
-
   // Lossless JPEG images can have 2 to 16 bits per sample.
   if (cinfo.dataPrecision > 16 || cinfo.dataPrecision < 2) {
     errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);

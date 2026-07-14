@@ -65,7 +65,12 @@ void _startPassDpost(JpegDecompress cinfo, JBufMode passMode) {
         // allocate a strip buffer. Use the virtual-array buffer as workspace.
         if (post.buffer == null) {
           post.buffer = cinfo.mem!.accessVirtSarray!(
-              cinfo, post.wholeImage!, 0, post.stripHeight, true);
+            cinfo,
+            post.wholeImage!,
+            0,
+            post.stripHeight,
+            true,
+          );
         }
       } else {
         // For single-pass processing without color quantization,
@@ -100,13 +105,14 @@ void _startPassDpost(JpegDecompress cinfo, JBufMode passMode) {
 
 /// Process some data in the one-pass (strip buffer) case.
 void _postProcess1pass(
-    JpegDecompress cinfo,
-    JSampImage inputBuf,
-    List<int> inRowGroupCtr,
-    int inRowGroupsAvail,
-    JSampArray outputBuf,
-    List<int> outRowCtr,
-    int outRowsAvail) {
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  List<int> inRowGroupCtr,
+  int inRowGroupsAvail,
+  JSampArray outputBuf,
+  List<int> outRowCtr,
+  int outRowsAvail,
+) {
   final post = cinfo.post as MyPostController;
 
   // Fill the buffer, but not more than what we can dump out in one go.
@@ -116,12 +122,20 @@ void _postProcess1pass(
   }
 
   final numRows = [0];
-  cinfo.upsample!.upsample!(cinfo, inputBuf, inRowGroupCtr,
-      inRowGroupsAvail, post.buffer!, numRows, maxRows);
+  cinfo.upsample!.upsample!(
+    cinfo,
+    inputBuf,
+    inRowGroupCtr,
+    inRowGroupsAvail,
+    post.buffer!,
+    numRows,
+    maxRows,
+  );
 
   // Quantize and emit data.
-  cinfo.cquantize!.colorQuantize!(
-      cinfo, post.buffer!, [outputBuf[outRowCtr[0]]], numRows[0]);
+  cinfo.cquantize!.colorQuantize!(cinfo, post.buffer!, [
+    outputBuf[outRowCtr[0]],
+  ], numRows[0]);
   outRowCtr[0] += numRows[0];
 }
 
@@ -131,33 +145,50 @@ void _postProcess1pass(
 
 /// Process some data in the first pass of 2-pass quantization.
 void _postProcessPrepass(
-    JpegDecompress cinfo,
-    JSampImage inputBuf,
-    List<int> inRowGroupCtr,
-    int inRowGroupsAvail,
-    JSampArray outputBuf,
-    List<int> outRowCtr,
-    int outRowsAvail) {
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  List<int> inRowGroupCtr,
+  int inRowGroupsAvail,
+  JSampArray outputBuf,
+  List<int> outRowCtr,
+  int outRowsAvail,
+) {
   final post = cinfo.post as MyPostController;
 
   // Reposition virtual buffer if at start of strip.
   if (post.nextRow == 0) {
     post.buffer = cinfo.mem!.accessVirtSarray!(
-        cinfo, post.wholeImage!, post.startingRow, post.stripHeight, true);
+      cinfo,
+      post.wholeImage!,
+      post.startingRow,
+      post.stripHeight,
+      true,
+    );
   }
 
   // Upsample some data (up to a strip height's worth).
   final oldNextRow = post.nextRow;
   final nextRowCtr = [post.nextRow];
-  cinfo.upsample!.upsample!(cinfo, inputBuf, inRowGroupCtr,
-      inRowGroupsAvail, post.buffer!, nextRowCtr, post.stripHeight);
+  cinfo.upsample!.upsample!(
+    cinfo,
+    inputBuf,
+    inRowGroupCtr,
+    inRowGroupsAvail,
+    post.buffer!,
+    nextRowCtr,
+    post.stripHeight,
+  );
   post.nextRow = nextRowCtr[0];
 
   // Allow quantizer to scan new data. No data is emitted.
   if (post.nextRow > oldNextRow) {
     final numRows = post.nextRow - oldNextRow;
     cinfo.cquantize!.colorQuantize!(
-        cinfo, post.buffer!.sublist(oldNextRow), [], numRows);
+      cinfo,
+      post.buffer!.sublist(oldNextRow),
+      [],
+      numRows,
+    );
     outRowCtr[0] += numRows;
   }
 
@@ -174,19 +205,25 @@ void _postProcessPrepass(
 
 /// Process some data in the second pass of 2-pass quantization.
 void _postProcess2pass(
-    JpegDecompress cinfo,
-    JSampImage inputBuf,
-    List<int> inRowGroupCtr,
-    int inRowGroupsAvail,
-    JSampArray outputBuf,
-    List<int> outRowCtr,
-    int outRowsAvail) {
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  List<int> inRowGroupCtr,
+  int inRowGroupsAvail,
+  JSampArray outputBuf,
+  List<int> outRowCtr,
+  int outRowsAvail,
+) {
   final post = cinfo.post as MyPostController;
 
   // Reposition virtual buffer if at start of strip.
   if (post.nextRow == 0) {
     post.buffer = cinfo.mem!.accessVirtSarray!(
-        cinfo, post.wholeImage!, post.startingRow, post.stripHeight, false);
+      cinfo,
+      post.wholeImage!,
+      post.startingRow,
+      post.stripHeight,
+      false,
+    );
   }
 
   // Determine number of rows to emit.
@@ -198,8 +235,9 @@ void _postProcess2pass(
   if (numRows > maxRows) numRows = maxRows;
 
   // Quantize and emit data.
-  cinfo.cquantize!.colorQuantize!(cinfo,
-      post.buffer!.sublist(post.nextRow), [outputBuf[outRowCtr[0]]], numRows);
+  cinfo.cquantize!.colorQuantize!(cinfo, post.buffer!.sublist(post.nextRow), [
+    outputBuf[outRowCtr[0]],
+  ], numRows);
   outRowCtr[0] += numRows;
 
   // Advance if we filled the strip.
@@ -216,8 +254,8 @@ void _postProcess2pass(
 
 /// Initialize postprocessing controller.
 void jinitDPostController(JpegDecompress cinfo, bool needFullBuffer) {
-
-  if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12 &&
+  if (cinfo.dataPrecision != 8 &&
+      cinfo.dataPrecision != 12 &&
       !cinfo.master!.lossless) {
     errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
@@ -235,19 +273,21 @@ void jinitDPostController(JpegDecompress cinfo, bool needFullBuffer) {
     if (needFullBuffer) {
       // Two-pass color quantization: need full-image storage.
       post.wholeImage = cinfo.mem!.requestVirtSarray!(
-          cinfo,
-          jpoolImage,
-          false,
-          cinfo.outputWidth * cinfo.outColorComponents,
-          jroundUp(cinfo.outputHeight, post.stripHeight),
-          post.stripHeight);
+        cinfo,
+        jpoolImage,
+        false,
+        cinfo.outputWidth * cinfo.outColorComponents,
+        jroundUp(cinfo.outputHeight, post.stripHeight),
+        post.stripHeight,
+      );
     } else {
       // One-pass color quantization: just make a strip buffer.
       post.buffer = cinfo.mem!.allocSarray!(
-          cinfo,
-          jpoolImage,
-          cinfo.outputWidth * cinfo.outColorComponents,
-          post.stripHeight);
+        cinfo,
+        jpoolImage,
+        cinfo.outputWidth * cinfo.outColorComponents,
+        post.stripHeight,
+      );
     }
   }
 }

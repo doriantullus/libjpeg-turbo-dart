@@ -18,7 +18,9 @@ void main(List<String> args) {
     jpegReadHeader(cinfo, true);
     jpegStartDecompress(cinfo);
     final tEntropy = sw.elapsedMicroseconds;
-    final w = cinfo.outputWidth, h = cinfo.outputHeight, nc = cinfo.outputComponents;
+    final w = cinfo.outputWidth,
+        h = cinfo.outputHeight,
+        nc = cinfo.outputComponents;
     final row = List<int>.filled(w * nc, 0);
     while (cinfo.outputScanline < h) {
       jpegReadScanlines(cinfo, [row], 1);
@@ -26,6 +28,8 @@ void main(List<String> args) {
     final tOut = sw.elapsedMicroseconds - tEntropy;
     jpegFinishDecompress(cinfo);
     jpegDestroyDecompress(cinfo);
-    print('entropy+preload: ${(tEntropy/1000).toStringAsFixed(1)} ms, output pass: ${(tOut/1000).toStringAsFixed(1)} ms');
+    print(
+      'entropy+preload: ${(tEntropy / 1000).toStringAsFixed(1)} ms, output pass: ${(tOut / 1000).toStringAsFixed(1)} ms',
+    );
   }
 }

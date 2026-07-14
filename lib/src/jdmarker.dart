@@ -185,7 +185,6 @@ bool _getSoi(JpegDecompress cinfo) {
 
 /// Process a SOFn marker.
 bool _getSof(JpegDecompress cinfo, bool isProg, bool isLossless, bool isArith) {
-
   if (cinfo.marker!.sawSof) {
     errexit(cinfo, JMessageCode.jerrSofDuplicate);
   }
@@ -219,8 +218,15 @@ bool _getSof(JpegDecompress cinfo, bool isProg, bool isLossless, bool isArith) {
   if (numComponents < 0) return false;
   cinfo.numComponents = numComponents;
 
-  tracems4(cinfo, 1, JMessageCode.jtrcSof, cinfo.unreadMarker,
-      cinfo.imageWidth, cinfo.imageHeight, cinfo.numComponents);
+  tracems4(
+    cinfo,
+    1,
+    JMessageCode.jtrcSof,
+    cinfo.unreadMarker,
+    cinfo.imageWidth,
+    cinfo.imageHeight,
+    cinfo.numComponents,
+  );
 
   // Sanity check
   if (cinfo.imageHeight <= 0 ||
@@ -237,7 +243,9 @@ bool _getSof(JpegDecompress cinfo, bool isProg, bool isLossless, bool isArith) {
   // Allocate comp_info if not already done
   if (cinfo.compInfo.isEmpty) {
     cinfo.compInfo = List<JpegComponentInfo>.generate(
-        cinfo.numComponents, (_) => JpegComponentInfo());
+      cinfo.numComponents,
+      (_) => JpegComponentInfo(),
+    );
   }
 
   for (int ci = 0; ci < cinfo.numComponents; ci++) {
@@ -257,8 +265,15 @@ bool _getSof(JpegDecompress cinfo, bool isProg, bool isLossless, bool isArith) {
     if (quantTblNo < 0) return false;
     compptr.quantTblNo = quantTblNo;
 
-    tracems4(cinfo, 1, JMessageCode.jtrcSofComponent, compptr.componentId,
-        compptr.hSampFactor, compptr.vSampFactor, compptr.quantTblNo);
+    tracems4(
+      cinfo,
+      1,
+      JMessageCode.jtrcSofComponent,
+      compptr.componentId,
+      compptr.hSampFactor,
+      compptr.vSampFactor,
+      compptr.quantTblNo,
+    );
   }
 
   // Compute max sampling factors needed by downstream modules (upsampler, etc.)
@@ -278,7 +293,6 @@ bool _getSof(JpegDecompress cinfo, bool isProg, bool isLossless, bool isArith) {
 
 /// Process a SOS marker.
 bool _getSos(JpegDecompress cinfo) {
-
   if (!cinfo.marker!.sawSof) {
     errexit(cinfo, JMessageCode.jerrSosNoSof);
   }
@@ -321,8 +335,14 @@ bool _getSos(JpegDecompress cinfo) {
     compptr.dcTblNo = (c >> 4) & 15;
     compptr.acTblNo = c & 15;
 
-    tracems3(cinfo, 1, JMessageCode.jtrcSosComponent, cc, compptr.dcTblNo,
-        compptr.acTblNo);
+    tracems3(
+      cinfo,
+      1,
+      JMessageCode.jtrcSosComponent,
+      cc,
+      compptr.dcTblNo,
+      compptr.acTblNo,
+    );
 
     // This CSi should differ from previous CSi
     for (int pi = 0; pi < i; pi++) {
@@ -346,8 +366,15 @@ bool _getSos(JpegDecompress cinfo) {
   cinfo.ah = (c >> 4) & 15;
   cinfo.al = c & 15;
 
-  tracems4(cinfo, 1, JMessageCode.jtrcSosParams, cinfo.ss, cinfo.se, cinfo.ah,
-      cinfo.al);
+  tracems4(
+    cinfo,
+    1,
+    JMessageCode.jtrcSosParams,
+    cinfo.ss,
+    cinfo.se,
+    cinfo.ah,
+    cinfo.al,
+  );
 
   // Prepare to scan data & restart markers
   cinfo.marker!.nextRestartNum = 0;
@@ -360,7 +387,6 @@ bool _getSos(JpegDecompress cinfo) {
 
 /// Process a DAC marker.
 bool _getDac(JpegDecompress cinfo) {
-
   var length = _input2Bytes(cinfo);
   if (length < 0) return false;
   length -= 2;
@@ -401,7 +427,6 @@ bool _getDac(JpegDecompress cinfo) {
 
 /// Process a DHT marker.
 bool _getDht(JpegDecompress cinfo) {
-
   var length = _input2Bytes(cinfo);
   if (length < 0) return false;
   length -= 2;
@@ -423,10 +448,32 @@ bool _getDht(JpegDecompress cinfo) {
 
     length -= 1 + 16;
 
-    tracems8(cinfo, 2, JMessageCode.jtrcHuffbits, bits[1], bits[2], bits[3],
-        bits[4], bits[5], bits[6], bits[7], bits[8]);
-    tracems8(cinfo, 2, JMessageCode.jtrcHuffbits, bits[9], bits[10], bits[11],
-        bits[12], bits[13], bits[14], bits[15], bits[16]);
+    tracems8(
+      cinfo,
+      2,
+      JMessageCode.jtrcHuffbits,
+      bits[1],
+      bits[2],
+      bits[3],
+      bits[4],
+      bits[5],
+      bits[6],
+      bits[7],
+      bits[8],
+    );
+    tracems8(
+      cinfo,
+      2,
+      JMessageCode.jtrcHuffbits,
+      bits[9],
+      bits[10],
+      bits[11],
+      bits[12],
+      bits[13],
+      bits[14],
+      bits[15],
+      bits[16],
+    );
 
     if (count > 256 || count > length) {
       errexit(cinfo, JMessageCode.jerrBadHuffTable);
@@ -521,11 +568,19 @@ bool _getDqt(JpegDecompress cinfo) {
 
     if (err.traceLevel >= 2) {
       for (int i = 0; i < dctSize2; i += 8) {
-        tracems8(cinfo, 2, JMessageCode.jtrcQuantvals, quantPtr.quantval[i],
-            quantPtr.quantval[i + 1], quantPtr.quantval[i + 2],
-            quantPtr.quantval[i + 3], quantPtr.quantval[i + 4],
-            quantPtr.quantval[i + 5], quantPtr.quantval[i + 6],
-            quantPtr.quantval[i + 7]);
+        tracems8(
+          cinfo,
+          2,
+          JMessageCode.jtrcQuantvals,
+          quantPtr.quantval[i],
+          quantPtr.quantval[i + 1],
+          quantPtr.quantval[i + 2],
+          quantPtr.quantval[i + 3],
+          quantPtr.quantval[i + 4],
+          quantPtr.quantval[i + 5],
+          quantPtr.quantval[i + 6],
+          quantPtr.quantval[i + 7],
+        );
       }
     }
 
@@ -542,7 +597,6 @@ bool _getDqt(JpegDecompress cinfo) {
 
 /// Process a DRI marker.
 bool _getDri(JpegDecompress cinfo) {
-
   final length = _input2Bytes(cinfo);
   if (length < 0) return false;
 
@@ -565,7 +619,11 @@ bool _getDri(JpegDecompress cinfo) {
 
 /// Examine first few bytes from an APP0.
 void _examineApp0(
-    JpegDecompress cinfo, List<int> data, int datalen, int remaining) {
+  JpegDecompress cinfo,
+  List<int> data,
+  int datalen,
+  int remaining,
+) {
   final totallen = datalen + remaining;
 
   if (datalen >= app0DataLen &&
@@ -583,11 +641,23 @@ void _examineApp0(
     cinfo.yDensity = (data[10] << 8) + data[11];
     // Check version
     if (cinfo.jfifMajorVersion != 1) {
-      warnms2(cinfo, JMessageCode.jwrnJfifMajor, cinfo.jfifMajorVersion,
-          cinfo.jfifMinorVersion);
+      warnms2(
+        cinfo,
+        JMessageCode.jwrnJfifMajor,
+        cinfo.jfifMajorVersion,
+        cinfo.jfifMinorVersion,
+      );
     }
-    tracems5(cinfo, 1, JMessageCode.jtrcJfif, cinfo.jfifMajorVersion,
-        cinfo.jfifMinorVersion, cinfo.xDensity, cinfo.yDensity, cinfo.densityUnit);
+    tracems5(
+      cinfo,
+      1,
+      JMessageCode.jtrcJfif,
+      cinfo.jfifMajorVersion,
+      cinfo.jfifMinorVersion,
+      cinfo.xDensity,
+      cinfo.yDensity,
+      cinfo.densityUnit,
+    );
     // Validate thumbnail dimensions
     if (data[12] != 0 || data[13] != 0) {
       tracems2(cinfo, 1, JMessageCode.jtrcJfifThumbnail, data[12], data[13]);
@@ -625,8 +695,11 @@ void _examineApp0(
 
 /// Examine first few bytes from an APP14.
 void _examineApp14(
-    JpegDecompress cinfo, List<int> data, int datalen, int remaining) {
-
+  JpegDecompress cinfo,
+  List<int> data,
+  int datalen,
+  int remaining,
+) {
   if (datalen >= app14DataLen &&
       data[0] == 0x41 &&
       data[1] == 0x64 &&
@@ -638,7 +711,15 @@ void _examineApp14(
     final flags0 = (data[7] << 8) + data[8];
     final flags1 = (data[9] << 8) + data[10];
     final transform = data[11];
-    tracems4(cinfo, 1, JMessageCode.jtrcAdobe, version, flags0, flags1, transform);
+    tracems4(
+      cinfo,
+      1,
+      JMessageCode.jtrcAdobe,
+      version,
+      flags0,
+      flags1,
+      transform,
+    );
     cinfo.sawAdobeMarker = true;
     cinfo.adobeTransform = transform;
   } else {
@@ -649,7 +730,6 @@ void _examineApp14(
 
 /// Process an APP0 or APP14 marker without saving it.
 bool _getInterestingAppn(JpegDecompress cinfo) {
-
   var length = _input2Bytes(cinfo);
   if (length < 0) return false;
   length -= 2;
@@ -781,8 +861,13 @@ bool saveMarkerReal(JpegDecompress cinfo) {
       _examineApp14(cinfo, data, dataLength, length);
       break;
     default:
-      tracems2(cinfo, 1, JMessageCode.jtrcMiscMarker, cinfo.unreadMarker,
-          dataLength + length);
+      tracems2(
+        cinfo,
+        1,
+        JMessageCode.jtrcMiscMarker,
+        cinfo.unreadMarker,
+        dataLength + length,
+      );
       break;
   }
 
@@ -798,12 +883,10 @@ bool saveMarkerReal(JpegDecompress cinfo) {
 bool skipVariableReal(JpegDecompress cinfo) => _skipVariable(cinfo);
 
 /// Public alias for [_getInterestingAppn] (used by jpegSaveMarkers).
-bool getInterestingAppnReal(JpegDecompress cinfo) =>
-    _getInterestingAppn(cinfo);
+bool getInterestingAppnReal(JpegDecompress cinfo) => _getInterestingAppn(cinfo);
 
 /// Skip over an unknown or uninteresting variable-length marker.
 bool _skipVariable(JpegDecompress cinfo) {
-
   var length = _input2Bytes(cinfo);
   if (length < 0) return false;
   length -= 2;
@@ -851,7 +934,12 @@ bool _nextMarker(JpegDecompress cinfo) {
   }
 
   if (cinfo.marker!.discardedBytes != 0) {
-    warnms2(cinfo, JMessageCode.jwrnExtraneousData, cinfo.marker!.discardedBytes, c);
+    warnms2(
+      cinfo,
+      JMessageCode.jwrnExtraneousData,
+      cinfo.marker!.discardedBytes,
+      c,
+    );
     cinfo.marker!.discardedBytes = 0;
   }
 
@@ -861,7 +949,6 @@ bool _nextMarker(JpegDecompress cinfo) {
 
 /// Like next_marker, but used to obtain the initial SOI marker.
 bool _firstMarker(JpegDecompress cinfo) {
-
   final c = _inputByte(cinfo);
   if (c < 0) return false;
   final c2 = _inputByte(cinfo);
@@ -1058,7 +1145,6 @@ int readMarkers(JpegDecompress cinfo) {
 /// Read a restart marker.
 /// Returns false if suspended.
 bool readRestartMarker(JpegDecompress cinfo) {
-
   // Obtain a marker unless we already did.
   if (cinfo.unreadMarker == 0) {
     if (!_withRewind(cinfo, _nextMarker)) {

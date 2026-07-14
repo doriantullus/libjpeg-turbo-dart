@@ -21,9 +21,9 @@ class _MemDestBuffer {
   int used;
 
   _MemDestBuffer(int initialSize)
-      : buf = Uint8List(initialSize),
-        size = initialSize,
-        used = 0;
+    : buf = Uint8List(initialSize),
+      size = initialSize,
+      used = 0;
 
   void ensureCapacity(int needed) {
     if (needed <= size) return;

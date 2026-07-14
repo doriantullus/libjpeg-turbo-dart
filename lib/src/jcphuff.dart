@@ -54,12 +54,26 @@ class PhuffEntropyEncoder {
   // --- Function pointers for data preparation (SIMD overridable in C) ---
 
   /// Pointer to routine to prepare data for encodeMcuACFirst.
-  void Function(List<int> block, int naturalOrderStart, int Sl, int Al,
-      List<int> values, List<int> zerobits)? acFirstPrepare;
+  void Function(
+    List<int> block,
+    int naturalOrderStart,
+    int Sl,
+    int Al,
+    List<int> values,
+    List<int> zerobits,
+  )?
+  acFirstPrepare;
 
   /// Pointer to routine to prepare data for encodeMcuACRefine.
-  int Function(List<int> block, int naturalOrderStart, int Sl, int Al,
-      List<int> absvalues, List<int> bits)? acRefinePrepare;
+  int Function(
+    List<int> block,
+    int naturalOrderStart,
+    int Sl,
+    int Al,
+    List<int> absvalues,
+    List<int> bits,
+  )?
+  acRefinePrepare;
 
   // --- Mode flag ---
 
@@ -113,14 +127,15 @@ class PhuffEntropyEncoder {
   // --- Derived tables (image lifespan) ---
 
   /// Derived tables (one set is enough since any scan codes only DC or AC).
-  final List<CDerivedTbl?> derivedTbls =
-      List<CDerivedTbl?>.filled(numHuffTbls, null);
+  final List<CDerivedTbl?> derivedTbls = List<CDerivedTbl?>.filled(
+    numHuffTbls,
+    null,
+  );
 
   // --- Statistics tables for optimization ---
 
   /// Statistics count pointers for each Huffman table.
-  final List<List<int>?> countPtrs =
-      List<List<int>?>.filled(numHuffTbls, null);
+  final List<List<int>?> countPtrs = List<List<int>?>.filled(numHuffTbls, null);
 }
 
 // ============================================================
@@ -143,8 +158,10 @@ void _dumpBuffer(PhuffEntropyEncoder entropy) {
   final cinfo = entropy.cinfo!;
   final dest = cinfo.dest!;
   if (dest.emptyOutputBuffer == null || !dest.emptyOutputBuffer!(cinfo)) {
-    throw JpegError('Output buffer suspension not supported in progressive mode',
-        JMessageCode.jerrCantSuspend);
+    throw JpegError(
+      'Output buffer suspension not supported in progressive mode',
+      JMessageCode.jerrCantSuspend,
+    );
   }
   entropy.nextOutputByte = dest.nextOutputByte;
   entropy.freeInBuffer = dest.freeInBuffer;
@@ -153,8 +170,10 @@ void _dumpBuffer(PhuffEntropyEncoder entropy) {
 /// Emit some bits, unless we are in gather mode.
 void _emitBits(PhuffEntropyEncoder entropy, int code, int size) {
   if (size == 0) {
-    throw JpegError('Missing Huffman code table entry',
-        JMessageCode.jerrHuffMissingCode);
+    throw JpegError(
+      'Missing Huffman code table entry',
+      JMessageCode.jerrHuffMissingCode,
+    );
   }
 
   if (entropy.gatherStatistics) return; // do nothing if only gathering stats
@@ -207,7 +226,10 @@ void _emitSymbol(PhuffEntropyEncoder entropy, int tblNo, int symbol) {
 // ============================================================
 
 void _emitBufferedBits(
-    PhuffEntropyEncoder entropy, List<int> bufStart, int nbits) {
+  PhuffEntropyEncoder entropy,
+  List<int> bufStart,
+  int nbits,
+) {
   if (entropy.gatherStatistics) return; // no real work
 
   for (var i = 0; i < nbits; i++) {
@@ -352,8 +374,11 @@ void startPassPhuff(JpegCompress cinfo, bool gatherStatistics) {
       final htbl = isDcBand
           ? cinfo.dcHuffTblPtrs[tbl]!
           : cinfo.acHuffTblPtrs[tbl]!;
-      entropy.derivedTbls[tbl] =
-          jpegMakeCDerivedTbl(isDcBand, htbl, dtbl: entropy.derivedTbls[tbl]);
+      entropy.derivedTbls[tbl] = jpegMakeCDerivedTbl(
+        isDcBand,
+        htbl,
+        dtbl: entropy.derivedTbls[tbl],
+      );
     }
   }
 
@@ -696,7 +721,13 @@ bool encodeMcuAcRefine(JpegCompress cinfo, List<JBlockRow> mcuData) {
 
   // Prepare data
   final eobIndex = entropy.acRefinePrepare!(
-      mcuData[0][0], cinfo.ss, sl, al, absvalues, bits);
+    mcuData[0][0],
+    cinfo.ss,
+    sl,
+    al,
+    absvalues,
+    bits,
+  );
   final eobPtr = eobIndex; // index of last newly-nonzero coef
 
   // Encode the AC coefficients per section G.1.2.3, fig. G.7
@@ -728,10 +759,14 @@ bool encodeMcuAcRefine(JpegCompress cinfo, List<JBlockRow> mcuData) {
       // In the C code, BR_buffer points to bit_buffer + BE and BR bits
       // have been accumulated there.  We emit from brBufferOffset for br bits.
       if (br > 0) {
-        _emitBufferedBits(entropy,
-            entropy.bitBuffer.sublist(brBufferOffset), br);
+        _emitBufferedBits(
+          entropy,
+          entropy.bitBuffer.sublist(brBufferOffset),
+          br,
+        );
       }
-      brBufferOffset = entropy.be; // BE bits are gone now, append from current BE
+      brBufferOffset =
+          entropy.be; // BE bits are gone now, append from current BE
       br = 0;
     }
 
@@ -759,8 +794,7 @@ bool encodeMcuAcRefine(JpegCompress cinfo, List<JBlockRow> mcuData) {
 
     // Emit buffered correction bits that must be associated with this code.
     if (br > 0) {
-      _emitBufferedBits(entropy,
-          entropy.bitBuffer.sublist(brBufferOffset), br);
+      _emitBufferedBits(entropy, entropy.bitBuffer.sublist(brBufferOffset), br);
     }
     brBufferOffset = entropy.be; // BE bits are gone now, append from current BE
     br = 0;
@@ -780,8 +814,7 @@ bool encodeMcuAcRefine(JpegCompress cinfo, List<JBlockRow> mcuData) {
     // We force out the EOB if we risk either:
     // 1. overflow of the EOB counter;
     // 2. overflow of the correction bit buffer during the next MCU.
-    if (entropy.eobRun == 0x7FFF ||
-        entropy.be > (maxCorrBits - dctSize2 + 1)) {
+    if (entropy.eobRun == 0x7FFF || entropy.be > (maxCorrBits - dctSize2 + 1)) {
       _emitEobRun(entropy);
     }
   }
@@ -843,9 +876,7 @@ void finishPassGatherPhuff(JpegCompress cinfo) {
       tbl = compptr.acTblNo;
     }
     if (!did[tbl]) {
-      final htblptr = isDcBand
-          ? cinfo.dcHuffTblPtrs
-          : cinfo.acHuffTblPtrs;
+      final htblptr = isDcBand ? cinfo.dcHuffTblPtrs : cinfo.acHuffTblPtrs;
       if (htblptr[tbl] == null) {
         htblptr[tbl] = JHuffTbl();
       }

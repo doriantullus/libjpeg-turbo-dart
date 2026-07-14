@@ -135,8 +135,7 @@ void jpegSuppressTables(JpegCompress cinfo, bool suppress) {
 void jpegFinishCompress(JpegCompress cinfo) {
   int imcuRow;
 
-  if (cinfo.globalState == cStateScanning ||
-      cinfo.globalState == cStateRawOk) {
+  if (cinfo.globalState == cStateScanning || cinfo.globalState == cStateRawOk) {
     // Terminate first pass
     if (cinfo.nextScanline < cinfo.imageHeight) {
       errexit(cinfo, JMessageCode.jerrTooLittleData);
@@ -178,8 +177,12 @@ void jpegFinishCompress(JpegCompress cinfo) {
 /// This is only recommended for writing COM or APPn markers.
 /// Must be called after jpeg_start_compress() and before
 /// first call to jpeg_write_scanlines() or jpeg_write_raw_data().
-void jpegWriteMarker(JpegCompress cinfo, int marker, List<int> dataptr,
-    int datalen) {
+void jpegWriteMarker(
+  JpegCompress cinfo,
+  int marker,
+  List<int> dataptr,
+  int datalen,
+) {
   if (cinfo.nextScanline != 0 ||
       (cinfo.globalState != cStateScanning &&
           cinfo.globalState != cStateRawOk &&
@@ -236,8 +239,11 @@ void jpegWriteTables(JpegCompress cinfo) {
 /// Write some scanlines of data to the JPEG compressor (minimum API version).
 /// This is the version used in the transcoding path; the standard version
 /// is in jcapistd.dart.
-int jpegWriteScanlinesMin(JpegCompress cinfo, JSampArray scanlines,
-    int numLines) {
+int jpegWriteScanlinesMin(
+  JpegCompress cinfo,
+  JSampArray scanlines,
+  int numLines,
+) {
   int rowsLeft;
 
   if (cinfo.globalState != cStateScanning) {
@@ -399,8 +405,10 @@ void jpegCopyCriticalParameters(JpegCompress cinfo, JpegDecompress srcinfo) {
   // Copy component info
   cinfo.numComponents = srcinfo.numComponents;
   if (cinfo.compInfo.isEmpty) {
-    cinfo.compInfo = List<JpegComponentInfo>.generate(maxComponents,
-        (_) => JpegComponentInfo());
+    cinfo.compInfo = List<JpegComponentInfo>.generate(
+      maxComponents,
+      (_) => JpegComponentInfo(),
+    );
   }
   for (i = 0; i < srcinfo.numComponents; i++) {
     final src = srcinfo.compInfo[i];

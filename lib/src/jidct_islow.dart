@@ -47,18 +47,18 @@ const int _constBits = 13;
 // Pre-calculated constants for CONST_BITS == 13
 // ============================================================
 
-const int _fix0_298631336 = 2446;   // FIX(0.298631336)
-const int _fix0_390180644 = 3196;   // FIX(0.390180644)
-const int _fix0_541196100 = 4433;   // FIX(0.541196100)
-const int _fix0_765366865 = 6270;   // FIX(0.765366865)
-const int _fix0_899976223 = 7373;   // FIX(0.899976223)
-const int _fix1_175875602 = 9633;   // FIX(1.175875602)
-const int _fix1_501321110 = 12299;  // FIX(1.501321110)
-const int _fix1_847759065 = 15137;  // FIX(1.847759065)
-const int _fix1_961570560 = 16069;  // FIX(1.961570560)
-const int _fix2_053119869 = 16819;  // FIX(2.053119869)
-const int _fix2_562915447 = 20995;  // FIX(2.562915447)
-const int _fix3_072711026 = 25172;  // FIX(3.072711026)
+const int _fix0_298631336 = 2446; // FIX(0.298631336)
+const int _fix0_390180644 = 3196; // FIX(0.390180644)
+const int _fix0_541196100 = 4433; // FIX(0.541196100)
+const int _fix0_765366865 = 6270; // FIX(0.765366865)
+const int _fix0_899976223 = 7373; // FIX(0.899976223)
+const int _fix1_175875602 = 9633; // FIX(1.175875602)
+const int _fix1_501321110 = 12299; // FIX(1.501321110)
+const int _fix1_847759065 = 15137; // FIX(1.847759065)
+const int _fix1_961570560 = 16069; // FIX(1.961570560)
+const int _fix2_053119869 = 16819; // FIX(2.053119869)
+const int _fix2_562915447 = 20995; // FIX(2.562915447)
+const int _fix3_072711026 = 25172; // FIX(3.072711026)
 
 /// Perform dequantization and inverse DCT on one block of coefficients.
 ///
@@ -66,8 +66,12 @@ const int _fix3_072711026 = 25172;  // FIX(3.072711026)
 /// [quantTable] is the dequantization table (List<int> of length 64).
 /// [outputBuf] is the output sample array (List<List<int>>).
 /// [outputCol] is the starting column offset in the output array.
-void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
-    List<List<int>> outputBuf, int outputCol) {
+void jpegIdctIslow(
+  List<int> coefBlock,
+  List<int> quantTable,
+  List<List<int>> outputBuf,
+  int outputCol,
+) {
   int tmp0, tmp1, tmp2, tmp3;
   int tmp10, tmp11, tmp12, tmp13;
   int z1, z2, z3, z4, z5;
@@ -117,7 +121,12 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
     final int c6 = coef[ctr + dctSize * 6];
     final int c7 = coef[ctr + dctSize * 7];
 
-    if (c1 == 0 && c2 == 0 && c3 == 0 && c4 == 0 && c5 == 0 && c6 == 0 &&
+    if (c1 == 0 &&
+        c2 == 0 &&
+        c3 == 0 &&
+        c4 == 0 &&
+        c5 == 0 &&
+        c6 == 0 &&
         c7 == 0) {
       /* AC terms all zero */
       final int dcval =
@@ -170,14 +179,14 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
     z4 = tmp1 + tmp3;
     z5 = (z3 + z4) * _fix1_175875602; /* sqrt(2) * c3 */
 
-    tmp0 = tmp0 * _fix0_298631336;  /* sqrt(2) * (-c1+c3+c5-c7) */
-    tmp1 = tmp1 * _fix2_053119869;  /* sqrt(2) * ( c1+c3-c5+c7) */
-    tmp2 = tmp2 * _fix3_072711026;  /* sqrt(2) * ( c1+c3+c5-c7) */
-    tmp3 = tmp3 * _fix1_501321110;  /* sqrt(2) * ( c1+c3-c5-c7) */
-    z1 = z1 * (-_fix0_899976223);   /* sqrt(2) * ( c7-c3) */
-    z2 = z2 * (-_fix2_562915447);   /* sqrt(2) * (-c1-c3) */
-    z3 = z3 * (-_fix1_961570560);   /* sqrt(2) * (-c3-c5) */
-    z4 = z4 * (-_fix0_390180644);   /* sqrt(2) * ( c5-c3) */
+    tmp0 = tmp0 * _fix0_298631336; /* sqrt(2) * (-c1+c3+c5-c7) */
+    tmp1 = tmp1 * _fix2_053119869; /* sqrt(2) * ( c1+c3-c5+c7) */
+    tmp2 = tmp2 * _fix3_072711026; /* sqrt(2) * ( c1+c3+c5-c7) */
+    tmp3 = tmp3 * _fix1_501321110; /* sqrt(2) * ( c1+c3-c5-c7) */
+    z1 = z1 * (-_fix0_899976223); /* sqrt(2) * ( c7-c3) */
+    z2 = z2 * (-_fix2_562915447); /* sqrt(2) * (-c1-c3) */
+    z3 = z3 * (-_fix1_961570560); /* sqrt(2) * (-c3-c5) */
+    z4 = z4 * (-_fix0_390180644); /* sqrt(2) * ( c5-c3) */
 
     z3 += z5;
     z4 += z5;
@@ -219,7 +228,12 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
     final int w6 = workspace[wsBase + 6];
     final int w7 = workspace[wsBase + 7];
 
-    if (w1 == 0 && w2 == 0 && w3 == 0 && w4 == 0 && w5 == 0 && w6 == 0 &&
+    if (w1 == 0 &&
+        w2 == 0 &&
+        w3 == 0 &&
+        w4 == 0 &&
+        w5 == 0 &&
+        w6 == 0 &&
         w7 == 0) {
       /* AC terms all zero */
       // rangeLimit(descale(x, PASS1_BITS + 3)) inlined
@@ -271,14 +285,14 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
     z4 = tmp1 + tmp3;
     z5 = (z3 + z4) * _fix1_175875602; /* sqrt(2) * c3 */
 
-    tmp0 = tmp0 * _fix0_298631336;  /* sqrt(2) * (-c1+c3+c5-c7) */
-    tmp1 = tmp1 * _fix2_053119869;  /* sqrt(2) * ( c1+c3-c5+c7) */
-    tmp2 = tmp2 * _fix3_072711026;  /* sqrt(2) * ( c1+c3+c5-c7) */
-    tmp3 = tmp3 * _fix1_501321110;  /* sqrt(2) * ( c1+c3-c5-c7) */
-    z1 = z1 * (-_fix0_899976223);   /* sqrt(2) * ( c7-c3) */
-    z2 = z2 * (-_fix2_562915447);   /* sqrt(2) * (-c1-c3) */
-    z3 = z3 * (-_fix1_961570560);   /* sqrt(2) * (-c3-c5) */
-    z4 = z4 * (-_fix0_390180644);   /* sqrt(2) * ( c5-c3) */
+    tmp0 = tmp0 * _fix0_298631336; /* sqrt(2) * (-c1+c3+c5-c7) */
+    tmp1 = tmp1 * _fix2_053119869; /* sqrt(2) * ( c1+c3-c5+c7) */
+    tmp2 = tmp2 * _fix3_072711026; /* sqrt(2) * ( c1+c3+c5-c7) */
+    tmp3 = tmp3 * _fix1_501321110; /* sqrt(2) * ( c1+c3-c5-c7) */
+    z1 = z1 * (-_fix0_899976223); /* sqrt(2) * ( c7-c3) */
+    z2 = z2 * (-_fix2_562915447); /* sqrt(2) * (-c1-c3) */
+    z3 = z3 * (-_fix1_961570560); /* sqrt(2) * (-c3-c5) */
+    z4 = z4 * (-_fix0_390180644); /* sqrt(2) * ( c5-c3) */
 
     z3 += z5;
     z4 += z5;
@@ -310,8 +324,12 @@ void jpegIdctIslow(List<int> coefBlock, List<int> quantTable,
 /// [quantTable] is the dequantization table (List<int> of length 64).
 /// [outputBuf] is the output sample array (List<List<int>>).
 /// [outputCol] is the starting column offset in the output array.
-void jpegIdctIslow12(List<int> coefBlock, List<int> quantTable,
-    List<List<int>> outputBuf, int outputCol) {
+void jpegIdctIslow12(
+  List<int> coefBlock,
+  List<int> quantTable,
+  List<List<int>> outputBuf,
+  int outputCol,
+) {
   int tmp0, tmp1, tmp2, tmp3;
   int tmp10, tmp11, tmp12, tmp13;
   int z1, z2, z3, z4, z5;
@@ -361,7 +379,12 @@ void jpegIdctIslow12(List<int> coefBlock, List<int> quantTable,
     final int c6 = coef[ctr + dctSize * 6];
     final int c7 = coef[ctr + dctSize * 7];
 
-    if (c1 == 0 && c2 == 0 && c3 == 0 && c4 == 0 && c5 == 0 && c6 == 0 &&
+    if (c1 == 0 &&
+        c2 == 0 &&
+        c3 == 0 &&
+        c4 == 0 &&
+        c5 == 0 &&
+        c6 == 0 &&
         c7 == 0) {
       /* AC terms all zero */
       final int dcval =
@@ -414,14 +437,14 @@ void jpegIdctIslow12(List<int> coefBlock, List<int> quantTable,
     z4 = tmp1 + tmp3;
     z5 = (z3 + z4) * _fix1_175875602; /* sqrt(2) * c3 */
 
-    tmp0 = tmp0 * _fix0_298631336;  /* sqrt(2) * (-c1+c3+c5-c7) */
-    tmp1 = tmp1 * _fix2_053119869;  /* sqrt(2) * ( c1+c3-c5+c7) */
-    tmp2 = tmp2 * _fix3_072711026;  /* sqrt(2) * ( c1+c3+c5-c7) */
-    tmp3 = tmp3 * _fix1_501321110;  /* sqrt(2) * ( c1+c3-c5-c7) */
-    z1 = z1 * (-_fix0_899976223);   /* sqrt(2) * ( c7-c3) */
-    z2 = z2 * (-_fix2_562915447);   /* sqrt(2) * (-c1-c3) */
-    z3 = z3 * (-_fix1_961570560);   /* sqrt(2) * (-c3-c5) */
-    z4 = z4 * (-_fix0_390180644);   /* sqrt(2) * ( c5-c3) */
+    tmp0 = tmp0 * _fix0_298631336; /* sqrt(2) * (-c1+c3+c5-c7) */
+    tmp1 = tmp1 * _fix2_053119869; /* sqrt(2) * ( c1+c3-c5+c7) */
+    tmp2 = tmp2 * _fix3_072711026; /* sqrt(2) * ( c1+c3+c5-c7) */
+    tmp3 = tmp3 * _fix1_501321110; /* sqrt(2) * ( c1+c3-c5-c7) */
+    z1 = z1 * (-_fix0_899976223); /* sqrt(2) * ( c7-c3) */
+    z2 = z2 * (-_fix2_562915447); /* sqrt(2) * (-c1-c3) */
+    z3 = z3 * (-_fix1_961570560); /* sqrt(2) * (-c3-c5) */
+    z4 = z4 * (-_fix0_390180644); /* sqrt(2) * ( c5-c3) */
 
     z3 += z5;
     z4 += z5;
@@ -463,7 +486,12 @@ void jpegIdctIslow12(List<int> coefBlock, List<int> quantTable,
     final int w6 = workspace[wsBase + 6];
     final int w7 = workspace[wsBase + 7];
 
-    if (w1 == 0 && w2 == 0 && w3 == 0 && w4 == 0 && w5 == 0 && w6 == 0 &&
+    if (w1 == 0 &&
+        w2 == 0 &&
+        w3 == 0 &&
+        w4 == 0 &&
+        w5 == 0 &&
+        w6 == 0 &&
         w7 == 0) {
       /* AC terms all zero */
       // rangeLimit(descale(x, PASS1_BITS + 3)) inlined
@@ -515,14 +543,14 @@ void jpegIdctIslow12(List<int> coefBlock, List<int> quantTable,
     z4 = tmp1 + tmp3;
     z5 = (z3 + z4) * _fix1_175875602; /* sqrt(2) * c3 */
 
-    tmp0 = tmp0 * _fix0_298631336;  /* sqrt(2) * (-c1+c3+c5-c7) */
-    tmp1 = tmp1 * _fix2_053119869;  /* sqrt(2) * ( c1+c3-c5+c7) */
-    tmp2 = tmp2 * _fix3_072711026;  /* sqrt(2) * ( c1+c3+c5-c7) */
-    tmp3 = tmp3 * _fix1_501321110;  /* sqrt(2) * ( c1+c3-c5-c7) */
-    z1 = z1 * (-_fix0_899976223);   /* sqrt(2) * ( c7-c3) */
-    z2 = z2 * (-_fix2_562915447);   /* sqrt(2) * (-c1-c3) */
-    z3 = z3 * (-_fix1_961570560);   /* sqrt(2) * (-c3-c5) */
-    z4 = z4 * (-_fix0_390180644);   /* sqrt(2) * ( c5-c3) */
+    tmp0 = tmp0 * _fix0_298631336; /* sqrt(2) * (-c1+c3+c5-c7) */
+    tmp1 = tmp1 * _fix2_053119869; /* sqrt(2) * ( c1+c3-c5+c7) */
+    tmp2 = tmp2 * _fix3_072711026; /* sqrt(2) * ( c1+c3+c5-c7) */
+    tmp3 = tmp3 * _fix1_501321110; /* sqrt(2) * ( c1+c3-c5-c7) */
+    z1 = z1 * (-_fix0_899976223); /* sqrt(2) * ( c7-c3) */
+    z2 = z2 * (-_fix2_562915447); /* sqrt(2) * (-c1-c3) */
+    z3 = z3 * (-_fix1_961570560); /* sqrt(2) * (-c3-c5) */
+    z4 = z4 * (-_fix0_390180644); /* sqrt(2) * ( c5-c3) */
 
     z3 += z5;
     z4 += z5;
@@ -546,5 +574,6 @@ void jpegIdctIslow12(List<int> coefBlock, List<int> quantTable,
     outptr[outputCol + 4] = rl[((tmp13 - tmp0 + roundF) >> shiftF) & rmask];
   }
 }
+
 // Module-level IDCT work arrays (see notes at each use site).
 final Int32List _workspace1 = Int32List(dctSize2);

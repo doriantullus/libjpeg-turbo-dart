@@ -86,8 +86,12 @@ void _startPassPrep(JpegCompress cinfo, JBufMode passMode) {
 // expand_bottom_edge — expand image vertically by duplicating bottom row
 // ============================================================
 
-void _expandBottomEdge(JSampArray imageData, int numCols, int inputRows,
-    int outputRows) {
+void _expandBottomEdge(
+  JSampArray imageData,
+  int numCols,
+  int inputRows,
+  int outputRows,
+) {
   for (int row = inputRows; row < outputRows; row++) {
     jcopySampleRows(imageData, inputRows - 1, imageData, row, 1, numCols);
   }
@@ -103,35 +107,45 @@ void _expandBottomEdge(JSampArray imageData, int numCols, int inputRows,
 /// is defined to be v_samp_factor sample rows of each component.
 /// Downsampling will produce this much data from each max_v_samp_factor
 /// input rows.
-void _preProcessData(JpegCompress cinfo, JSampArray inputBuf,
-    List<int> inRowCtr, int inRowsAvail,
-    JSampImage outputBuf, List<int> outRowGroupCtr, int outRowGroupsAvail) {
+void _preProcessData(
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  List<int> inRowCtr,
+  int inRowsAvail,
+  JSampImage outputBuf,
+  List<int> outRowGroupCtr,
+  int outRowGroupsAvail,
+) {
   final prep = _getPrep(cinfo);
   int dataUnit = cinfo.master!.lossless ? 1 : dctSize;
 
-  while (inRowCtr[0] < inRowsAvail &&
-      outRowGroupCtr[0] < outRowGroupsAvail) {
+  while (inRowCtr[0] < inRowsAvail && outRowGroupCtr[0] < outRowGroupsAvail) {
     // Do color conversion to fill the conversion buffer.
     int inrows = inRowsAvail - inRowCtr[0];
     int numrows = cinfo.maxVSampFactor - prep.nextBufRow;
     if (numrows > inrows) numrows = inrows;
 
     cinfo.cconvert!.colorConvert!(
-        cinfo, inputBuf.sublist(inRowCtr[0]),
-        prep.colorBuf,
-        prep.nextBufRow,
-        numrows);
+      cinfo,
+      inputBuf.sublist(inRowCtr[0]),
+      prep.colorBuf,
+      prep.nextBufRow,
+      numrows,
+    );
 
     inRowCtr[0] += numrows;
     prep.nextBufRow += numrows;
     prep.rowsToGo -= numrows;
 
     // If at bottom of image, pad to fill the conversion buffer.
-    if (prep.rowsToGo == 0 &&
-        prep.nextBufRow < cinfo.maxVSampFactor) {
+    if (prep.rowsToGo == 0 && prep.nextBufRow < cinfo.maxVSampFactor) {
       for (int ci = 0; ci < cinfo.numComponents; ci++) {
-        _expandBottomEdge(prep.colorBuf[ci], cinfo.imageWidth,
-            prep.nextBufRow, cinfo.maxVSampFactor);
+        _expandBottomEdge(
+          prep.colorBuf[ci],
+          cinfo.imageWidth,
+          prep.nextBufRow,
+          cinfo.maxVSampFactor,
+        );
       }
       prep.nextBufRow = cinfo.maxVSampFactor;
     }
@@ -139,8 +153,12 @@ void _preProcessData(JpegCompress cinfo, JSampArray inputBuf,
     // If we've filled the conversion buffer, empty it.
     if (prep.nextBufRow == cinfo.maxVSampFactor) {
       cinfo.downsample!.downsample!(
-          cinfo, prep.colorBuf, 0,
-          outputBuf, outRowGroupCtr[0]);
+        cinfo,
+        prep.colorBuf,
+        0,
+        outputBuf,
+        outRowGroupCtr[0],
+      );
       prep.nextBufRow = 0;
       outRowGroupCtr[0]++;
     }
@@ -150,10 +168,12 @@ void _preProcessData(JpegCompress cinfo, JSampArray inputBuf,
     if (prep.rowsToGo == 0 && outRowGroupCtr[0] < outRowGroupsAvail) {
       for (int ci = 0; ci < cinfo.numComponents; ci++) {
         final compptr = cinfo.compInfo[ci];
-        _expandBottomEdge(outputBuf[ci],
-            compptr.widthInBlocks * dataUnit,
-            outRowGroupCtr[0] * compptr.vSampFactor,
-            outRowGroupsAvail * compptr.vSampFactor);
+        _expandBottomEdge(
+          outputBuf[ci],
+          compptr.widthInBlocks * dataUnit,
+          outRowGroupCtr[0] * compptr.vSampFactor,
+          outRowGroupsAvail * compptr.vSampFactor,
+        );
       }
       outRowGroupCtr[0] = outRowGroupsAvail;
       break; // can exit outer loop without test
@@ -166,9 +186,15 @@ void _preProcessData(JpegCompress cinfo, JSampArray inputBuf,
 // ============================================================
 
 /// Process some data in the context case.
-void _preProcessContext(JpegCompress cinfo, JSampArray inputBuf,
-    List<int> inRowCtr, int inRowsAvail,
-    JSampImage outputBuf, List<int> outRowGroupCtr, int outRowGroupsAvail) {
+void _preProcessContext(
+  JpegCompress cinfo,
+  JSampArray inputBuf,
+  List<int> inRowCtr,
+  int inRowsAvail,
+  JSampImage outputBuf,
+  List<int> outRowGroupCtr,
+  int outRowGroupsAvail,
+) {
   final prep = _getPrep(cinfo);
   int bufHeight = cinfo.maxVSampFactor * 3;
   final int base = prep.colorBufBase;
@@ -181,17 +207,25 @@ void _preProcessContext(JpegCompress cinfo, JSampArray inputBuf,
       if (numrows > inrows) numrows = inrows;
 
       cinfo.cconvert!.colorConvert!(
-          cinfo, inputBuf.sublist(inRowCtr[0]),
-          prep.colorBuf,
-          base + prep.nextBufRow,
-          numrows);
+        cinfo,
+        inputBuf.sublist(inRowCtr[0]),
+        prep.colorBuf,
+        base + prep.nextBufRow,
+        numrows,
+      );
 
       // Pad at top of image, if first time through
       if (prep.rowsToGo == cinfo.imageHeight) {
         for (int ci = 0; ci < cinfo.numComponents; ci++) {
           for (int row = 1; row <= cinfo.maxVSampFactor; row++) {
-            jcopySampleRows(prep.colorBuf[ci], base, prep.colorBuf[ci],
-                base - row, 1, cinfo.imageWidth);
+            jcopySampleRows(
+              prep.colorBuf[ci],
+              base,
+              prep.colorBuf[ci],
+              base - row,
+              1,
+              cinfo.imageWidth,
+            );
           }
         }
       }
@@ -205,8 +239,12 @@ void _preProcessContext(JpegCompress cinfo, JSampArray inputBuf,
       // When at bottom of image, pad to fill the conversion buffer.
       if (prep.nextBufRow < prep.nextBufStop) {
         for (int ci = 0; ci < cinfo.numComponents; ci++) {
-          _expandBottomEdge(prep.colorBuf[ci], cinfo.imageWidth,
-              base + prep.nextBufRow, base + prep.nextBufStop);
+          _expandBottomEdge(
+            prep.colorBuf[ci],
+            cinfo.imageWidth,
+            base + prep.nextBufRow,
+            base + prep.nextBufStop,
+          );
         }
         prep.nextBufRow = prep.nextBufStop;
       }
@@ -215,8 +253,12 @@ void _preProcessContext(JpegCompress cinfo, JSampArray inputBuf,
     // If we've gotten enough data, downsample a row group.
     if (prep.nextBufRow == prep.nextBufStop) {
       cinfo.downsample!.downsample!(
-          cinfo, prep.colorBuf, base + prep.thisRowGroup,
-          outputBuf, outRowGroupCtr[0]);
+        cinfo,
+        prep.colorBuf,
+        base + prep.thisRowGroup,
+        outputBuf,
+        outRowGroupCtr[0],
+      );
       outRowGroupCtr[0]++;
       // Advance pointers with wraparound as necessary.
       prep.thisRowGroup += cinfo.maxVSampFactor;
@@ -244,10 +286,12 @@ void _createContextBuffer(JpegCompress cinfo) {
     final compptr = cinfo.compInfo[ci];
     // Allocate the actual buffer space (3 row groups) for this component.
     final trueBuffer = cinfo.mem!.allocSarray!(
-        cinfo, jpoolImage,
-        ((compptr.widthInBlocks * dataUnit * cinfo.maxHSampFactor) ~/
-            compptr.hSampFactor),
-        3 * rgroupHeight);
+      cinfo,
+      jpoolImage,
+      ((compptr.widthInBlocks * dataUnit * cinfo.maxHSampFactor) ~/
+          compptr.hSampFactor),
+      3 * rgroupHeight,
+    );
     // Mirror C's "fake buffer" of row pointers: one wraparound row group
     // above (aliasing group 2) and one below (aliasing group 0), so the
     // downsampler can read context rows across the circular-buffer wrap.
@@ -290,10 +334,12 @@ void jinitCPrepController(JpegCompress cinfo, bool needFullBuffer) {
     for (int ci = 0; ci < cinfo.numComponents; ci++) {
       final compptr = cinfo.compInfo[ci];
       prep.colorBuf[ci] = cinfo.mem!.allocSarray!(
-          cinfo, jpoolImage,
-          ((compptr.widthInBlocks * dataUnit * cinfo.maxHSampFactor) ~/
-              compptr.hSampFactor),
-          cinfo.maxVSampFactor);
+        cinfo,
+        jpoolImage,
+        ((compptr.widthInBlocks * dataUnit * cinfo.maxHSampFactor) ~/
+            compptr.hSampFactor),
+        cinfo.maxVSampFactor,
+      );
     }
   }
 }

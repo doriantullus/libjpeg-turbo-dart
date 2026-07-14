@@ -483,8 +483,7 @@ class TjScalingFactor {
   /// Compute the scaled value of [dimension] using this scaling factor.
   ///
   /// Equivalent to `ceil(dimension * num / denom)`.
-  int scaled(int dimension) =>
-      (dimension * num + denom - 1) ~/ denom;
+  int scaled(int dimension) => (dimension * num + denom - 1) ~/ denom;
 
   @override
   bool operator ==(Object other) =>
@@ -502,7 +501,7 @@ class TjScalingFactor {
 /// This is the Dart equivalent of the C macro `TJSCALED(dimension, sf)`.
 int tjScaled(int dimension, TjScalingFactor scalingFactor) =>
     (dimension * scalingFactor.num + scalingFactor.denom - 1) ~/
-        scalingFactor.denom;
+    scalingFactor.denom;
 
 /// All supported scaling factors (IDCT scaling).
 const List<TjScalingFactor> tjScalingFactors = [
@@ -573,14 +572,15 @@ class TjRegion {
 /// [transform] is the transform specification.
 ///
 /// Return `true` on success, `false` on error.
-typedef TjCustomFilter = bool Function(
-  List<int> coeffs,
-  TjRegion arrayRegion,
-  TjRegion planeRegion,
-  int componentId,
-  int transformId,
-  TjTransform transform,
-);
+typedef TjCustomFilter =
+    bool Function(
+      List<int> coeffs,
+      TjRegion arrayRegion,
+      TjRegion planeRegion,
+      int componentId,
+      int transformId,
+      TjTransform transform,
+    );
 
 /// Lossless transform specification.
 class TjTransform {
@@ -608,13 +608,12 @@ class TjTransform {
     int? op,
     int? options,
     TjCustomFilter? customFilter,
-  }) =>
-      TjTransform(
-        r: r ?? this.r,
-        op: op ?? this.op,
-        options: options ?? this.options,
-        customFilter: customFilter ?? this.customFilter,
-      );
+  }) => TjTransform(
+    r: r ?? this.r,
+    op: op ?? this.op,
+    options: options ?? this.options,
+    customFilter: customFilter ?? this.customFilter,
+  );
 }
 
 // ============================================================
@@ -784,151 +783,211 @@ class TjInstance {
 
     switch (param) {
       case TjParam.stopOnWarning:
-        if (value < 0 || value > 1) return _throw('Parameter value out of range');
+        if (value < 0 || value > 1)
+          return _throw('Parameter value out of range');
         _stopOnWarning = value != 0;
         return 0;
 
       case TjParam.bottomUp:
-        if (value < 0 || value > 1) return _throw('Parameter value out of range');
+        if (value < 0 || value > 1)
+          return _throw('Parameter value out of range');
         _bottomUp = value != 0;
         return 0;
 
       case TjParam.noRealloc:
         if ((_init & _compress) == 0)
-          return _throw('TJPARAM_NOREALLOC is not applicable to decompression instances.');
-        if (value < 0 || value > 1) return _throw('Parameter value out of range');
+          return _throw(
+            'TJPARAM_NOREALLOC is not applicable to decompression instances.',
+          );
+        if (value < 0 || value > 1)
+          return _throw('Parameter value out of range');
         _noRealloc = value != 0;
         return 0;
 
       case TjParam.quality:
         if ((_init & _compress) == 0)
-          return _throw('TJPARAM_QUALITY is not applicable to decompression instances.');
-        if (value < 1 || value > 100) return _throw('Parameter value out of range');
+          return _throw(
+            'TJPARAM_QUALITY is not applicable to decompression instances.',
+          );
+        if (value < 1 || value > 100)
+          return _throw('Parameter value out of range');
         _quality = value;
         return 0;
 
       case TjParam.subsamp:
-        if (value < 0 || value >= _numSamp) return _throw('Parameter value out of range');
+        if (value < 0 || value >= _numSamp)
+          return _throw('Parameter value out of range');
         _subsamp = value;
         return 0;
 
       case TjParam.jpegWidth:
         if ((_init & _decompress) == 0)
-          return _throw('TJPARAM_JPEGWIDTH is not applicable to compression instances.');
-        return _throw('TJPARAM_JPEGWIDTH is read-only in decompression instances.');
+          return _throw(
+            'TJPARAM_JPEGWIDTH is not applicable to compression instances.',
+          );
+        return _throw(
+          'TJPARAM_JPEGWIDTH is read-only in decompression instances.',
+        );
 
       case TjParam.jpegHeight:
         if ((_init & _decompress) == 0)
-          return _throw('TJPARAM_JPEGHEIGHT is not applicable to compression instances.');
-        return _throw('TJPARAM_JPEGHEIGHT is read-only in decompression instances.');
+          return _throw(
+            'TJPARAM_JPEGHEIGHT is not applicable to compression instances.',
+          );
+        return _throw(
+          'TJPARAM_JPEGHEIGHT is read-only in decompression instances.',
+        );
 
       case TjParam.precision:
-        if (value < 2 || value > 16) return _throw('Parameter value out of range');
+        if (value < 2 || value > 16)
+          return _throw('Parameter value out of range');
         _precision = value;
         return 0;
 
       case TjParam.colorspace:
         if ((_init & _compress) == 0)
-          return _throw('TJPARAM_COLORSPACE is read-only in decompression instances.');
-        if (value < tjCsDefault || value >= tjNumCs) return _throw('Parameter value out of range');
+          return _throw(
+            'TJPARAM_COLORSPACE is read-only in decompression instances.',
+          );
+        if (value < tjCsDefault || value >= tjNumCs)
+          return _throw('Parameter value out of range');
         _colorspace = value;
         return 0;
 
       case TjParam.fastUpsample:
         if ((_init & _decompress) == 0)
-          return _throw('TJPARAM_FASTUPSAMPLE is not applicable to compression instances.');
-        if (value < 0 || value > 1) return _throw('Parameter value out of range');
+          return _throw(
+            'TJPARAM_FASTUPSAMPLE is not applicable to compression instances.',
+          );
+        if (value < 0 || value > 1)
+          return _throw('Parameter value out of range');
         _fastUpsample = value != 0;
         return 0;
 
       case TjParam.fastDct:
-        if (value < 0 || value > 1) return _throw('Parameter value out of range');
+        if (value < 0 || value > 1)
+          return _throw('Parameter value out of range');
         _fastDct = value != 0;
         return 0;
 
       case TjParam.optimize:
         if ((_init & _compress) == 0)
-          return _throw('TJPARAM_OPTIMIZE is not applicable to decompression instances.');
-        if (value < 0 || value > 1) return _throw('Parameter value out of range');
+          return _throw(
+            'TJPARAM_OPTIMIZE is not applicable to decompression instances.',
+          );
+        if (value < 0 || value > 1)
+          return _throw('Parameter value out of range');
         _optimize = value != 0;
         return 0;
 
       case TjParam.progressive:
         if ((_init & _compress) == 0)
-          return _throw('TJPARAM_PROGRESSIVE is read-only in decompression instances.');
-        if (value < 0 || value > 1) return _throw('Parameter value out of range');
+          return _throw(
+            'TJPARAM_PROGRESSIVE is read-only in decompression instances.',
+          );
+        if (value < 0 || value > 1)
+          return _throw('Parameter value out of range');
         _progressive = value != 0;
         return 0;
 
       case TjParam.scanLimit:
         if ((_init & _decompress) == 0)
-          return _throw('TJPARAM_SCANLIMIT is not applicable to compression instances.');
+          return _throw(
+            'TJPARAM_SCANLIMIT is not applicable to compression instances.',
+          );
         if (value < 0) return _throw('Parameter value out of range');
         _scanLimit = value;
         return 0;
 
       case TjParam.arithmetic:
         if ((_init & _compress) == 0)
-          return _throw('TJPARAM_ARITHMETIC is read-only in decompression instances.');
-        if (value < 0 || value > 1) return _throw('Parameter value out of range');
+          return _throw(
+            'TJPARAM_ARITHMETIC is read-only in decompression instances.',
+          );
+        if (value < 0 || value > 1)
+          return _throw('Parameter value out of range');
         _arithmetic = value != 0;
         return 0;
 
       case TjParam.lossless:
         if ((_init & _compress) == 0)
-          return _throw('TJPARAM_LOSSLESS is read-only in decompression instances.');
-        if (value < 0 || value > 1) return _throw('Parameter value out of range');
+          return _throw(
+            'TJPARAM_LOSSLESS is read-only in decompression instances.',
+          );
+        if (value < 0 || value > 1)
+          return _throw('Parameter value out of range');
         _lossless = value != 0;
         return 0;
 
       case TjParam.losslessPsv:
         if ((_init & _compress) == 0)
-          return _throw('TJPARAM_LOSSLESSPSV is read-only in decompression instances.');
-        if (value < 1 || value > 7) return _throw('Parameter value out of range');
+          return _throw(
+            'TJPARAM_LOSSLESSPSV is read-only in decompression instances.',
+          );
+        if (value < 1 || value > 7)
+          return _throw('Parameter value out of range');
         _losslessPsv = value;
         return 0;
 
       case TjParam.losslessPt:
         if ((_init & _compress) == 0)
-          return _throw('TJPARAM_LOSSLESSPT is read-only in decompression instances.');
-        if (value < 0 || value > 15) return _throw('Parameter value out of range');
+          return _throw(
+            'TJPARAM_LOSSLESSPT is read-only in decompression instances.',
+          );
+        if (value < 0 || value > 15)
+          return _throw('Parameter value out of range');
         _losslessPt = value;
         return 0;
 
       case TjParam.restartBlocks:
         if ((_init & _compress) == 0)
-          return _throw('TJPARAM_RESTARTBLOCKS is not applicable to decompression instances.');
-        if (value < 0 || value > 65535) return _throw('Parameter value out of range');
+          return _throw(
+            'TJPARAM_RESTARTBLOCKS is not applicable to decompression instances.',
+          );
+        if (value < 0 || value > 65535)
+          return _throw('Parameter value out of range');
         _restartIntervalBlocks = value;
         if (value != 0) _restartIntervalRows = 0;
         return 0;
 
       case TjParam.restartRows:
         if ((_init & _compress) == 0)
-          return _throw('TJPARAM_RESTARTROWS is not applicable to decompression instances.');
-        if (value < 0 || value > 65535) return _throw('Parameter value out of range');
+          return _throw(
+            'TJPARAM_RESTARTROWS is not applicable to decompression instances.',
+          );
+        if (value < 0 || value > 65535)
+          return _throw('Parameter value out of range');
         _restartIntervalRows = value;
         if (value != 0) _restartIntervalBlocks = 0;
         return 0;
 
       case TjParam.xDensity:
         if ((_init & _compress) == 0)
-          return _throw('TJPARAM_XDENSITY is read-only in decompression instances.');
-        if (value < 1 || value > 65535) return _throw('Parameter value out of range');
+          return _throw(
+            'TJPARAM_XDENSITY is read-only in decompression instances.',
+          );
+        if (value < 1 || value > 65535)
+          return _throw('Parameter value out of range');
         _xDensity = value;
         return 0;
 
       case TjParam.yDensity:
         if ((_init & _compress) == 0)
-          return _throw('TJPARAM_YDENSITY is read-only in decompression instances.');
-        if (value < 1 || value > 65535) return _throw('Parameter value out of range');
+          return _throw(
+            'TJPARAM_YDENSITY is read-only in decompression instances.',
+          );
+        if (value < 1 || value > 65535)
+          return _throw('Parameter value out of range');
         _yDensity = value;
         return 0;
 
       case TjParam.densityUnits:
         if ((_init & _compress) == 0)
-          return _throw('TJPARAM_DENSITYUNITS is read-only in decompression instances.');
-        if (value < 0 || value > 2) return _throw('Parameter value out of range');
+          return _throw(
+            'TJPARAM_DENSITYUNITS is read-only in decompression instances.',
+          );
+        if (value < 0 || value > 2)
+          return _throw('Parameter value out of range');
         _densityUnits = value;
         return 0;
 
@@ -943,7 +1002,8 @@ class TjInstance {
         return 0;
 
       case TjParam.saveMarkers:
-        if (value < 0 || value > 4) return _throw('Parameter value out of range');
+        if (value < 0 || value > 4)
+          return _throw('Parameter value out of range');
         _saveMarkers = value;
         return 0;
     }
@@ -954,32 +1014,58 @@ class TjInstance {
   /// Returns the parameter value, or -1 if unknown.
   int get(TjParam param) {
     switch (param) {
-      case TjParam.stopOnWarning:  return _stopOnWarning ? 1 : 0;
-      case TjParam.bottomUp:       return _bottomUp ? 1 : 0;
-      case TjParam.noRealloc:      return _noRealloc ? 1 : 0;
-      case TjParam.quality:        return _quality;
-      case TjParam.subsamp:        return _subsamp;
-      case TjParam.jpegWidth:      return _jpegWidth;
-      case TjParam.jpegHeight:     return _jpegHeight;
-      case TjParam.precision:      return _precision;
-      case TjParam.colorspace:     return _colorspace;
-      case TjParam.fastUpsample:   return _fastUpsample ? 1 : 0;
-      case TjParam.fastDct:        return _fastDct ? 1 : 0;
-      case TjParam.optimize:       return _optimize ? 1 : 0;
-      case TjParam.progressive:    return _progressive ? 1 : 0;
-      case TjParam.scanLimit:      return _scanLimit;
-      case TjParam.arithmetic:     return _arithmetic ? 1 : 0;
-      case TjParam.lossless:       return _lossless ? 1 : 0;
-      case TjParam.losslessPsv:    return _losslessPsv;
-      case TjParam.losslessPt:     return _losslessPt;
-      case TjParam.restartBlocks:  return _restartIntervalBlocks;
-      case TjParam.restartRows:    return _restartIntervalRows;
-      case TjParam.xDensity:      return _xDensity;
-      case TjParam.yDensity:      return _yDensity;
-      case TjParam.densityUnits:   return _densityUnits;
-      case TjParam.maxMemory:      return _maxMemory;
-      case TjParam.maxPixels:      return _maxPixels;
-      case TjParam.saveMarkers:    return _saveMarkers;
+      case TjParam.stopOnWarning:
+        return _stopOnWarning ? 1 : 0;
+      case TjParam.bottomUp:
+        return _bottomUp ? 1 : 0;
+      case TjParam.noRealloc:
+        return _noRealloc ? 1 : 0;
+      case TjParam.quality:
+        return _quality;
+      case TjParam.subsamp:
+        return _subsamp;
+      case TjParam.jpegWidth:
+        return _jpegWidth;
+      case TjParam.jpegHeight:
+        return _jpegHeight;
+      case TjParam.precision:
+        return _precision;
+      case TjParam.colorspace:
+        return _colorspace;
+      case TjParam.fastUpsample:
+        return _fastUpsample ? 1 : 0;
+      case TjParam.fastDct:
+        return _fastDct ? 1 : 0;
+      case TjParam.optimize:
+        return _optimize ? 1 : 0;
+      case TjParam.progressive:
+        return _progressive ? 1 : 0;
+      case TjParam.scanLimit:
+        return _scanLimit;
+      case TjParam.arithmetic:
+        return _arithmetic ? 1 : 0;
+      case TjParam.lossless:
+        return _lossless ? 1 : 0;
+      case TjParam.losslessPsv:
+        return _losslessPsv;
+      case TjParam.losslessPt:
+        return _losslessPt;
+      case TjParam.restartBlocks:
+        return _restartIntervalBlocks;
+      case TjParam.restartRows:
+        return _restartIntervalRows;
+      case TjParam.xDensity:
+        return _xDensity;
+      case TjParam.yDensity:
+        return _yDensity;
+      case TjParam.densityUnits:
+        return _densityUnits;
+      case TjParam.maxMemory:
+        return _maxMemory;
+      case TjParam.maxPixels:
+        return _maxPixels;
+      case TjParam.saveMarkers:
+        return _saveMarkers;
     }
   }
 
@@ -1063,8 +1149,10 @@ class TjInstance {
       return 0;
     }
 
-    if (croppingRegion.x < 0 || croppingRegion.y < 0 ||
-        croppingRegion.w < 0 || croppingRegion.h < 0)
+    if (croppingRegion.x < 0 ||
+        croppingRegion.y < 0 ||
+        croppingRegion.w < 0 ||
+        croppingRegion.h < 0)
       return _throw('Invalid cropping region');
 
     if (_jpegWidth < 0 || _jpegHeight < 0)
@@ -1081,15 +1169,18 @@ class TjInstance {
 
     final scaledMcuWidth = tjScaled(tjMCUWidth[_subsamp], _scalingFactor);
     if (croppingRegion.x % scaledMcuWidth != 0)
-      return _throw('The left boundary of the cropping region is not '
-          'divisible by the scaled iMCU width');
+      return _throw(
+        'The left boundary of the cropping region is not '
+        'divisible by the scaled iMCU width',
+      );
 
     int w = croppingRegion.w;
     int h = croppingRegion.h;
     if (w == 0) w = scaledWidth - croppingRegion.x;
     if (h == 0) h = scaledHeight - croppingRegion.y;
 
-    if (w <= 0 || h <= 0 ||
+    if (w <= 0 ||
+        h <= 0 ||
         croppingRegion.x + w > scaledWidth ||
         croppingRegion.y + h > scaledHeight)
       return _throw('The cropping region exceeds the scaled image dimensions');
@@ -1112,8 +1203,10 @@ class TjInstance {
   ///
   /// Returns the buffer size in bytes, or 0 if arguments are out of bounds.
   static int jpegBufSize(int width, int height, int jpegSubsamp) {
-    if (width < 1 || height < 1 ||
-        jpegSubsamp < tjSampUnknown || jpegSubsamp >= tjNumSamp) {
+    if (width < 1 ||
+        height < 1 ||
+        jpegSubsamp < tjSampUnknown ||
+        jpegSubsamp >= tjNumSamp) {
       return 0;
     }
     if (jpegSubsamp == tjSampUnknown) jpegSubsamp = TjSamp.s444.index;
@@ -1123,7 +1216,8 @@ class TjInstance {
     final chromasf = (jpegSubsamp == TjSamp.gray.index)
         ? 0
         : 4 * 64 ~/ (mcuw * mcuh);
-    final retval = tjPad(width, mcuw) * tjPad(height, mcuh) * (2 + chromasf) + 2048;
+    final retval =
+        tjPad(width, mcuw) * tjPad(height, mcuh) * (2 + chromasf) + 2048;
     return retval;
   }
 
@@ -1139,8 +1233,8 @@ class TjInstance {
   ///
   /// Returns the size in bytes, or 0 if arguments are out of bounds.
   static int yuvBufSize(int width, int align, int height, int subsamp) {
-    if (align < 1 || !tjIsPow2(align) ||
-        subsamp < 0 || subsamp >= tjNumSamp) return 0;
+    if (align < 1 || !tjIsPow2(align) || subsamp < 0 || subsamp >= tjNumSamp)
+      return 0;
 
     final nc = (subsamp == TjSamp.gray.index) ? 1 : 3;
     int retval = 0;
@@ -1160,18 +1254,25 @@ class TjInstance {
   /// [stride] is bytes per row (0 = plane width).
   ///
   /// Returns the size in bytes, or 0 if arguments are out of bounds.
-  static int yuvPlaneSize(int componentId, int width, int stride,
-      int height, int subsamp) {
-    if (width < 1 || height < 1 ||
-        subsamp < 0 || subsamp >= tjNumSamp) return 0;
+  static int yuvPlaneSize(
+    int componentId,
+    int width,
+    int stride,
+    int height,
+    int subsamp,
+  ) {
+    if (width < 1 || height < 1 || subsamp < 0 || subsamp >= tjNumSamp)
+      return 0;
 
     final pw = yuvPlaneWidth(componentId, width, subsamp);
     final ph = yuvPlaneHeight(componentId, height, subsamp);
     if (pw == 0 || ph == 0) return 0;
 
     int s = stride;
-    if (s == 0) s = pw;
-    else s = s.abs();
+    if (s == 0)
+      s = pw;
+    else
+      s = s.abs();
 
     return s * (ph - 1) + pw;
   }
@@ -1219,13 +1320,21 @@ class TjInstance {
   ///
   /// Returns a [TjCompressResult] containing the JPEG bytes, or null on error.
   TjCompressResult? compress8(
-      Uint8List srcBuf, int width, int pitch, int height, int pixelFormat) {
+    Uint8List srcBuf,
+    int width,
+    int pitch,
+    int height,
+    int pixelFormat,
+  ) {
     if ((_init & _compress) == 0) {
       _throw('Instance has not been initialized for compression');
       return null;
     }
-    if (srcBuf.isEmpty || width <= 0 || height <= 0 ||
-        pixelFormat < 0 || pixelFormat >= tjNumPf) {
+    if (srcBuf.isEmpty ||
+        width <= 0 ||
+        height <= 0 ||
+        pixelFormat < 0 ||
+        pixelFormat >= tjNumPf) {
       _throw('Invalid argument');
       return null;
     }
@@ -1331,13 +1440,20 @@ class TjInstance {
   ///
   /// Returns a [TjCompressResult], or null on error.
   TjCompressResult? compressFromYuv8(
-      Uint8List srcBuf, int width, int align, int height) {
+    Uint8List srcBuf,
+    int width,
+    int align,
+    int height,
+  ) {
     if ((_init & _compress) == 0) {
       _throw('Instance has not been initialized for compression');
       return null;
     }
-    if (srcBuf.isEmpty || width <= 0 || align < 1 ||
-        !tjIsPow2(align) || height <= 0) {
+    if (srcBuf.isEmpty ||
+        width <= 0 ||
+        align < 1 ||
+        !tjIsPow2(align) ||
+        height <= 0) {
       _throw('Invalid argument');
       return null;
     }
@@ -1361,19 +1477,26 @@ class TjInstance {
   ///
   /// Returns a [TjCompressResult], or null on error.
   TjCompressResult? compressFromYuvPlanes8(
-      List<Uint8List> srcPlanes, int width, List<int>? strides, int height) {
+    List<Uint8List> srcPlanes,
+    int width,
+    List<int>? strides,
+    int height,
+  ) {
     if ((_init & _compress) == 0) {
       _throw('Instance has not been initialized for compression');
       return null;
     }
-    if (srcPlanes.isEmpty || srcPlanes[0].isEmpty ||
-        width <= 0 || height <= 0) {
+    if (srcPlanes.isEmpty ||
+        srcPlanes[0].isEmpty ||
+        width <= 0 ||
+        height <= 0) {
       _throw('Invalid argument');
       return null;
     }
     if (_subsamp != TjSamp.gray.index &&
         (srcPlanes.length < 3 ||
-         srcPlanes[1].isEmpty || srcPlanes[2].isEmpty)) {
+            srcPlanes[1].isEmpty ||
+            srcPlanes[2].isEmpty)) {
       _throw('Invalid argument');
       return null;
     }
@@ -1401,10 +1524,19 @@ class TjInstance {
   ///
   /// Returns a [TjCompressResult], or null on error.
   TjCompressResult? compress2(
-      Uint8List srcBuf, int width, int pitch, int height,
-      int pixelFormat, int jpegSubsamp, int jpegQual, int flags) {
-    if (jpegSubsamp < 0 || jpegSubsamp >= _numSamp ||
-        jpegQual < 0 || jpegQual > 100) {
+    Uint8List srcBuf,
+    int width,
+    int pitch,
+    int height,
+    int pixelFormat,
+    int jpegSubsamp,
+    int jpegQual,
+    int flags,
+  ) {
+    if (jpegSubsamp < 0 ||
+        jpegSubsamp >= _numSamp ||
+        jpegQual < 0 ||
+        jpegQual > 100) {
       _throw('Invalid argument');
       return null;
     }
@@ -1416,8 +1548,15 @@ class TjInstance {
 
   /// Legacy `tjCompress` — compress using pixel size and flags.
   TjCompressResult? compress(
-      Uint8List srcBuf, int width, int pitch, int height,
-      int pixelSize, int jpegSubsamp, int jpegQual, int flags) {
+    Uint8List srcBuf,
+    int width,
+    int pitch,
+    int height,
+    int pixelSize,
+    int jpegSubsamp,
+    int jpegQual,
+    int flags,
+  ) {
     if (flags & tjYuv != 0) {
       // YUV path
       _subsamp = jpegSubsamp;
@@ -1431,14 +1570,28 @@ class TjInstance {
       _throw('Invalid pixel size');
       return null;
     }
-    return compress2(srcBuf, width, pitch, height, pf,
-        jpegSubsamp, jpegQual, flags | tjFlagNoRealloc);
+    return compress2(
+      srcBuf,
+      width,
+      pitch,
+      height,
+      pf,
+      jpegSubsamp,
+      jpegQual,
+      flags | tjFlagNoRealloc,
+    );
   }
 
   /// Legacy `tjCompressFromYUV` — compress from unified planar YUV.
   TjCompressResult? compressFromYuv(
-      Uint8List srcBuf, int width, int align, int height,
-      int subsamp, int jpegQual, int flags) {
+    Uint8List srcBuf,
+    int width,
+    int align,
+    int height,
+    int subsamp,
+    int jpegQual,
+    int flags,
+  ) {
     if (subsamp < 0 || subsamp >= _numSamp) {
       _throw('Invalid argument');
       return null;
@@ -1463,13 +1616,24 @@ class TjInstance {
   ///
   /// Returns 0 on success, -1 on error.
   int encodeYuvPlanes8(
-      Uint8List srcBuf, int width, int pitch, int height, int pixelFormat,
-      List<Uint8List> dstPlanes, List<int>? strides) {
+    Uint8List srcBuf,
+    int width,
+    int pitch,
+    int height,
+    int pixelFormat,
+    List<Uint8List> dstPlanes,
+    List<int>? strides,
+  ) {
     if ((_init & _compress) == 0)
       return _throw('Instance has not been initialized for compression');
-    if (srcBuf.isEmpty || width <= 0 || pitch < 0 || height <= 0 ||
-        pixelFormat < 0 || pixelFormat >= tjNumPf ||
-        dstPlanes.isEmpty || dstPlanes[0].isEmpty) {
+    if (srcBuf.isEmpty ||
+        width <= 0 ||
+        pitch < 0 ||
+        height <= 0 ||
+        pixelFormat < 0 ||
+        pixelFormat >= tjNumPf ||
+        dstPlanes.isEmpty ||
+        dstPlanes[0].isEmpty) {
       return _throw('Invalid argument');
     }
     if (_subsamp != TjSamp.gray.index &&
@@ -1487,10 +1651,19 @@ class TjInstance {
   ///
   /// Returns 0 on success, -1 on error.
   int encodeYuv8(
-      Uint8List srcBuf, int width, int pitch, int height, int pixelFormat,
-      Uint8List dstBuf, int align) {
-    if (width <= 0 || height <= 0 || dstBuf.isEmpty ||
-        align < 1 || !tjIsPow2(align))
+    Uint8List srcBuf,
+    int width,
+    int pitch,
+    int height,
+    int pixelFormat,
+    Uint8List dstBuf,
+    int align,
+  ) {
+    if (width <= 0 ||
+        height <= 0 ||
+        dstBuf.isEmpty ||
+        align < 1 ||
+        !tjIsPow2(align))
       return _throw('Invalid argument');
     if (_subsamp == tjSampUnknown)
       return _throw('TJPARAM_SUBSAMP must be specified');
@@ -1518,16 +1691,30 @@ class TjInstance {
       strides.add(0);
     }
 
-    return encodeYuvPlanes8(srcBuf, width, pitch, height, pixelFormat,
-        dstPlanes, strides);
+    return encodeYuvPlanes8(
+      srcBuf,
+      width,
+      pitch,
+      height,
+      pixelFormat,
+      dstPlanes,
+      strides,
+    );
   }
 
   /// Legacy `tjEncodeYUV3`.
   int encodeYuv3(
-      Uint8List srcBuf, int width, int pitch, int height, int pixelFormat,
-      Uint8List dstBuf, int align, int subsamp, int flags) {
-    if (subsamp < 0 || subsamp >= _numSamp)
-      return _throw('Invalid argument');
+    Uint8List srcBuf,
+    int width,
+    int pitch,
+    int height,
+    int pixelFormat,
+    Uint8List dstBuf,
+    int align,
+    int subsamp,
+    int flags,
+  ) {
+    if (subsamp < 0 || subsamp >= _numSamp) return _throw('Invalid argument');
     _subsamp = subsamp;
     _processFlags(flags, true);
     return encodeYuv8(srcBuf, width, pitch, height, pixelFormat, dstBuf, align);
@@ -1535,15 +1722,37 @@ class TjInstance {
 
   /// Legacy `tjEncodeYUV2` (align defaults to 4).
   int encodeYuv2(
-      Uint8List srcBuf, int width, int pitch, int height, int pixelFormat,
-      Uint8List dstBuf, int subsamp, int flags) =>
-      encodeYuv3(srcBuf, width, pitch, height, pixelFormat,
-          dstBuf, 4, subsamp, flags);
+    Uint8List srcBuf,
+    int width,
+    int pitch,
+    int height,
+    int pixelFormat,
+    Uint8List dstBuf,
+    int subsamp,
+    int flags,
+  ) => encodeYuv3(
+    srcBuf,
+    width,
+    pitch,
+    height,
+    pixelFormat,
+    dstBuf,
+    4,
+    subsamp,
+    flags,
+  );
 
   /// Legacy `tjEncodeYUV` (pixel size → pixel format).
   int encodeYuv(
-      Uint8List srcBuf, int width, int pitch, int height, int pixelSize,
-      Uint8List dstBuf, int subsamp, int flags) {
+    Uint8List srcBuf,
+    int width,
+    int pitch,
+    int height,
+    int pixelSize,
+    Uint8List dstBuf,
+    int subsamp,
+    int flags,
+  ) {
     final pf = _getPixelFormat(pixelSize, flags);
     if (pf < 0) return _throw('Invalid pixel size');
     return encodeYuv2(srcBuf, width, pitch, height, pf, dstBuf, subsamp, flags);
@@ -1563,8 +1772,7 @@ class TjInstance {
   int decompressHeader(Uint8List jpegBuf) {
     if ((_init & _decompress) == 0)
       return _throw('Instance has not been initialized for decompression');
-    if (jpegBuf.isEmpty)
-      return _throw('Invalid argument');
+    if (jpegBuf.isEmpty) return _throw('Invalid argument');
 
     // Wire up the libjpeg Dart core to parse the JPEG header.
     final cinfo = JpegDecompress();
@@ -1623,11 +1831,14 @@ class TjInstance {
   ///
   /// Returns 0 on success, -1 on error.
   int decompress8(
-      Uint8List jpegBuf, Uint8List dstBuf, int pitch, int pixelFormat) {
+    Uint8List jpegBuf,
+    Uint8List dstBuf,
+    int pitch,
+    int pixelFormat,
+  ) {
     if ((_init & _decompress) == 0)
       return _throw('Instance has not been initialized for decompression');
-    if (jpegBuf.isEmpty || dstBuf.isEmpty)
-      return _throw('Invalid argument');
+    if (jpegBuf.isEmpty || dstBuf.isEmpty) return _throw('Invalid argument');
     if (pixelFormat < 0 || pixelFormat >= tjNumPf)
       return _throw('Invalid argument');
 
@@ -1702,8 +1913,14 @@ class TjInstance {
   ///
   /// Returns 0 on success, -1 on error.
   int decompress2(
-      Uint8List jpegBuf, Uint8List dstBuf,
-      int width, int pitch, int height, int pixelFormat, int flags) {
+    Uint8List jpegBuf,
+    Uint8List dstBuf,
+    int width,
+    int pitch,
+    int height,
+    int pixelFormat,
+    int flags,
+  ) {
     if ((_init & _decompress) == 0)
       return _throw('Instance has not been initialized for decompression');
     if (jpegBuf.isEmpty || width < 0 || height < 0)
@@ -1737,8 +1954,14 @@ class TjInstance {
 
   /// Legacy `tjDecompress` — decompress using pixel size and flags.
   int decompress(
-      Uint8List jpegBuf, Uint8List dstBuf,
-      int width, int pitch, int height, int pixelSize, int flags) {
+    Uint8List jpegBuf,
+    Uint8List dstBuf,
+    int width,
+    int pitch,
+    int height,
+    int pixelSize,
+    int flags,
+  ) {
     if (flags & tjYuv != 0) {
       return decompressToYuv(jpegBuf, dstBuf, flags);
     }
@@ -1751,7 +1974,10 @@ class TjInstance {
   ///
   /// Returns 0 on success, -1 on error.
   int decompressToYuvPlanes8(
-      Uint8List jpegBuf, List<Uint8List> dstPlanes, List<int>? strides) {
+    Uint8List jpegBuf,
+    List<Uint8List> dstPlanes,
+    List<int>? strides,
+  ) {
     if ((_init & _decompress) == 0)
       return _throw('Instance has not been initialized for decompression');
     if (jpegBuf.isEmpty || dstPlanes.isEmpty || dstPlanes[0].isEmpty)
@@ -1807,8 +2033,13 @@ class TjInstance {
 
   /// Legacy `tjDecompressToYUV2`.
   int decompressToYuv2(
-      Uint8List jpegBuf, Uint8List dstBuf,
-      int width, int align, int height, int flags) {
+    Uint8List jpegBuf,
+    Uint8List dstBuf,
+    int width,
+    int align,
+    int height,
+    int flags,
+  ) {
     if ((_init & _decompress) == 0)
       return _throw('Instance has not been initialized for decompression');
     if (jpegBuf.isEmpty || width < 0 || height < 0)
@@ -1850,13 +2081,24 @@ class TjInstance {
   ///
   /// Returns 0 on success, -1 on error.
   int decodeYuvPlanes8(
-      List<Uint8List> srcPlanes, List<int>? strides,
-      Uint8List dstBuf, int width, int pitch, int height, int pixelFormat) {
+    List<Uint8List> srcPlanes,
+    List<int>? strides,
+    Uint8List dstBuf,
+    int width,
+    int pitch,
+    int height,
+    int pixelFormat,
+  ) {
     if ((_init & _decompress) == 0)
       return _throw('Instance has not been initialized for decompression');
-    if (srcPlanes.isEmpty || srcPlanes[0].isEmpty || dstBuf.isEmpty ||
-        width <= 0 || pitch < 0 || height <= 0 ||
-        pixelFormat < 0 || pixelFormat >= tjNumPf)
+    if (srcPlanes.isEmpty ||
+        srcPlanes[0].isEmpty ||
+        dstBuf.isEmpty ||
+        width <= 0 ||
+        pitch < 0 ||
+        height <= 0 ||
+        pixelFormat < 0 ||
+        pixelFormat >= tjNumPf)
       return _throw('Invalid argument');
     if (_subsamp != TjSamp.gray.index &&
         (srcPlanes.length < 3 || srcPlanes[1].isEmpty || srcPlanes[2].isEmpty))
@@ -1873,10 +2115,19 @@ class TjInstance {
   ///
   /// Returns 0 on success, -1 on error.
   int decodeYuv8(
-      Uint8List srcBuf, int align,
-      Uint8List dstBuf, int width, int pitch, int height, int pixelFormat) {
-    if (srcBuf.isEmpty || align < 1 || !tjIsPow2(align) ||
-        width <= 0 || height <= 0)
+    Uint8List srcBuf,
+    int align,
+    Uint8List dstBuf,
+    int width,
+    int pitch,
+    int height,
+    int pixelFormat,
+  ) {
+    if (srcBuf.isEmpty ||
+        align < 1 ||
+        !tjIsPow2(align) ||
+        width <= 0 ||
+        height <= 0)
       return _throw('Invalid argument');
     if (_subsamp == tjSampUnknown)
       return _throw('TJPARAM_SUBSAMP must be specified');
@@ -1903,17 +2154,30 @@ class TjInstance {
       strides.add(0);
     }
 
-    return decodeYuvPlanes8(srcPlanes, strides, dstBuf, width, pitch,
-        height, pixelFormat);
+    return decodeYuvPlanes8(
+      srcPlanes,
+      strides,
+      dstBuf,
+      width,
+      pitch,
+      height,
+      pixelFormat,
+    );
   }
 
   /// Legacy `tjDecodeYUV`.
   int decodeYuv(
-      Uint8List srcBuf, int align, int subsamp,
-      Uint8List dstBuf, int width, int pitch, int height,
-      int pixelFormat, int flags) {
-    if (subsamp < 0 || subsamp >= _numSamp)
-      return _throw('Invalid argument');
+    Uint8List srcBuf,
+    int align,
+    int subsamp,
+    Uint8List dstBuf,
+    int width,
+    int pitch,
+    int height,
+    int pixelFormat,
+    int flags,
+  ) {
+    if (subsamp < 0 || subsamp >= _numSamp) return _throw('Invalid argument');
     _subsamp = subsamp;
     _processFlags(flags, false);
     return decodeYuv8(srcBuf, align, dstBuf, width, pitch, height, pixelFormat);
@@ -1921,15 +2185,28 @@ class TjInstance {
 
   /// Legacy `tjDecodeYUVPlanes`.
   int decodeYuvPlanes(
-      List<Uint8List> srcPlanes, List<int>? strides, int subsamp,
-      Uint8List dstBuf, int width, int pitch, int height,
-      int pixelFormat, int flags) {
-    if (subsamp < 0 || subsamp >= _numSamp)
-      return _throw('Invalid argument');
+    List<Uint8List> srcPlanes,
+    List<int>? strides,
+    int subsamp,
+    Uint8List dstBuf,
+    int width,
+    int pitch,
+    int height,
+    int pixelFormat,
+    int flags,
+  ) {
+    if (subsamp < 0 || subsamp >= _numSamp) return _throw('Invalid argument');
     _subsamp = subsamp;
     _processFlags(flags, false);
-    return decodeYuvPlanes8(srcPlanes, strides, dstBuf, width, pitch,
-        height, pixelFormat);
+    return decodeYuvPlanes8(
+      srcPlanes,
+      strides,
+      dstBuf,
+      width,
+      pitch,
+      height,
+      pixelFormat,
+    );
   }
 
   // ----------------------------------------------------------
@@ -1981,8 +2258,10 @@ class TjInstance {
 
     // Cropping
     if (transform.options & tjxoptCrop != 0) {
-      if (transform.r.x < 0 || transform.r.y < 0 ||
-          transform.r.w < 0 || transform.r.h < 0) {
+      if (transform.r.x < 0 ||
+          transform.r.y < 0 ||
+          transform.r.w < 0 ||
+          transform.r.h < 0) {
         _throw('Invalid cropping region');
         return 0;
       }
@@ -1990,8 +2269,12 @@ class TjInstance {
         _throw('Could not determine subsampling level of JPEG image');
         return 0;
       }
-      final croppedW = transform.r.w == 0 ? dstWidth - transform.r.x : transform.r.w;
-      final croppedH = transform.r.h == 0 ? dstHeight - transform.r.y : transform.r.h;
+      final croppedW = transform.r.w == 0
+          ? dstWidth - transform.r.x
+          : transform.r.w;
+      final croppedH = transform.r.h == 0
+          ? dstHeight - transform.r.y
+          : transform.r.h;
       dstWidth = croppedW;
       dstHeight = croppedH;
     }
@@ -2014,8 +2297,7 @@ class TjInstance {
   ///
   /// Returns a list of transformed JPEG buffers (one per transform), or null
   /// on error.
-  List<Uint8List>? transform(
-      Uint8List jpegBuf, List<TjTransform> transforms) {
+  List<Uint8List>? transform(Uint8List jpegBuf, List<TjTransform> transforms) {
     if ((_init & _compress) == 0 || (_init & _decompress) == 0) {
       _throw('Instance has not been initialized for transformation');
       return null;
@@ -2041,7 +2323,10 @@ class TjInstance {
 
   /// Legacy `tjTransform` with flags.
   List<Uint8List>? transformLegacy(
-      Uint8List jpegBuf, List<TjTransform> transforms, int flags) {
+    Uint8List jpegBuf,
+    List<TjTransform> transforms,
+    int flags,
+  ) {
     _processFlags(flags, true);
     return transform(jpegBuf, transforms);
   }
@@ -2058,7 +2343,9 @@ class TjInstance {
     if (isCompress) {
       _fastDct = (_quality >= 96 || (flags & tjFlagAccurateDct) != 0)
           ? false
-          : (flags & tjFlagFastDct) != 0 ? true : false;
+          : (flags & tjFlagFastDct) != 0
+          ? true
+          : false;
       // If fastDct flag is set explicitly, use it
       if (flags & tjFlagFastDct != 0) _fastDct = true;
     } else {
@@ -2087,13 +2374,20 @@ class TjInstance {
 
   static int _swapSubsamp(int subsamp) {
     switch (subsamp) {
-      case 1: return 4; // 422 -> 440
-      case 4: return 1; // 440 -> 422
-      case 5: return 6; // 411 -> 441
-      case 6: return 5; // 441 -> 411
-      case 7: return 8; // 410 -> 24
-      case 8: return 7; // 24 -> 410
-      default: return subsamp;
+      case 1:
+        return 4; // 422 -> 440
+      case 4:
+        return 1; // 440 -> 422
+      case 5:
+        return 6; // 411 -> 441
+      case 6:
+        return 5; // 441 -> 411
+      case 7:
+        return 8; // 410 -> 24
+      case 8:
+        return 7; // 24 -> 410
+      default:
+        return subsamp;
     }
   }
 
@@ -2155,14 +2449,22 @@ class TjInstance {
       final v1 = cinfo.compInfo[1].vSampFactor;
       final h2 = cinfo.compInfo[2].hSampFactor;
       final v2 = cinfo.compInfo[2].vSampFactor;
-      if (h1 == h0 && v1 == v0 && h2 == h0 && v2 == v0) return TjSamp.s444.index;
-      if (h1 * 2 == h0 && v1 == v0 && h2 * 2 == h0 && v2 == v0) return TjSamp.s422.index;
-      if (h1 * 2 == h0 && v1 * 2 == v0 && h2 * 2 == h0 && v2 * 2 == v0) return TjSamp.s420.index;
-      if (h1 == h0 && v1 * 2 == v0 && h2 == h0 && v2 * 2 == v0) return TjSamp.s440.index;
-      if (h1 * 4 == h0 && v1 == v0 && h2 * 4 == h0 && v2 == v0) return TjSamp.s411.index;
-      if (h1 == h0 && v1 * 4 == v0 && h2 == h0 && v2 * 4 == v0) return TjSamp.s441.index;
-      if (h1 * 4 == h0 && v1 * 2 == v0 && h2 * 4 == h0 && v2 * 2 == v0) return TjSamp.s410.index;
-      if (h1 * 2 == h0 && v1 * 4 == v0 && h2 * 2 == h0 && v2 * 4 == v0) return TjSamp.s24.index;
+      if (h1 == h0 && v1 == v0 && h2 == h0 && v2 == v0)
+        return TjSamp.s444.index;
+      if (h1 * 2 == h0 && v1 == v0 && h2 * 2 == h0 && v2 == v0)
+        return TjSamp.s422.index;
+      if (h1 * 2 == h0 && v1 * 2 == v0 && h2 * 2 == h0 && v2 * 2 == v0)
+        return TjSamp.s420.index;
+      if (h1 == h0 && v1 * 2 == v0 && h2 == h0 && v2 * 2 == v0)
+        return TjSamp.s440.index;
+      if (h1 * 4 == h0 && v1 == v0 && h2 * 4 == h0 && v2 == v0)
+        return TjSamp.s411.index;
+      if (h1 == h0 && v1 * 4 == v0 && h2 == h0 && v2 * 4 == v0)
+        return TjSamp.s441.index;
+      if (h1 * 4 == h0 && v1 * 2 == v0 && h2 * 4 == h0 && v2 * 2 == v0)
+        return TjSamp.s410.index;
+      if (h1 * 2 == h0 && v1 * 4 == v0 && h2 * 2 == h0 && v2 * 4 == v0)
+        return TjSamp.s24.index;
     }
     return tjSampUnknown;
   }
@@ -2177,46 +2479,70 @@ class TjInstance {
     if (cinfo.numComponents < 3) return;
     switch (subsamp) {
       case 0: // 4:4:4 — no subsampling
-        cinfo.compInfo[0].hSampFactor = 1; cinfo.compInfo[0].vSampFactor = 1;
-        cinfo.compInfo[1].hSampFactor = 1; cinfo.compInfo[1].vSampFactor = 1;
-        cinfo.compInfo[2].hSampFactor = 1; cinfo.compInfo[2].vSampFactor = 1;
+        cinfo.compInfo[0].hSampFactor = 1;
+        cinfo.compInfo[0].vSampFactor = 1;
+        cinfo.compInfo[1].hSampFactor = 1;
+        cinfo.compInfo[1].vSampFactor = 1;
+        cinfo.compInfo[2].hSampFactor = 1;
+        cinfo.compInfo[2].vSampFactor = 1;
         break;
       case 1: // 4:2:2 — horizontal subsampling by 2
-        cinfo.compInfo[0].hSampFactor = 2; cinfo.compInfo[0].vSampFactor = 1;
-        cinfo.compInfo[1].hSampFactor = 1; cinfo.compInfo[1].vSampFactor = 1;
-        cinfo.compInfo[2].hSampFactor = 1; cinfo.compInfo[2].vSampFactor = 1;
+        cinfo.compInfo[0].hSampFactor = 2;
+        cinfo.compInfo[0].vSampFactor = 1;
+        cinfo.compInfo[1].hSampFactor = 1;
+        cinfo.compInfo[1].vSampFactor = 1;
+        cinfo.compInfo[2].hSampFactor = 1;
+        cinfo.compInfo[2].vSampFactor = 1;
         break;
       case 2: // 4:2:0 — horizontal and vertical subsampling by 2
-        cinfo.compInfo[0].hSampFactor = 2; cinfo.compInfo[0].vSampFactor = 2;
-        cinfo.compInfo[1].hSampFactor = 1; cinfo.compInfo[1].vSampFactor = 1;
-        cinfo.compInfo[2].hSampFactor = 1; cinfo.compInfo[2].vSampFactor = 1;
+        cinfo.compInfo[0].hSampFactor = 2;
+        cinfo.compInfo[0].vSampFactor = 2;
+        cinfo.compInfo[1].hSampFactor = 1;
+        cinfo.compInfo[1].vSampFactor = 1;
+        cinfo.compInfo[2].hSampFactor = 1;
+        cinfo.compInfo[2].vSampFactor = 1;
         break;
       case 3: // grayscale — should not reach here (numComponents == 1)
         break;
       case 4: // 4:4:0 — vertical subsampling by 2
-        cinfo.compInfo[0].hSampFactor = 1; cinfo.compInfo[0].vSampFactor = 2;
-        cinfo.compInfo[1].hSampFactor = 1; cinfo.compInfo[1].vSampFactor = 1;
-        cinfo.compInfo[2].hSampFactor = 1; cinfo.compInfo[2].vSampFactor = 1;
+        cinfo.compInfo[0].hSampFactor = 1;
+        cinfo.compInfo[0].vSampFactor = 2;
+        cinfo.compInfo[1].hSampFactor = 1;
+        cinfo.compInfo[1].vSampFactor = 1;
+        cinfo.compInfo[2].hSampFactor = 1;
+        cinfo.compInfo[2].vSampFactor = 1;
         break;
       case 5: // 4:1:1 — horizontal subsampling by 4
-        cinfo.compInfo[0].hSampFactor = 4; cinfo.compInfo[0].vSampFactor = 1;
-        cinfo.compInfo[1].hSampFactor = 1; cinfo.compInfo[1].vSampFactor = 1;
-        cinfo.compInfo[2].hSampFactor = 1; cinfo.compInfo[2].vSampFactor = 1;
+        cinfo.compInfo[0].hSampFactor = 4;
+        cinfo.compInfo[0].vSampFactor = 1;
+        cinfo.compInfo[1].hSampFactor = 1;
+        cinfo.compInfo[1].vSampFactor = 1;
+        cinfo.compInfo[2].hSampFactor = 1;
+        cinfo.compInfo[2].vSampFactor = 1;
         break;
       case 6: // 4:4:1 — vertical subsampling by 4
-        cinfo.compInfo[0].hSampFactor = 1; cinfo.compInfo[0].vSampFactor = 4;
-        cinfo.compInfo[1].hSampFactor = 1; cinfo.compInfo[1].vSampFactor = 1;
-        cinfo.compInfo[2].hSampFactor = 1; cinfo.compInfo[2].vSampFactor = 1;
+        cinfo.compInfo[0].hSampFactor = 1;
+        cinfo.compInfo[0].vSampFactor = 4;
+        cinfo.compInfo[1].hSampFactor = 1;
+        cinfo.compInfo[1].vSampFactor = 1;
+        cinfo.compInfo[2].hSampFactor = 1;
+        cinfo.compInfo[2].vSampFactor = 1;
         break;
       case 7: // 4:1:0 — horizontal by 4, vertical by 2
-        cinfo.compInfo[0].hSampFactor = 4; cinfo.compInfo[0].vSampFactor = 2;
-        cinfo.compInfo[1].hSampFactor = 1; cinfo.compInfo[1].vSampFactor = 1;
-        cinfo.compInfo[2].hSampFactor = 1; cinfo.compInfo[2].vSampFactor = 1;
+        cinfo.compInfo[0].hSampFactor = 4;
+        cinfo.compInfo[0].vSampFactor = 2;
+        cinfo.compInfo[1].hSampFactor = 1;
+        cinfo.compInfo[1].vSampFactor = 1;
+        cinfo.compInfo[2].hSampFactor = 1;
+        cinfo.compInfo[2].vSampFactor = 1;
         break;
       case 8: // 2:4 — horizontal by 2, vertical by 4
-        cinfo.compInfo[0].hSampFactor = 2; cinfo.compInfo[0].vSampFactor = 4;
-        cinfo.compInfo[1].hSampFactor = 1; cinfo.compInfo[1].vSampFactor = 1;
-        cinfo.compInfo[2].hSampFactor = 1; cinfo.compInfo[2].vSampFactor = 1;
+        cinfo.compInfo[0].hSampFactor = 2;
+        cinfo.compInfo[0].vSampFactor = 4;
+        cinfo.compInfo[1].hSampFactor = 1;
+        cinfo.compInfo[1].vSampFactor = 1;
+        cinfo.compInfo[2].hSampFactor = 1;
+        cinfo.compInfo[2].vSampFactor = 1;
         break;
     }
   }
@@ -2383,13 +2709,22 @@ int TJBUFSIZEYUV(int width, int height, int subsamp) =>
     tjBufSizeYUV(width, height, subsamp);
 
 /// YUV plane size for the given parameters.
-int tj3YuvPlaneSize(int componentId, int width, int stride,
-    int height, int subsamp) =>
-    TjInstance.yuvPlaneSize(componentId, width, stride, height, subsamp);
+int tj3YuvPlaneSize(
+  int componentId,
+  int width,
+  int stride,
+  int height,
+  int subsamp,
+) => TjInstance.yuvPlaneSize(componentId, width, stride, height, subsamp);
 
 /// Legacy `tjPlaneSizeYUV`.
-int tjPlaneSizeYUV(int componentId, int width, int stride,
-    int height, int subsamp) {
+int tjPlaneSizeYUV(
+  int componentId,
+  int width,
+  int stride,
+  int height,
+  int subsamp,
+) {
   final size = tj3YuvPlaneSize(componentId, width, stride, height, subsamp);
   return size == 0 ? -1 : size;
 }
@@ -2429,30 +2764,83 @@ TjInstance? tjInitTransform() => tj3Init(TjInit.transform);
 
 /// Legacy `tjCompress2`.
 TjCompressResult? tjCompress2(
-    TjInstance handle, Uint8List srcBuf, int width, int pitch, int height,
-    int pixelFormat, int jpegSubsamp, int jpegQual, int flags) =>
-    handle.compress2(srcBuf, width, pitch, height, pixelFormat,
-        jpegSubsamp, jpegQual, flags);
+  TjInstance handle,
+  Uint8List srcBuf,
+  int width,
+  int pitch,
+  int height,
+  int pixelFormat,
+  int jpegSubsamp,
+  int jpegQual,
+  int flags,
+) => handle.compress2(
+  srcBuf,
+  width,
+  pitch,
+  height,
+  pixelFormat,
+  jpegSubsamp,
+  jpegQual,
+  flags,
+);
 
 /// Legacy `tjCompress`.
 TjCompressResult? tjCompress(
-    TjInstance handle, Uint8List srcBuf, int width, int pitch, int height,
-    int pixelSize, int jpegSubsamp, int jpegQual, int flags) =>
-    handle.compress(srcBuf, width, pitch, height, pixelSize,
-        jpegSubsamp, jpegQual, flags);
+  TjInstance handle,
+  Uint8List srcBuf,
+  int width,
+  int pitch,
+  int height,
+  int pixelSize,
+  int jpegSubsamp,
+  int jpegQual,
+  int flags,
+) => handle.compress(
+  srcBuf,
+  width,
+  pitch,
+  height,
+  pixelSize,
+  jpegSubsamp,
+  jpegQual,
+  flags,
+);
 
 /// Legacy `tjCompressFromYUV`.
 TjCompressResult? tjCompressFromYUV(
-    TjInstance handle, Uint8List srcBuf, int width, int align, int height,
-    int subsamp, int jpegQual, int flags) =>
-    handle.compressFromYuv(srcBuf, width, align, height, subsamp,
-        jpegQual, flags);
+  TjInstance handle,
+  Uint8List srcBuf,
+  int width,
+  int align,
+  int height,
+  int subsamp,
+  int jpegQual,
+  int flags,
+) => handle.compressFromYuv(
+  srcBuf,
+  width,
+  align,
+  height,
+  subsamp,
+  jpegQual,
+  flags,
+);
 
 /// Legacy `tjCompressFromYUVPlanes`.
 TjCompressResult? tjCompressFromYUVPlanes(
-    TjInstance handle, List<Uint8List> srcPlanes, int width, List<int>? strides,
-    int height, int subsamp, int jpegQual, int flags) {
-  if (subsamp < 0 || subsamp >= handle._numSamp || jpegQual < 0 || jpegQual > 100)
+  TjInstance handle,
+  List<Uint8List> srcPlanes,
+  int width,
+  List<int>? strides,
+  int height,
+  int subsamp,
+  int jpegQual,
+  int flags,
+) {
+  if (subsamp < 0 ||
+      subsamp >= handle._numSamp ||
+      jpegQual < 0 ||
+      jpegQual > 100)
     return null;
   handle._quality = jpegQual;
   handle._subsamp = subsamp;
@@ -2462,52 +2850,111 @@ TjCompressResult? tjCompressFromYUVPlanes(
 
 /// Legacy `tjEncodeYUVPlanes`.
 int tjEncodeYUVPlanes(
-    TjInstance handle, Uint8List srcBuf, int width, int pitch, int height,
-    int pixelFormat, List<Uint8List> dstPlanes, List<int>? strides,
-    int subsamp, int flags) {
+  TjInstance handle,
+  Uint8List srcBuf,
+  int width,
+  int pitch,
+  int height,
+  int pixelFormat,
+  List<Uint8List> dstPlanes,
+  List<int>? strides,
+  int subsamp,
+  int flags,
+) {
   if (subsamp < 0 || subsamp >= handle._numSamp) return -1;
   handle._subsamp = subsamp;
   handle._processFlags(flags, true);
-  return handle.encodeYuvPlanes8(srcBuf, width, pitch, height, pixelFormat,
-      dstPlanes, strides);
+  return handle.encodeYuvPlanes8(
+    srcBuf,
+    width,
+    pitch,
+    height,
+    pixelFormat,
+    dstPlanes,
+    strides,
+  );
 }
 
 /// Legacy `tjEncodeYUV3`.
 int tjEncodeYUV3(
-    TjInstance handle, Uint8List srcBuf, int width, int pitch, int height,
-    int pixelFormat, Uint8List dstBuf, int align, int subsamp, int flags) =>
-    handle.encodeYuv3(srcBuf, width, pitch, height, pixelFormat,
-        dstBuf, align, subsamp, flags);
+  TjInstance handle,
+  Uint8List srcBuf,
+  int width,
+  int pitch,
+  int height,
+  int pixelFormat,
+  Uint8List dstBuf,
+  int align,
+  int subsamp,
+  int flags,
+) => handle.encodeYuv3(
+  srcBuf,
+  width,
+  pitch,
+  height,
+  pixelFormat,
+  dstBuf,
+  align,
+  subsamp,
+  flags,
+);
 
 /// Legacy `tjEncodeYUV2`.
 int tjEncodeYUV2(
-    TjInstance handle, Uint8List srcBuf, int width, int pitch, int height,
-    int pixelFormat, Uint8List dstBuf, int subsamp, int flags) =>
-    handle.encodeYuv2(srcBuf, width, pitch, height, pixelFormat,
-        dstBuf, subsamp, flags);
+  TjInstance handle,
+  Uint8List srcBuf,
+  int width,
+  int pitch,
+  int height,
+  int pixelFormat,
+  Uint8List dstBuf,
+  int subsamp,
+  int flags,
+) => handle.encodeYuv2(
+  srcBuf,
+  width,
+  pitch,
+  height,
+  pixelFormat,
+  dstBuf,
+  subsamp,
+  flags,
+);
 
 /// Legacy `tjEncodeYUV`.
 int tjEncodeYUV(
-    TjInstance handle, Uint8List srcBuf, int width, int pitch, int height,
-    int pixelSize, Uint8List dstBuf, int subsamp, int flags) =>
-    handle.encodeYuv(srcBuf, width, pitch, height, pixelSize,
-        dstBuf, subsamp, flags);
+  TjInstance handle,
+  Uint8List srcBuf,
+  int width,
+  int pitch,
+  int height,
+  int pixelSize,
+  Uint8List dstBuf,
+  int subsamp,
+  int flags,
+) => handle.encodeYuv(
+  srcBuf,
+  width,
+  pitch,
+  height,
+  pixelSize,
+  dstBuf,
+  subsamp,
+  flags,
+);
 
 // -- Legacy decompression functions --
 
 /// Legacy `tjDecompressHeader3`.
-TjHeaderResult? tjDecompressHeader3(
-    TjInstance handle, Uint8List jpegBuf) =>
+TjHeaderResult? tjDecompressHeader3(TjInstance handle, Uint8List jpegBuf) =>
     handle.decompressHeader3(jpegBuf);
 
 /// Legacy `tjDecompressHeader2`.
-TjHeaderResult? tjDecompressHeader2(
-    TjInstance handle, Uint8List jpegBuf) =>
+TjHeaderResult? tjDecompressHeader2(TjInstance handle, Uint8List jpegBuf) =>
     handle.decompressHeader3(jpegBuf);
 
 /// Legacy `tjDecompressHeader`.
-TjHeaderResult? tjDecompressHeader(
-    TjInstance handle, Uint8List jpegBuf) =>
+TjHeaderResult? tjDecompressHeader(TjInstance handle, Uint8List jpegBuf) =>
     handle.decompressHeader3(jpegBuf);
 
 /// `tj3DecompressHeader`.
@@ -2516,38 +2963,71 @@ int tj3DecompressHeader(TjInstance handle, Uint8List jpegBuf) =>
 
 /// `tj3Decompress8`.
 int tj3Decompress8(
-    TjInstance handle, Uint8List jpegBuf, Uint8List dstBuf,
-    int pitch, int pixelFormat) =>
-    handle.decompress8(jpegBuf, dstBuf, pitch, pixelFormat);
+  TjInstance handle,
+  Uint8List jpegBuf,
+  Uint8List dstBuf,
+  int pitch,
+  int pixelFormat,
+) => handle.decompress8(jpegBuf, dstBuf, pitch, pixelFormat);
 
 /// Legacy `tjDecompress2`.
 int tjDecompress2(
-    TjInstance handle, Uint8List jpegBuf, Uint8List dstBuf,
-    int width, int pitch, int height, int pixelFormat, int flags) =>
-    handle.decompress2(jpegBuf, dstBuf, width, pitch, height,
-        pixelFormat, flags);
+  TjInstance handle,
+  Uint8List jpegBuf,
+  Uint8List dstBuf,
+  int width,
+  int pitch,
+  int height,
+  int pixelFormat,
+  int flags,
+) => handle.decompress2(
+  jpegBuf,
+  dstBuf,
+  width,
+  pitch,
+  height,
+  pixelFormat,
+  flags,
+);
 
 /// Legacy `tjDecompress`.
 int tjDecompress(
-    TjInstance handle, Uint8List jpegBuf, Uint8List dstBuf,
-    int width, int pitch, int height, int pixelSize, int flags) =>
-    handle.decompress(jpegBuf, dstBuf, width, pitch, height, pixelSize, flags);
+  TjInstance handle,
+  Uint8List jpegBuf,
+  Uint8List dstBuf,
+  int width,
+  int pitch,
+  int height,
+  int pixelSize,
+  int flags,
+) => handle.decompress(jpegBuf, dstBuf, width, pitch, height, pixelSize, flags);
 
 /// `tj3DecompressToYUVPlanes8`.
 int tj3DecompressToYUVPlanes8(
-    TjInstance handle, Uint8List jpegBuf, List<Uint8List> dstPlanes,
-    List<int>? strides) =>
-    handle.decompressToYuvPlanes8(jpegBuf, dstPlanes, strides);
+  TjInstance handle,
+  Uint8List jpegBuf,
+  List<Uint8List> dstPlanes,
+  List<int>? strides,
+) => handle.decompressToYuvPlanes8(jpegBuf, dstPlanes, strides);
 
 /// `tj3DecompressToYUV8`.
 int tj3DecompressToYUV8(
-    TjInstance handle, Uint8List jpegBuf, Uint8List dstBuf, int align) =>
-    handle.decompressToYuv8(jpegBuf, dstBuf, align);
+  TjInstance handle,
+  Uint8List jpegBuf,
+  Uint8List dstBuf,
+  int align,
+) => handle.decompressToYuv8(jpegBuf, dstBuf, align);
 
 /// Legacy `tjDecompressToYUVPlanes`.
 int tjDecompressToYUVPlanes(
-    TjInstance handle, Uint8List jpegBuf, List<Uint8List> dstPlanes,
-    int width, List<int>? strides, int height, int flags) {
+  TjInstance handle,
+  Uint8List jpegBuf,
+  List<Uint8List> dstPlanes,
+  int width,
+  List<int>? strides,
+  int height,
+  int flags,
+) {
   // Find best scaling factor
   final jpegwidth = handle._jpegWidth > 0 ? handle._jpegWidth : width;
   final jpegheight = handle._jpegHeight > 0 ? handle._jpegHeight : height;
@@ -2573,59 +3053,127 @@ int tjDecompressToYUVPlanes(
 
 /// Legacy `tjDecompressToYUV2`.
 int tjDecompressToYUV2(
-    TjInstance handle, Uint8List jpegBuf, Uint8List dstBuf,
-    int width, int align, int height, int flags) =>
-    handle.decompressToYuv2(jpegBuf, dstBuf, width, align, height, flags);
+  TjInstance handle,
+  Uint8List jpegBuf,
+  Uint8List dstBuf,
+  int width,
+  int align,
+  int height,
+  int flags,
+) => handle.decompressToYuv2(jpegBuf, dstBuf, width, align, height, flags);
 
 /// Legacy `tjDecompressToYUV`.
 int tjDecompressToYUV(
-    TjInstance handle, Uint8List jpegBuf, Uint8List dstBuf, int flags) =>
-    handle.decompressToYuv(jpegBuf, dstBuf, flags);
+  TjInstance handle,
+  Uint8List jpegBuf,
+  Uint8List dstBuf,
+  int flags,
+) => handle.decompressToYuv(jpegBuf, dstBuf, flags);
 
 /// `tj3DecodeYUVPlanes8`.
 int tj3DecodeYUVPlanes8(
-    TjInstance handle, List<Uint8List> srcPlanes, List<int>? strides,
-    Uint8List dstBuf, int width, int pitch, int height, int pixelFormat) =>
-    handle.decodeYuvPlanes8(srcPlanes, strides, dstBuf, width, pitch,
-        height, pixelFormat);
+  TjInstance handle,
+  List<Uint8List> srcPlanes,
+  List<int>? strides,
+  Uint8List dstBuf,
+  int width,
+  int pitch,
+  int height,
+  int pixelFormat,
+) => handle.decodeYuvPlanes8(
+  srcPlanes,
+  strides,
+  dstBuf,
+  width,
+  pitch,
+  height,
+  pixelFormat,
+);
 
 /// `tj3DecodeYUV8`.
 int tj3DecodeYUV8(
-    TjInstance handle, Uint8List srcBuf, int align,
-    Uint8List dstBuf, int width, int pitch, int height, int pixelFormat) =>
-    handle.decodeYuv8(srcBuf, align, dstBuf, width, pitch, height,
-        pixelFormat);
+  TjInstance handle,
+  Uint8List srcBuf,
+  int align,
+  Uint8List dstBuf,
+  int width,
+  int pitch,
+  int height,
+  int pixelFormat,
+) =>
+    handle.decodeYuv8(srcBuf, align, dstBuf, width, pitch, height, pixelFormat);
 
 /// Legacy `tjDecodeYUV`.
 int tjDecodeYUV(
-    TjInstance handle, Uint8List srcBuf, int align, int subsamp,
-    Uint8List dstBuf, int width, int pitch, int height,
-    int pixelFormat, int flags) =>
-    handle.decodeYuv(srcBuf, align, subsamp, dstBuf, width, pitch, height,
-        pixelFormat, flags);
+  TjInstance handle,
+  Uint8List srcBuf,
+  int align,
+  int subsamp,
+  Uint8List dstBuf,
+  int width,
+  int pitch,
+  int height,
+  int pixelFormat,
+  int flags,
+) => handle.decodeYuv(
+  srcBuf,
+  align,
+  subsamp,
+  dstBuf,
+  width,
+  pitch,
+  height,
+  pixelFormat,
+  flags,
+);
 
 /// Legacy `tjDecodeYUVPlanes`.
 int tjDecodeYUVPlanes(
-    TjInstance handle, List<Uint8List> srcPlanes, List<int>? strides,
-    int subsamp, Uint8List dstBuf, int width, int pitch, int height,
-    int pixelFormat, int flags) =>
-    handle.decodeYuvPlanes(srcPlanes, strides, subsamp, dstBuf, width,
-        pitch, height, pixelFormat, flags);
+  TjInstance handle,
+  List<Uint8List> srcPlanes,
+  List<int>? strides,
+  int subsamp,
+  Uint8List dstBuf,
+  int width,
+  int pitch,
+  int height,
+  int pixelFormat,
+  int flags,
+) => handle.decodeYuvPlanes(
+  srcPlanes,
+  strides,
+  subsamp,
+  dstBuf,
+  width,
+  pitch,
+  height,
+  pixelFormat,
+  flags,
+);
 
 // -- Legacy transform functions --
 
 /// `tj3Transform`.
 List<Uint8List>? tj3Transform(
-    TjInstance handle, Uint8List jpegBuf, int n,
-    List<Uint8List> dstBufs, List<int> dstSizes, List<TjTransform> transforms) {
+  TjInstance handle,
+  Uint8List jpegBuf,
+  int n,
+  List<Uint8List> dstBufs,
+  List<int> dstSizes,
+  List<TjTransform> transforms,
+) {
   if (n < 1 || transforms.length < n) return null;
   return handle.transform(jpegBuf, transforms.sublist(0, n));
 }
 
 /// Legacy `tjTransform`.
 List<Uint8List>? tjTransform(
-    TjInstance handle, Uint8List jpegBuf, int n,
-    List<TjTransform> transforms, int flags) {
+  TjInstance handle,
+  Uint8List jpegBuf,
+  int n,
+  List<TjTransform> transforms,
+  int flags,
+) {
   handle._processFlags(flags, true);
   return handle.transform(jpegBuf, transforms.sublist(0, n));
 }
@@ -2637,8 +3185,8 @@ int tj3TransformBufSize(TjInstance handle, TjTransform transform) =>
 // -- Legacy backward-compatibility constants --
 
 const int numSubOpt = tjNumSamp;
-const int tj444 = 0;   // TjSamp.s444
-const int tj422 = 1;   // TjSamp.s422
-const int tj420 = 2;   // TjSamp.s420
-const int tj411 = 2;   // TjSamp.s420 (legacy alias)
+const int tj444 = 0; // TjSamp.s444
+const int tj422 = 1; // TjSamp.s422
+const int tj420 = 2; // TjSamp.s420
+const int tj411 = 2; // TjSamp.s420 (legacy alias)
 const int tjGrayscale = 3; // TjSamp.gray

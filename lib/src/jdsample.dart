@@ -47,18 +47,19 @@ import 'jutils.dart';
 /// upsamplers read context rows at negative indices; here they read
 /// `inputData[inRow0 - 1]`, which the main controller's "funny pointer"
 /// lists guarantee to be valid (one row group of context precedes row 0).
-typedef Upsample1Ptr = void Function(
-    JpegDecompress cinfo,
-    JpegComponentInfo compptr,
-    JSampArray inputData,
-    int inRow0,
-    JSampArray outputData);
+typedef Upsample1Ptr =
+    void Function(
+      JpegDecompress cinfo,
+      JpegComponentInfo compptr,
+      JSampArray inputData,
+      int inRow0,
+      JSampArray outputData,
+    );
 
 /// Private upsampler state (mirrors my_upsampler)
 class _MyUpsampler extends JpegUpsampler {
   /// Per-component upsample method pointers
-  List<Upsample1Ptr?> methods =
-      List<Upsample1Ptr?>.filled(maxComponents, null);
+  List<Upsample1Ptr?> methods = List<Upsample1Ptr?>.filled(maxComponents, null);
 
   /// Height of an input row group (per component)
   List<int> rowgroupHeight = List<int>.filled(maxComponents, 0);
@@ -70,13 +71,14 @@ class _MyUpsampler extends JpegUpsampler {
   List<int> vExpand = List<int>.filled(maxComponents, 0);
 
   /// Color buffer: per-component upsampled data
-  List<JSampArray?> colorBuf =
-      List<JSampArray?>.filled(maxComponents, null);
+  List<JSampArray?> colorBuf = List<JSampArray?>.filled(maxComponents, null);
 
   /// Snapshot of [colorBuf] handed to the color converter (rebuilt when the
   /// conversion buffer is refilled, so no per-row allocations are needed).
-  final List<JSampArray> colorImage =
-      List<JSampArray>.filled(maxComponents, const []);
+  final List<JSampArray> colorImage = List<JSampArray>.filled(
+    maxComponents,
+    const [],
+  );
 
   /// Next row to be emitted from color_buf
   int nextRowOut = 0;
@@ -100,8 +102,7 @@ void skipResetUpsampler(JpegDecompress cinfo) {
 
 /// See [skipResetUpsampler]; sets only rows_to_go.
 void skipSetRowsToGo(JpegDecompress cinfo) {
-  _getUpsampler(cinfo).rowsToGo =
-      cinfo.outputHeight - cinfo.outputScanline;
+  _getUpsampler(cinfo).rowsToGo = cinfo.outputHeight - cinfo.outputScanline;
 }
 
 // ============================================================
@@ -128,13 +129,14 @@ void startPassUpsample(JpegDecompress cinfo) {
 /// We upsample one row group into the conversion buffer, then apply
 /// color conversion a row at a time.
 void sepUpsample(
-    JpegDecompress cinfo,
-    JSampImage inputBuf,
-    List<int> inRowGroupCtr,
-    int inRowGroupsAvail,
-    JSampArray outputBuf,
-    List<int> outRowCtr,
-    int outRowsAvail) {
+  JpegDecompress cinfo,
+  JSampImage inputBuf,
+  List<int> inRowGroupCtr,
+  int inRowGroupsAvail,
+  JSampArray outputBuf,
+  List<int> outRowCtr,
+  int outRowsAvail,
+) {
   final _MyUpsampler upsample = _getUpsampler(cinfo);
 
   // Fill the conversion buffer, if it's empty
@@ -149,8 +151,13 @@ void sepUpsample(
       final int rgH = upsample.rowgroupHeight[ci];
       final int inRow0 =
           inRowGroupCtr[0] * rgH + (upsample.needContextRows ? rgH : 0);
-      upsample.methods[ci]!(cinfo, compptr, inputBuf[ci], inRow0,
-          upsample.colorBuf[ci] ?? const []);
+      upsample.methods[ci]!(
+        cinfo,
+        compptr,
+        inputBuf[ci],
+        inRow0,
+        upsample.colorBuf[ci] ?? const [],
+      );
       // For noop_upsample components colorBuf is null; those are never
       // referenced by the color converter.
       upsample.colorImage[ci] = upsample.colorBuf[ci] ?? const [];
@@ -176,10 +183,16 @@ void sepUpsample(
   // Color-convert the rows starting at nextRowOut.  The converter takes a
   // starting input row, so no sublist views are needed on the input side.
   // Skip the sublist copy in the common case (offset 0, one row per call).
-  final JSampArray outRows =
-      outRowCtr[0] == 0 ? outputBuf : outputBuf.sublist(outRowCtr[0]);
+  final JSampArray outRows = outRowCtr[0] == 0
+      ? outputBuf
+      : outputBuf.sublist(outRowCtr[0]);
   cinfo.cconvert!.colorConvert!(
-      cinfo, upsample.colorImage, upsample.nextRowOut, outRows, numRows);
+    cinfo,
+    upsample.colorImage,
+    upsample.nextRowOut,
+    outRows,
+    numRows,
+  );
 
   // Adjust counts
   outRowCtr[0] += numRows;
@@ -199,15 +212,21 @@ void sepUpsample(
 /// input buffer, and thus avoid copying any data.  Note that this is
 /// safe only because sep_upsample doesn't declare the input row group
 /// "consumed" until we are done color converting and emitting it.
-void fullsizeUpsample(JpegDecompress cinfo, JpegComponentInfo compptr,
-    JSampArray inputData, int inRow0, JSampArray outputData) {
+void fullsizeUpsample(
+  JpegDecompress cinfo,
+  JpegComponentInfo compptr,
+  JSampArray inputData,
+  int inRow0,
+  JSampArray outputData,
+) {
   // In the C version, *output_data_ptr = input_data.
   // Since we can't do pointer-to-pointer in Dart, we copy the row references.
   // The caller (sepUpsample) uses upsample.colorBuf[ci] which we modify here.
   // Skip the sublist copy when there is no row offset to fold in.
   final _MyUpsampler upsample = _getUpsampler(cinfo);
-  upsample.colorBuf[compptr.componentIndex] =
-      inRow0 == 0 ? inputData : inputData.sublist(inRow0);
+  upsample.colorBuf[compptr.componentIndex] = inRow0 == 0
+      ? inputData
+      : inputData.sublist(inRow0);
 }
 
 // ============================================================
@@ -216,8 +235,13 @@ void fullsizeUpsample(JpegDecompress cinfo, JpegComponentInfo compptr,
 
 /// This is a no-op version used for "uninteresting" components.
 /// These components will not be referenced by color conversion.
-void noopUpsample(JpegDecompress cinfo, JpegComponentInfo compptr,
-    JSampArray inputData, int inRow0, JSampArray outputData) {
+void noopUpsample(
+  JpegDecompress cinfo,
+  JpegComponentInfo compptr,
+  JSampArray inputData,
+  int inRow0,
+  JSampArray outputData,
+) {
   // safety check — set to null
   final _MyUpsampler upsample = _getUpsampler(cinfo);
   upsample.colorBuf[compptr.componentIndex] = null;
@@ -235,8 +259,13 @@ void noopUpsample(JpegDecompress cinfo, JpegComponentInfo compptr,
 /// filter tends to introduce visible artifacts, so if you are actually going to
 /// use 3:1 or 4:1 sampling ratios you would be well advised to improve this
 /// code.
-void intUpsample(JpegDecompress cinfo, JpegComponentInfo compptr,
-    JSampArray inputData, int inRow0, JSampArray outputData) {
+void intUpsample(
+  JpegDecompress cinfo,
+  JpegComponentInfo compptr,
+  JSampArray inputData,
+  int inRow0,
+  JSampArray outputData,
+) {
   final _MyUpsampler upsample = _getUpsampler(cinfo);
   final int hExpand = upsample.hExpand[compptr.componentIndex];
   final int vExpand = upsample.vExpand[compptr.componentIndex];
@@ -258,8 +287,14 @@ void intUpsample(JpegDecompress cinfo, JpegComponentInfo compptr,
     }
     // Generate any additional output rows by duplicating the first one
     if (vExpand > 1) {
-      jcopySampleRows(outputData, outrow, outputData, outrow + 1,
-          vExpand - 1, cinfo.outputWidth);
+      jcopySampleRows(
+        outputData,
+        outrow,
+        outputData,
+        outrow + 1,
+        vExpand - 1,
+        cinfo.outputWidth,
+      );
     }
     inrow++;
     outrow += vExpand;
@@ -272,8 +307,13 @@ void intUpsample(JpegDecompress cinfo, JpegComponentInfo compptr,
 
 /// Fast processing for the common case of 2:1 horizontal and 1:1 vertical.
 /// It's still a box filter.
-void h2v1Upsample(JpegDecompress cinfo, JpegComponentInfo compptr,
-    JSampArray inputData, int inRow0, JSampArray outputData) {
+void h2v1Upsample(
+  JpegDecompress cinfo,
+  JpegComponentInfo compptr,
+  JSampArray inputData,
+  int inRow0,
+  JSampArray outputData,
+) {
   final int outWidth = cinfo.outputWidth;
 
   for (int inrow = 0; inrow < cinfo.maxVSampFactor; inrow++) {
@@ -295,8 +335,13 @@ void h2v1Upsample(JpegDecompress cinfo, JpegComponentInfo compptr,
 
 /// Fast processing for the common case of 2:1 horizontal and 2:1 vertical.
 /// It's still a box filter.
-void h2v2Upsample(JpegDecompress cinfo, JpegComponentInfo compptr,
-    JSampArray inputData, int inRow0, JSampArray outputData) {
+void h2v2Upsample(
+  JpegDecompress cinfo,
+  JpegComponentInfo compptr,
+  JSampArray inputData,
+  int inRow0,
+  JSampArray outputData,
+) {
   final int outWidth = cinfo.outputWidth;
 
   int inrow = 0;
@@ -311,8 +356,14 @@ void h2v2Upsample(JpegDecompress cinfo, JpegComponentInfo compptr,
       outptr[op++] = invalue;
       outptr[op++] = invalue;
     }
-    jcopySampleRows(outputData, outrow, outputData, outrow + 1, 1,
-        cinfo.outputWidth);
+    jcopySampleRows(
+      outputData,
+      outrow,
+      outputData,
+      outrow + 1,
+      1,
+      cinfo.outputWidth,
+    );
     inrow++;
     outrow += 2;
   }
@@ -334,8 +385,13 @@ void h2v2Upsample(JpegDecompress cinfo, JpegComponentInfo compptr,
 /// If we did that, we'd introduce a noticeable bias towards larger values.
 /// Instead, this code is arranged so that 0.5 will be rounded up or down at
 /// alternate pixel locations (a simple ordered dither pattern).
-void h2v1FancyUpsample(JpegDecompress cinfo, JpegComponentInfo compptr,
-    JSampArray inputData, int inRow0, JSampArray outputData) {
+void h2v1FancyUpsample(
+  JpegDecompress cinfo,
+  JpegComponentInfo compptr,
+  JSampArray inputData,
+  int inRow0,
+  JSampArray outputData,
+) {
   for (int inrow = 0; inrow < cinfo.maxVSampFactor; inrow++) {
     final Uint16List inptr = inputData[inRow0 + inrow] as Uint16List;
     final Uint16List outptr = outputData[inrow] as Uint16List;
@@ -370,8 +426,13 @@ void h2v1FancyUpsample(JpegDecompress cinfo, JpegComponentInfo compptr,
 ///
 /// This is a less common case, but it can be encountered when losslessly
 /// rotating/transposing a JPEG file that uses 4:2:2 chroma subsampling.
-void h1v2FancyUpsample(JpegDecompress cinfo, JpegComponentInfo compptr,
-    JSampArray inputData, int inRow0, JSampArray outputData) {
+void h1v2FancyUpsample(
+  JpegDecompress cinfo,
+  JpegComponentInfo compptr,
+  JSampArray inputData,
+  int inRow0,
+  JSampArray outputData,
+) {
   final int downsampledWidth = compptr.downsampledWidth;
 
   int inrow = 0;
@@ -411,8 +472,13 @@ void h1v2FancyUpsample(JpegDecompress cinfo, JpegComponentInfo compptr,
 ///
 /// It is OK for us to reference the adjacent input rows because we demanded
 /// context from the main buffer controller (see initialization code).
-void h2v2FancyUpsample(JpegDecompress cinfo, JpegComponentInfo compptr,
-    JSampArray inputData, int inRow0, JSampArray outputData) {
+void h2v2FancyUpsample(
+  JpegDecompress cinfo,
+  JpegComponentInfo compptr,
+  JSampArray inputData,
+  int inRow0,
+  JSampArray outputData,
+) {
   final int downsampledWidth = compptr.downsampledWidth;
 
   int inrow = 0;
@@ -496,8 +562,7 @@ void jinitUpsampler(JpegDecompress cinfo) {
 
   // jdmainct.c doesn't support context rows when min_DCT_scaled_size = 1,
   // so don't ask for it.
-  final bool doFancy =
-      cinfo.doFancyUpsampling && cinfo.minDctHScaledSize > 1;
+  final bool doFancy = cinfo.doFancyUpsampling && cinfo.minDctHScaledSize > 1;
 
   // Verify we can handle the sampling factors, select per-component methods,
   // and create storage as needed.
@@ -507,9 +572,11 @@ void jinitUpsampler(JpegDecompress cinfo) {
     // Compute size of an "input group" after IDCT scaling.  This many samples
     // are to be converted to max_h_samp_factor * max_v_samp_factor components.
     final int hInGroup =
-        (compptr.hSampFactor * compptr.dctHScaledSize) ~/ cinfo.minDctHScaledSize;
+        (compptr.hSampFactor * compptr.dctHScaledSize) ~/
+        cinfo.minDctHScaledSize;
     final int vInGroup =
-        (compptr.vSampFactor * compptr.dctVScaledSize) ~/ cinfo.minDctVScaledSize;
+        (compptr.vSampFactor * compptr.dctVScaledSize) ~/
+        cinfo.minDctVScaledSize;
     final int hOutGroup = cinfo.maxHSampFactor;
     final int vOutGroup = cinfo.maxVSampFactor;
     upsample.rowgroupHeight[ci] = vInGroup; // save for use later
@@ -530,13 +597,11 @@ void jinitUpsampler(JpegDecompress cinfo) {
       } else {
         upsample.methods[ci] = h2v1Upsample;
       }
-    } else if (hInGroup == hOutGroup &&
-               vInGroup * 2 == vOutGroup && doFancy) {
+    } else if (hInGroup == hOutGroup && vInGroup * 2 == vOutGroup && doFancy) {
       // Non-fancy upsampling is handled by the generic method
       upsample.methods[ci] = h1v2FancyUpsample;
       upsample.needContextRows = true;
-    } else if (hInGroup * 2 == hOutGroup &&
-               vInGroup * 2 == vOutGroup) {
+    } else if (hInGroup * 2 == hOutGroup && vInGroup * 2 == vOutGroup) {
       // Special cases for 2h2v upsampling
       if (doFancy && compptr.downsampledWidth > 2) {
         upsample.methods[ci] = h2v2FancyUpsample;
@@ -544,8 +609,7 @@ void jinitUpsampler(JpegDecompress cinfo) {
       } else {
         upsample.methods[ci] = h2v2Upsample;
       }
-    } else if ((hOutGroup % hInGroup) == 0 &&
-               (vOutGroup % vInGroup) == 0) {
+    } else if ((hOutGroup % hInGroup) == 0 && (vOutGroup % vInGroup) == 0) {
       // Generic integral-factors upsampling method
       upsample.methods[ci] = intUpsample;
       upsample.hExpand[ci] = hOutGroup ~/ hInGroup;
@@ -555,12 +619,16 @@ void jinitUpsampler(JpegDecompress cinfo) {
     }
 
     if (needBuffer && !cinfo.master!.jinitUpsamplerNoAlloc) {
-      final int samplesPerRow =
-          jroundUp(cinfo.outputWidth, cinfo.maxHSampFactor);
+      final int samplesPerRow = jroundUp(
+        cinfo.outputWidth,
+        cinfo.maxHSampFactor,
+      );
       // Uint16List rows, matching the jmemmgr sample-row representation
       // that the typed upsample/color-convert loops rely on.
       upsample.colorBuf[ci] = List<JSampRow>.generate(
-          cinfo.maxVSampFactor, (_) => Uint16List(samplesPerRow));
+        cinfo.maxVSampFactor,
+        (_) => Uint16List(samplesPerRow),
+      );
     }
   }
 }

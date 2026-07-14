@@ -30,40 +30,44 @@ import 'jerror.dart';
 // ============================================================
 
 /// Prediction/differencing method (compressor side).
-typedef PredictDifferenceMethod = void Function(
-  JpegCompress cinfo,
-  int ci,
-  JSampRow inputBuf,
-  JSampRow prevRow,
-  List<int> diffBuf,
-  int width,
-);
+typedef PredictDifferenceMethod =
+    void Function(
+      JpegCompress cinfo,
+      int ci,
+      JSampRow inputBuf,
+      JSampRow prevRow,
+      List<int> diffBuf,
+      int width,
+    );
 
 /// Scaler method (compressor side).
-typedef ScalerScaleMethodC = void Function(
-  JpegCompress cinfo,
-  JSampRow inputBuf,
-  JSampRow outputBuf,
-  int width,
-);
+typedef ScalerScaleMethodC =
+    void Function(
+      JpegCompress cinfo,
+      JSampRow inputBuf,
+      JSampRow outputBuf,
+      int width,
+    );
 
 /// Prediction/undifferencing method (decompressor side).
-typedef PredictUndifferenceMethod = void Function(
-  JpegDecompress cinfo,
-  int compIndex,
-  List<int> diffBuf,
-  List<int> prevRow,
-  List<int> undiffBuf,
-  int width,
-);
+typedef PredictUndifferenceMethod =
+    void Function(
+      JpegDecompress cinfo,
+      int compIndex,
+      List<int> diffBuf,
+      List<int> prevRow,
+      List<int> undiffBuf,
+      int width,
+    );
 
 /// Scaler method (decompressor side).
-typedef ScalerScaleMethodD = void Function(
-  JpegDecompress cinfo,
-  List<int> diffBuf,
-  JSampRow outputBuf,
-  int width,
-);
+typedef ScalerScaleMethodD =
+    void Function(
+      JpegDecompress cinfo,
+      List<int> diffBuf,
+      JSampRow outputBuf,
+      int width,
+    );
 
 /// Lossless compressor (mirrors `jpeg_lossless_compressor` from jlossls.h).
 ///
@@ -127,20 +131,28 @@ class CDiffController extends JpegCCoefController {
   int mcuRowsPerImcuRow = 0;
 
   /// Row of point-transformed samples (per component).
-  final List<JSampRow> curRow =
-      List<JSampRow>.generate(maxComponents, (_) => <int>[]);
+  final List<JSampRow> curRow = List<JSampRow>.generate(
+    maxComponents,
+    (_) => <int>[],
+  );
 
   /// Previous row of point-transformed samples (per component).
-  final List<JSampRow> prevRow =
-      List<JSampRow>.generate(maxComponents, (_) => <int>[]);
+  final List<JSampRow> prevRow = List<JSampRow>.generate(
+    maxComponents,
+    (_) => <int>[],
+  );
 
   /// iMCU row of differences (per component).
-  final List<JDiffArray> diffBuf =
-      List<JDiffArray>.generate(maxComponents, (_) => <List<int>>[]);
+  final List<JDiffArray> diffBuf = List<JDiffArray>.generate(
+    maxComponents,
+    (_) => <List<int>>[],
+  );
 
   /// In multi-pass modes, virtual sample array for each component.
-  final List<JvirtSarrayPtr?> wholeImage =
-      List<JvirtSarrayPtr?>.filled(maxComponents, null);
+  final List<JvirtSarrayPtr?> wholeImage = List<JvirtSarrayPtr?>.filled(
+    maxComponents,
+    null,
+  );
 }
 
 // ============================================================
@@ -229,9 +241,11 @@ bool compressData(JpegCompress cinfo, JSampImage? inputBuf) {
   final lastImcuRow = cinfo.totalImcuRows - 1;
 
   // Loop to write as much as one whole iMCU row.
-  for (var yoffset = diff.mcuVertOffset;
-      yoffset < diff.mcuRowsPerImcuRow;
-      yoffset++) {
+  for (
+    var yoffset = diff.mcuVertOffset;
+    yoffset < diff.mcuRowsPerImcuRow;
+    yoffset++
+  ) {
     var mcuColNum = diff.mcuCtr;
 
     // Scale and predict each scanline of the MCU row separately.
@@ -253,11 +267,15 @@ bool compressData(JpegCompress cinfo, JSampImage? inputBuf) {
           } else {
             // Fill dummy difference rows at the bottom edge with zeros,
             // which will encode to the smallest amount of data.
-            for (var sampRow = sampRows;
-                sampRow < compptr.vSampFactor;
-                sampRow++) {
+            for (
+              var sampRow = sampRows;
+              sampRow < compptr.vSampFactor;
+              sampRow++
+            ) {
               final width = jroundUp(
-                  compptr.widthInBlocks, compptr.hSampFactor);
+                compptr.widthInBlocks,
+                compptr.hSampFactor,
+              );
               for (var x = 0; x < width; x++) {
                 diff.diffBuf[compi][sampRow][x] = 0;
               }
@@ -267,11 +285,20 @@ bool compressData(JpegCompress cinfo, JSampImage? inputBuf) {
         final sampsAcross = compptr.widthInBlocks;
 
         for (var sampRow = 0; sampRow < sampRows; sampRow++) {
-          losslessc.scalerScale!(cinfo,
-              inputBuf![compi][sampRow], diff.curRow[compi], sampsAcross);
-          losslessc.predictDifference[compi]!(cinfo, compi,
-              diff.curRow[compi], diff.prevRow[compi],
-              diff.diffBuf[compi][sampRow], sampsAcross);
+          losslessc.scalerScale!(
+            cinfo,
+            inputBuf![compi][sampRow],
+            diff.curRow[compi],
+            sampsAcross,
+          );
+          losslessc.predictDifference[compi]!(
+            cinfo,
+            compi,
+            diff.curRow[compi],
+            diff.prevRow[compi],
+            diff.diffBuf[compi][sampRow],
+            sampsAcross,
+          );
           // Swap cur and prev rows
           final temp = diff.curRow[compi];
           diff.curRow[compi] = diff.prevRow[compi];
@@ -282,8 +309,12 @@ bool compressData(JpegCompress cinfo, JSampImage? inputBuf) {
 
     // Try to write the MCU row (or remaining portion of suspended MCU row).
     final mcuCount = cinfo.entropy!.encodeMcus!(
-        cinfo, diff.diffBuf, yoffset, mcuColNum,
-        cinfo.mcusPerRow - mcuColNum);
+      cinfo,
+      diff.diffBuf,
+      yoffset,
+      mcuColNum,
+      cinfo.mcusPerRow - mcuColNum,
+    );
     if (mcuCount != cinfo.mcusPerRow - mcuColNum) {
       // Suspension forced; update state counters and exit.
       diff.mcuVertOffset = yoffset;
@@ -324,9 +355,12 @@ bool compressFirstPass(JpegCompress cinfo, JSampImage? inputBuf) {
 
     // Align the virtual buffer for this component.
     final buffer = cinfo.mem!.accessVirtSarray!(
-        cinfo, diff.wholeImage[ci]!,
-        diff.imcuRowNum * compptr.vSampFactor,
-        compptr.vSampFactor, true);
+      cinfo,
+      diff.wholeImage[ci]!,
+      diff.imcuRowNum * compptr.vSampFactor,
+      compptr.vSampFactor,
+      true,
+    );
 
     // Count non-dummy sample rows in this iMCU row.
     int sampRows;
@@ -380,9 +414,12 @@ bool compressOutput(JpegCompress cinfo, JSampImage? inputBuf) {
     final compptr = cinfo.curCompInfo[ci];
     final compi = compptr.componentIndex;
     buffer[compi] = cinfo.mem!.accessVirtSarray!(
-        cinfo, diff.wholeImage[compi]!,
-        diff.imcuRowNum * compptr.vSampFactor,
-        compptr.vSampFactor, false);
+      cinfo,
+      diff.wholeImage[compi]!,
+      diff.imcuRowNum * compptr.vSampFactor,
+      compptr.vSampFactor,
+      false,
+    );
   }
 
   return compressData(cinfo, buffer);
@@ -399,8 +436,10 @@ bool compressOutput(JpegCompress cinfo, JSampImage? inputBuf) {
 void jinitCDiffController(JpegCompress cinfo, bool needFullBuffer) {
   // Validate data precision.
   if (cinfo.dataPrecision > 16 || cinfo.dataPrecision < 2) {
-    throw JpegError('Bad precision: ${cinfo.dataPrecision}',
-        JMessageCode.jerrBadPrecision);
+    throw JpegError(
+      'Bad precision: ${cinfo.dataPrecision}',
+      JMessageCode.jerrBadPrecision,
+    );
   }
 
   final diff = CDiffController();
@@ -420,7 +459,9 @@ void jinitCDiffController(JpegCompress cinfo, bool needFullBuffer) {
     final compptr = cinfo.compInfo[ci];
     final width = jroundUp(compptr.widthInBlocks, compptr.hSampFactor);
     diff.diffBuf[ci] = List<List<int>>.generate(
-        compptr.vSampFactor, (_) => Int32List(width));
+      compptr.vSampFactor,
+      (_) => Int32List(width),
+    );
   }
 
   // Create the sample buffer if needed.
@@ -430,10 +471,13 @@ void jinitCDiffController(JpegCompress cinfo, bool needFullBuffer) {
     for (var ci = 0; ci < cinfo.numComponents; ci++) {
       final compptr = cinfo.compInfo[ci];
       diff.wholeImage[ci] = cinfo.mem!.requestVirtSarray!(
-          cinfo, jpoolImage, false,
-          jroundUp(compptr.widthInBlocks, compptr.hSampFactor),
-          jroundUp(compptr.heightInBlocks, compptr.vSampFactor),
-          compptr.vSampFactor);
+        cinfo,
+        jpoolImage,
+        false,
+        jroundUp(compptr.widthInBlocks, compptr.hSampFactor),
+        jroundUp(compptr.heightInBlocks, compptr.vSampFactor),
+        compptr.vSampFactor,
+      );
     }
   } else {
     diff.wholeImage[0] = null; // flag for no virtual arrays

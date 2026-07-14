@@ -47,7 +47,6 @@ const int exitFailure = 1;
 enum JMessageCode {
   /// Must be first entry! Index 0.
   jmsgNoMessage, // "Bogus message code %d"
-
   // --- JERR_* error codes ---
   // Note: JERR_ARITH_NOTIMPL is omitted because it only exists for
   // JPEG_LIB_VERSION < 70, and jconfig.dart sets jpegLibVersion = 80.
@@ -195,7 +194,6 @@ enum JMessageCode {
 /// `jpeg_std_message_table` built from jerror.h.
 const List<String> jpegStdMessageTable = <String>[
   'Bogus message code %d', // JMSG_NOMESSAGE
-
   // JERR_*
   'ALIGN_TYPE is wrong, please fix', // JERR_BAD_ALIGN_TYPE
   'MAX_ALLOC_CHUNK is wrong, please fix', // JERR_BAD_ALLOC_CHUNK
@@ -273,7 +271,6 @@ const List<String> jpegStdMessageTable = <String>[
   'Write to XMS failed', // JERR_XMS_WRITE
   jcopyright, // JMSG_COPYRIGHT
   jversion, // JMSG_VERSION
-
   // JTRC_*
   'Caution: quantization tables are too coarse for baseline JPEG', // JTRC_16BIT_TABLES
   'Adobe APP14 marker: version %d, flags 0x%04x 0x%04x, transform %d', // JTRC_ADOBE
@@ -314,7 +311,6 @@ const List<String> jpegStdMessageTable = <String>[
   'Unrecognized component IDs %d %d %d, assuming YCbCr (lossy) or RGB (lossless)', // JTRC_UNKNOWN_IDS
   'Freed XMS handle %u', // JTRC_XMS_CLOSE
   'Obtained XMS handle %u', // JTRC_XMS_OPEN
-
   // JWRN_*
   'Unknown Adobe color transform code %d', // JWRN_ADOBE_XFORM
   'Corrupt JPEG data: bad arithmetic code', // JWRN_ARITH_BAD_CODE
@@ -624,7 +620,7 @@ String _sprintf(String fmt, List<Object> args) {
   int i = 0;
   while (i < fmt.length) {
     final int ch = fmt.codeUnitAt(i);
-    if (ch != 0x25 /* '%' */) {
+    if (ch != 0x25 /* '%' */ ) {
       out.writeCharCode(ch);
       i++;
       continue;
@@ -650,7 +646,9 @@ String _sprintf(String fmt, List<Object> args) {
       i++;
     }
     // Width.
-    while (i < fmt.length && fmt.codeUnitAt(i) >= 0x30 && fmt.codeUnitAt(i) <= 0x39) {
+    while (i < fmt.length &&
+        fmt.codeUnitAt(i) >= 0x30 &&
+        fmt.codeUnitAt(i) <= 0x39) {
       spec.write(fmt[i]);
       i++;
     }
@@ -667,8 +665,12 @@ String _sprintf(String fmt, List<Object> args) {
     }
     // Length modifiers (ignored for our purposes): h, l, ll, L, z, j, t.
     while (i < fmt.length &&
-        (fmt[i] == 'h' || fmt[i] == 'l' || fmt[i] == 'L' ||
-            fmt[i] == 'z' || fmt[i] == 'j' || fmt[i] == 't')) {
+        (fmt[i] == 'h' ||
+            fmt[i] == 'l' ||
+            fmt[i] == 'L' ||
+            fmt[i] == 'z' ||
+            fmt[i] == 'j' ||
+            fmt[i] == 't')) {
       i++;
     }
 
@@ -680,24 +682,34 @@ String _sprintf(String fmt, List<Object> args) {
 
     final String conv = fmt[i];
     i++;
-    final Object? arg =
-        argIndex < args.length ? args[argIndex] : null;
+    final Object? arg = argIndex < args.length ? args[argIndex] : null;
     argIndex++;
 
     switch (conv) {
       case 'd':
       case 'i':
-        out.write(_formatInt(arg == null ? 0 : (arg as num).toInt(), spec.toString()));
+        out.write(
+          _formatInt(arg == null ? 0 : (arg as num).toInt(), spec.toString()),
+        );
         break;
       case 'u':
-        out.write(_formatUint(arg == null ? 0 : (arg as num).toInt(), spec.toString()));
+        out.write(
+          _formatUint(arg == null ? 0 : (arg as num).toInt(), spec.toString()),
+        );
         break;
       case 'x':
-        out.write(_formatHex(arg == null ? 0 : (arg as num).toInt(), spec.toString()));
+        out.write(
+          _formatHex(arg == null ? 0 : (arg as num).toInt(), spec.toString()),
+        );
         break;
       case 'X':
-        out.write(_formatHex(arg == null ? 0 : (arg as num).toInt(), spec.toString(),
-            upper: true));
+        out.write(
+          _formatHex(
+            arg == null ? 0 : (arg as num).toInt(),
+            spec.toString(),
+            upper: true,
+          ),
+        );
         break;
       case 'c':
         if (arg is num) {
@@ -796,7 +808,8 @@ String _formatHex(int value, String spec, {bool upper = false}) {
 
 /// `ERREXIT(cinfo, code)` — fatal error with no parameters.
 Never errexit(dynamic cinfo, JMessageCode code) {
-  final err = cinfo.err as JpegErrorMgr;  err.msgCode = code.index;
+  final err = cinfo.err as JpegErrorMgr;
+  err.msgCode = code.index;
   err.msgParm.reset();
   err.errorExit(err);
   throw JpegError('error_exit returned', code);
@@ -804,7 +817,8 @@ Never errexit(dynamic cinfo, JMessageCode code) {
 
 /// `ERREXIT1(cinfo, code, p1)` — fatal error with one int parameter.
 Never errexit1(dynamic cinfo, JMessageCode code, int p1) {
-  final err = cinfo.err as JpegErrorMgr;  err.msgCode = code.index;
+  final err = cinfo.err as JpegErrorMgr;
+  err.msgCode = code.index;
   err.msgParm.reset();
   err.msgParm.i[0] = p1;
   err.errorExit(err);
@@ -813,7 +827,8 @@ Never errexit1(dynamic cinfo, JMessageCode code, int p1) {
 
 /// `ERREXIT2(cinfo, code, p1, p2)` — fatal error with two int parameters.
 Never errexit2(dynamic cinfo, JMessageCode code, int p1, int p2) {
-  final err = cinfo.err as JpegErrorMgr;  err.msgCode = code.index;
+  final err = cinfo.err as JpegErrorMgr;
+  err.msgCode = code.index;
   err.msgParm.reset();
   err.msgParm.i[0] = p1;
   err.msgParm.i[1] = p2;
@@ -823,7 +838,8 @@ Never errexit2(dynamic cinfo, JMessageCode code, int p1, int p2) {
 
 /// `ERREXIT3(cinfo, code, p1, p2, p3)` — fatal error with three int parameters.
 Never errexit3(dynamic cinfo, JMessageCode code, int p1, int p2, int p3) {
-  final err = cinfo.err as JpegErrorMgr;  err.msgCode = code.index;
+  final err = cinfo.err as JpegErrorMgr;
+  err.msgCode = code.index;
   err.msgParm.reset();
   err.msgParm.i[0] = p1;
   err.msgParm.i[1] = p2;
@@ -835,8 +851,15 @@ Never errexit3(dynamic cinfo, JMessageCode code, int p1, int p2, int p3) {
 /// `ERREXIT4(cinfo, code, p1, p2, p3, p4)` — fatal error with four int
 /// parameters.
 Never errexit4(
-    dynamic cinfo, JMessageCode code, int p1, int p2, int p3, int p4) {
-  final err = cinfo.err as JpegErrorMgr;  err.msgCode = code.index;
+  dynamic cinfo,
+  JMessageCode code,
+  int p1,
+  int p2,
+  int p3,
+  int p4,
+) {
+  final err = cinfo.err as JpegErrorMgr;
+  err.msgCode = code.index;
   err.msgParm.reset();
   err.msgParm.i[0] = p1;
   err.msgParm.i[1] = p2;
@@ -847,8 +870,16 @@ Never errexit4(
 }
 
 /// `ERREXIT6(cinfo, code, p1..p6)` — fatal error with six int parameters.
-Never errexit6(dynamic cinfo, JMessageCode code, int p1, int p2, int p3,
-    int p4, int p5, int p6) {
+Never errexit6(
+  dynamic cinfo,
+  JMessageCode code,
+  int p1,
+  int p2,
+  int p3,
+  int p4,
+  int p5,
+  int p6,
+) {
   final err = cinfo.err as JpegErrorMgr;
   err.msgCode = code.index;
   err.msgParm.reset();
@@ -864,7 +895,8 @@ Never errexit6(dynamic cinfo, JMessageCode code, int p1, int p2, int p3,
 
 /// `ERREXITS(cinfo, code, str)` — fatal error with one string parameter.
 Never errexits(dynamic cinfo, JMessageCode code, String str) {
-  final err = cinfo.err as JpegErrorMgr;  err.msgCode = code.index;
+  final err = cinfo.err as JpegErrorMgr;
+  err.msgCode = code.index;
   err.msgParm.setString(str);
   err.errorExit(err);
   throw JpegError('error_exit returned', code);
@@ -872,14 +904,16 @@ Never errexits(dynamic cinfo, JMessageCode code, String str) {
 
 /// `WARNMS(cinfo, code)` — nonfatal warning with no parameters.
 void warnms(dynamic cinfo, JMessageCode code) {
-  final err = cinfo.err as JpegErrorMgr;  err.msgCode = code.index;
+  final err = cinfo.err as JpegErrorMgr;
+  err.msgCode = code.index;
   err.msgParm.reset();
   err.emitMessage(err, -1);
 }
 
 /// `WARNMS1(cinfo, code, p1)` — nonfatal warning with one int parameter.
 void warnms1(dynamic cinfo, JMessageCode code, int p1) {
-  final err = cinfo.err as JpegErrorMgr;  err.msgCode = code.index;
+  final err = cinfo.err as JpegErrorMgr;
+  err.msgCode = code.index;
   err.msgParm.reset();
   err.msgParm.i[0] = p1;
   err.emitMessage(err, -1);
@@ -887,7 +921,8 @@ void warnms1(dynamic cinfo, JMessageCode code, int p1) {
 
 /// `WARNMS2(cinfo, code, p1, p2)` — nonfatal warning with two int parameters.
 void warnms2(dynamic cinfo, JMessageCode code, int p1, int p2) {
-  final err = cinfo.err as JpegErrorMgr;  err.msgCode = code.index;
+  final err = cinfo.err as JpegErrorMgr;
+  err.msgCode = code.index;
   err.msgParm.reset();
   err.msgParm.i[0] = p1;
   err.msgParm.i[1] = p2;
@@ -896,14 +931,16 @@ void warnms2(dynamic cinfo, JMessageCode code, int p1, int p2) {
 
 /// `TRACEMS(cinfo, lvl, code)` — trace message with no parameters.
 void tracems(dynamic cinfo, int lvl, JMessageCode code) {
-  final err = cinfo.err as JpegErrorMgr;  err.msgCode = code.index;
+  final err = cinfo.err as JpegErrorMgr;
+  err.msgCode = code.index;
   err.msgParm.reset();
   err.emitMessage(err, lvl);
 }
 
 /// `TRACEMS1(cinfo, lvl, code, p1)` — trace message with one int parameter.
 void tracems1(dynamic cinfo, int lvl, JMessageCode code, int p1) {
-  final err = cinfo.err as JpegErrorMgr;  err.msgCode = code.index;
+  final err = cinfo.err as JpegErrorMgr;
+  err.msgCode = code.index;
   err.msgParm.reset();
   err.msgParm.i[0] = p1;
   err.emitMessage(err, lvl);
@@ -912,7 +949,8 @@ void tracems1(dynamic cinfo, int lvl, JMessageCode code, int p1) {
 /// `TRACEMS2(cinfo, lvl, code, p1, p2)` — trace message with two int
 /// parameters.
 void tracems2(dynamic cinfo, int lvl, JMessageCode code, int p1, int p2) {
-  final err = cinfo.err as JpegErrorMgr;  err.msgCode = code.index;
+  final err = cinfo.err as JpegErrorMgr;
+  err.msgCode = code.index;
   err.msgParm.reset();
   err.msgParm.i[0] = p1;
   err.msgParm.i[1] = p2;
@@ -922,7 +960,13 @@ void tracems2(dynamic cinfo, int lvl, JMessageCode code, int p1, int p2) {
 /// `TRACEMS3(cinfo, lvl, code, p1, p2, p3)` — trace message with three int
 /// parameters.
 void tracems3(
-    dynamic cinfo, int lvl, JMessageCode code, int p1, int p2, int p3) {
+  dynamic cinfo,
+  int lvl,
+  JMessageCode code,
+  int p1,
+  int p2,
+  int p3,
+) {
   final err = cinfo.err as JpegErrorMgr;
   err.msgCode = code.index;
   err.msgParm.reset();
@@ -934,8 +978,15 @@ void tracems3(
 
 /// `TRACEMS4(cinfo, lvl, code, p1..p4)` — trace message with four int
 /// parameters.
-void tracems4(dynamic cinfo, int lvl, JMessageCode code, int p1, int p2,
-    int p3, int p4) {
+void tracems4(
+  dynamic cinfo,
+  int lvl,
+  JMessageCode code,
+  int p1,
+  int p2,
+  int p3,
+  int p4,
+) {
   final err = cinfo.err as JpegErrorMgr;
   err.msgCode = code.index;
   err.msgParm.reset();
@@ -948,8 +999,16 @@ void tracems4(dynamic cinfo, int lvl, JMessageCode code, int p1, int p2,
 
 /// `TRACEMS5(cinfo, lvl, code, p1..p5)` — trace message with five int
 /// parameters.
-void tracems5(dynamic cinfo, int lvl, JMessageCode code, int p1, int p2,
-    int p3, int p4, int p5) {
+void tracems5(
+  dynamic cinfo,
+  int lvl,
+  JMessageCode code,
+  int p1,
+  int p2,
+  int p3,
+  int p4,
+  int p5,
+) {
   final err = cinfo.err as JpegErrorMgr;
   err.msgCode = code.index;
   err.msgParm.reset();
@@ -963,8 +1022,19 @@ void tracems5(dynamic cinfo, int lvl, JMessageCode code, int p1, int p2,
 
 /// `TRACEMS8(cinfo, lvl, code, p1..p8)` — trace message with eight int
 /// parameters.
-void tracems8(dynamic cinfo, int lvl, JMessageCode code, int p1, int p2,
-    int p3, int p4, int p5, int p6, int p7, int p8) {
+void tracems8(
+  dynamic cinfo,
+  int lvl,
+  JMessageCode code,
+  int p1,
+  int p2,
+  int p3,
+  int p4,
+  int p5,
+  int p6,
+  int p7,
+  int p8,
+) {
   final err = cinfo.err as JpegErrorMgr;
   err.msgCode = code.index;
   err.msgParm.reset();
@@ -982,7 +1052,8 @@ void tracems8(dynamic cinfo, int lvl, JMessageCode code, int p1, int p2,
 /// `TRACEMSS(cinfo, lvl, code, str)` — trace message with one string
 /// parameter.
 void tracemss(dynamic cinfo, int lvl, JMessageCode code, String str) {
-  final err = cinfo.err as JpegErrorMgr;  err.msgCode = code.index;
+  final err = cinfo.err as JpegErrorMgr;
+  err.msgCode = code.index;
   err.msgParm.setString(str);
   err.emitMessage(err, lvl);
 }

@@ -254,8 +254,7 @@ void _defaultDecompressParms(JpegDecompress cinfo) {
         final cid2 = cinfo.compInfo[2].componentId;
 
         if (cid0 == 1 && cid1 == 2 && cid2 == 3) {
-          cinfo.jpegColorSpace =
-              JColorSpace.yCbCr; // assume JFIF w/out marker
+          cinfo.jpegColorSpace = JColorSpace.yCbCr; // assume JFIF w/out marker
         } else if (cid0 == 82 && cid1 == 71 && cid2 == 66) {
           cinfo.jpegColorSpace = JColorSpace.rgb; // ASCII 'R', 'G', 'B'
         } else {
@@ -322,7 +321,6 @@ void _defaultDecompressParms(JpegDecompress cinfo) {
 /// Read the JPEG header.
 /// Returns [jpegHeaderOk], [jpegHeaderTablesOnly], or [jpegSuspended].
 int jpegReadHeader(JpegDecompress cinfo, bool requireImage) {
-
   if (cinfo.globalState != dStateStart && cinfo.globalState != dStateInheader) {
     errexit1(cinfo, JMessageCode.jerrBadState, cinfo.globalState);
   }
@@ -431,7 +429,6 @@ bool jpegHasMultipleScans(JpegDecompress cinfo) {
 /// Finish JPEG decompression.
 /// Returns false if suspended.
 bool jpegFinishDecompress(JpegDecompress cinfo) {
-
   if ((cinfo.globalState == dStateScanning ||
           cinfo.globalState == dStateRawOk) &&
       !cinfo.bufferedImage) {
@@ -517,7 +514,10 @@ void jpegSaveMarkers(JpegDecompress cinfo, int markerCode, int lengthLimit) {
 
 /// Install a special processing method for COM or APPn markers.
 void jpegSetMarkerProcessor(
-    JpegDecompress cinfo, int markerCode, bool Function(JpegDecompress) routine) {
+  JpegDecompress cinfo,
+  int markerCode,
+  bool Function(JpegDecompress) routine,
+) {
   final marker = cinfo.marker as MyMarkerReader;
 
   if (markerCode == mCom) {
@@ -540,7 +540,6 @@ void jpegSetMarkerProcessor(
 /// not at the current Q-table slots.  Faithful port of latch_quant_tables
 /// in jdinput.c.
 void latchQuantTables(JpegDecompress cinfo) {
-
   for (int ci = 0; ci < cinfo.compsInScan; ci++) {
     final compptr = cinfo.curCompInfo[ci];
     // No work if we already saved Q-table for this component
@@ -599,15 +598,23 @@ void perScanSetup(JpegDecompress cinfo) {
   } else {
     // Interleaved (multi-component) scan
     if (cinfo.compsInScan <= 0 || cinfo.compsInScan > maxCompsInScan) {
-      errexit2(cinfo, JMessageCode.jerrComponentCount, cinfo.compsInScan,
-          maxCompsInScan);
+      errexit2(
+        cinfo,
+        JMessageCode.jerrComponentCount,
+        cinfo.compsInScan,
+        maxCompsInScan,
+      );
     }
 
     // Overall image size in MCUs
     cinfo.mcusPerRow = jdivRoundUp(
-        cinfo.imageWidth, cinfo.maxHSampFactor * dataUnit);
+      cinfo.imageWidth,
+      cinfo.maxHSampFactor * dataUnit,
+    );
     cinfo.mcuRowsInScan = jdivRoundUp(
-        cinfo.imageHeight, cinfo.maxVSampFactor * dataUnit);
+      cinfo.imageHeight,
+      cinfo.maxVSampFactor * dataUnit,
+    );
 
     cinfo.blocksInMcu = 0;
 
@@ -653,7 +660,9 @@ void jinitInputController(JpegDecompress cinfo) {
   ctl.consumeInput = (JpegDecompress cinfo) {
     // After hitting EOI, read no further (consume_markers in jdinput.c).
     if (ctl.eoiReached) return jpegReachedEoi;
-    if (inScanFlag[0] && cinfo.coef != null && cinfo.coef!.consumeData != null) {
+    if (inScanFlag[0] &&
+        cinfo.coef != null &&
+        cinfo.coef!.consumeData != null) {
       // Inside a scan: call the coefficient controller to decode data.
       final retcode = cinfo.coef!.consumeData!(cinfo);
       if (retcode == jpegScanCompleted) {
@@ -678,13 +687,11 @@ void jinitInputController(JpegDecompress cinfo) {
       // jpegReadCoefficients transcode path.
       if (cinfo.master?.lossless ?? false) {
         if (cinfo.dataPrecision < 2 || cinfo.dataPrecision > 16) {
-          errexit1(cinfo, JMessageCode.jerrBadPrecision,
-              cinfo.dataPrecision);
+          errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
         }
       } else {
         if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12) {
-          errexit1(cinfo, JMessageCode.jerrBadPrecision,
-              cinfo.dataPrecision);
+          errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
         }
       }
       // Found SOS: start a new scan, but only if the coefficient

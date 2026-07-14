@@ -20,16 +20,16 @@ import 'jpeglib.dart';
 /// of zigzag order. Extra entries for safety in decoder.
 /// Int32List so the entropy coders' inner loops get typed indexed loads.
 final Int32List jpegNaturalOrder = Int32List.fromList([
-  0,  1,  8, 16,  9,  2,  3, 10,
-  17, 24, 32, 25, 18, 11,  4,  5,
+  0, 1, 8, 16, 9, 2, 3, 10,
+  17, 24, 32, 25, 18, 11, 4, 5,
   12, 19, 26, 33, 40, 48, 41, 34,
-  27, 20, 13,  6,  7, 14, 21, 28,
+  27, 20, 13, 6, 7, 14, 21, 28,
   35, 42, 49, 56, 57, 50, 43, 36,
   29, 22, 15, 23, 30, 37, 44, 51,
   58, 59, 52, 45, 38, 31, 39, 46,
   53, 60, 61, 54, 47, 55, 62, 63,
   63, 63, 63, 63, 63, 63, 63, 63, // extra entries for safety in decoder
-  63, 63, 63, 63, 63, 63, 63, 63
+  63, 63, 63, 63, 63, 63, 63, 63,
 ]);
 
 /// Compute a/b rounded up to next integer, ie, ceil(a/b).
@@ -48,9 +48,14 @@ int jroundUp(int a, int b) {
 /// Copy some rows of samples from one place to another.
 /// num_rows rows are copied from input_array[source_row++]
 /// to output_array[dest_row++]; these areas may overlap for duplication.
-void jcopySampleRows(JSampArray inputArray, int sourceRow,
-                     JSampArray outputArray, int destRow,
-                     int numRows, int numCols) {
+void jcopySampleRows(
+  JSampArray inputArray,
+  int sourceRow,
+  JSampArray outputArray,
+  int destRow,
+  int numRows,
+  int numCols,
+) {
   for (int row = 0; row < numRows; row++) {
     final src = inputArray[sourceRow + row];
     final dst = outputArray[destRow + row];

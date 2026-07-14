@@ -48,7 +48,11 @@ const int _maxDataBytesInMarker = _maxBytesInMarker - _iccOverheadLen;
 /// [cinfo] - The compression object.
 /// [iccDataPtr] - The ICC profile data bytes.
 /// [iccDataLen] - Length of the ICC profile data.
-void jpegWriteIccProfile(JpegCompress cinfo, List<int> iccDataPtr, int iccDataLen) {
+void jpegWriteIccProfile(
+  JpegCompress cinfo,
+  List<int> iccDataPtr,
+  int iccDataLen,
+) {
   int numMarkers; // total number of markers we'll write
   int curMarker = 1; // per spec, counting starts at 1
   int length; // number of bytes to write in this marker
@@ -76,7 +80,11 @@ void jpegWriteIccProfile(JpegCompress cinfo, List<int> iccDataPtr, int iccDataLe
     iccDataLen -= length;
 
     // Write the JPEG marker header (APP2 code and marker length)
-    cinfo.marker!.writeMarkerHeader!(cinfo, _iccMarker, length + _iccOverheadLen);
+    cinfo.marker!.writeMarkerHeader!(
+      cinfo,
+      _iccMarker,
+      length + _iccOverheadLen,
+    );
 
     // Write the marker identifying string "ICC_PROFILE" (null-terminated).
     // We code it in this less-than-transparent way so that the code works

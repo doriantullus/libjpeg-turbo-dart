@@ -47,8 +47,8 @@ void main(List<String> args) {
         info.transform = deg == '90'
             ? JXformCode.rot90
             : deg == '180'
-                ? JXformCode.rot180
-                : JXformCode.rot270;
+            ? JXformCode.rot180
+            : JXformCode.rot270;
         break;
       case '-transpose':
         info.transform = JXformCode.transpose;
@@ -192,8 +192,9 @@ void main(List<String> args) {
   }
 
   if (dropinfo != null) {
-    info.dropCoefArrays =
-        jpegReadCoefficients(dropinfo)!.cast<JvirtBarrayPtr>();
+    info.dropCoefArrays = jpegReadCoefficients(
+      dropinfo,
+    )!.cast<JvirtBarrayPtr>();
   }
 
   // Read source file as DCT coefficients
@@ -205,7 +206,11 @@ void main(List<String> args) {
   // Adjust destination parameters if required by transform options;
   // also find out which set of coefficient arrays will hold the output.
   final dstCoefArrays = jtransformAdjustParameters(
-      srcinfo, dstinfo, srcCoefArrays.cast<JvirtBarrayPtr>(), info);
+    srcinfo,
+    dstinfo,
+    srcCoefArrays.cast<JvirtBarrayPtr>(),
+    info,
+  );
 
   if (progressive) jpegSimpleProgression(dstinfo);
   if (arithmetic) dstinfo.arithCode = true;
@@ -233,7 +238,11 @@ void main(List<String> args) {
 
   // Execute image transformation, if any
   jtransformExecuteTransform(
-      srcinfo, dstinfo, srcCoefArrays.cast<JvirtBarrayPtr>(), info);
+    srcinfo,
+    dstinfo,
+    srcCoefArrays.cast<JvirtBarrayPtr>(),
+    info,
+  );
 
   // Finish compression and release memory
   jpegFinishCompress(dstinfo);

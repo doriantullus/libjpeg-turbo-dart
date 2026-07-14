@@ -38,8 +38,7 @@ const int ctxPostponedRow = 2;
 
 class MyMainController extends JpegDMainController {
   /// Pointer to allocated workspace (M or M+2 row groups)
-  List<JSampArray> buffer =
-      List<JSampArray>.filled(maxComponents, []);
+  List<JSampArray> buffer = List<JSampArray>.filled(maxComponents, []);
 
   /// Have we gotten an iMCU row from decoder?
   bool bufferFull = false;
@@ -84,22 +83,19 @@ void _allocFunnyPointers(JpegDecompress cinfo) {
   final m = cinfo.minDctHScaledSize;
 
   // Get top-level space for component array pointers.
-  mainPtr.xbuffer[0] =
-      List<JSampArray>.filled(cinfo.numComponents, []);
-  mainPtr.xbuffer[1] =
-      List<JSampArray>.filled(cinfo.numComponents, []);
+  mainPtr.xbuffer[0] = List<JSampArray>.filled(cinfo.numComponents, []);
+  mainPtr.xbuffer[1] = List<JSampArray>.filled(cinfo.numComponents, []);
 
   for (int ci = 0; ci < cinfo.numComponents; ci++) {
     final compptr = cinfo.compInfo[ci];
-    final rgroup = (compptr.vSampFactor * compptr.dctVScaledSize) ~/
+    final rgroup =
+        (compptr.vSampFactor * compptr.dctVScaledSize) ~/
         cinfo.minDctVScaledSize;
 
     // Get space for pointer lists — M+4 row groups in each list
     // (1 leading context row group + M+2 data row groups + 1 trailing).
-    mainPtr.xbuffer[0][ci] =
-        List<JSampRow>.filled(rgroup * (m + 4), []);
-    mainPtr.xbuffer[1][ci] =
-        List<JSampRow>.filled(rgroup * (m + 4), []);
+    mainPtr.xbuffer[0][ci] = List<JSampRow>.filled(rgroup * (m + 4), []);
+    mainPtr.xbuffer[1][ci] = List<JSampRow>.filled(rgroup * (m + 4), []);
   }
 }
 
@@ -113,7 +109,8 @@ void _makeFunnyPointers(JpegDecompress cinfo) {
 
   for (int ci = 0; ci < cinfo.numComponents; ci++) {
     final compptr = cinfo.compInfo[ci];
-    final rgroup = (compptr.vSampFactor * compptr.dctVScaledSize) ~/
+    final rgroup =
+        (compptr.vSampFactor * compptr.dctVScaledSize) ~/
         cinfo.minDctVScaledSize;
     final xbuf0 = mainPtr.xbuffer[0][ci];
     final xbuf1 = mainPtr.xbuffer[1][ci];
@@ -152,7 +149,8 @@ void _setWraparoundPointers(JpegDecompress cinfo) {
 
   for (int ci = 0; ci < cinfo.numComponents; ci++) {
     final compptr = cinfo.compInfo[ci];
-    final rgroup = (compptr.vSampFactor * compptr.dctVScaledSize) ~/
+    final rgroup =
+        (compptr.vSampFactor * compptr.dctVScaledSize) ~/
         cinfo.minDctVScaledSize;
     final xbuf0 = mainPtr.xbuffer[0][ci];
     final xbuf1 = mainPtr.xbuffer[1][ci];
@@ -242,8 +240,12 @@ void _startPassMain(JpegDecompress cinfo, JBufMode passMode) {
 // ============================================================
 
 /// Process some data — simple case with no context needed.
-void _processDataSimpleMain(JpegDecompress cinfo, JSampArray outputBuf,
-    List<int> outRowCtr, int outRowsAvail) {
+void _processDataSimpleMain(
+  JpegDecompress cinfo,
+  JSampArray outputBuf,
+  List<int> outRowCtr,
+  int outRowsAvail,
+) {
   final mainPtr = cinfo.main as MyMainController;
 
   // Read input data if we haven't filled the main buffer yet
@@ -259,8 +261,15 @@ void _processDataSimpleMain(JpegDecompress cinfo, JSampArray outputBuf,
 
   // Feed the postprocessor
   final rowgroupCtr = [mainPtr.rowgroupCtr];
-  cinfo.post!.postData!(cinfo, mainPtr.buffer, rowgroupCtr,
-      rowgroupsAvail, outputBuf, outRowCtr, outRowsAvail);
+  cinfo.post!.postData!(
+    cinfo,
+    mainPtr.buffer,
+    rowgroupCtr,
+    rowgroupsAvail,
+    outputBuf,
+    outRowCtr,
+    outRowsAvail,
+  );
 
   // Update rowgroup counter from the list
   mainPtr.rowgroupCtr = rowgroupCtr[0];
@@ -277,8 +286,12 @@ void _processDataSimpleMain(JpegDecompress cinfo, JSampArray outputBuf,
 // ============================================================
 
 /// Process some data — case where context rows must be provided.
-void _processDataContextMain(JpegDecompress cinfo, JSampArray outputBuf,
-    List<int> outRowCtr, int outRowsAvail) {
+void _processDataContextMain(
+  JpegDecompress cinfo,
+  JSampArray outputBuf,
+  List<int> outRowCtr,
+  int outRowsAvail,
+) {
   final mainPtr = cinfo.main as MyMainController;
 
   // Read input data if we haven't filled the main buffer yet.
@@ -288,9 +301,10 @@ void _processDataContextMain(JpegDecompress cinfo, JSampArray outputBuf,
     final dataView = <JSampArray>[
       for (int ci = 0; ci < cinfo.numComponents; ci++)
         mainPtr.xbuffer[mainPtr.whichptr][ci].sublist(
-            (cinfo.compInfo[ci].vSampFactor *
-                    cinfo.compInfo[ci].dctVScaledSize) ~/
-                cinfo.minDctVScaledSize),
+          (cinfo.compInfo[ci].vSampFactor *
+                  cinfo.compInfo[ci].dctVScaledSize) ~/
+              cinfo.minDctVScaledSize,
+        ),
     ];
     if (cinfo.coef!.decompressData!(cinfo, dataView) == jpegSuspended) {
       return; // suspension forced, can do nothing more
@@ -304,13 +318,14 @@ void _processDataContextMain(JpegDecompress cinfo, JSampArray outputBuf,
       // Call postprocessor using previously set pointers for postponed row
       final postponedCtr = [mainPtr.rowgroupCtr];
       cinfo.post!.postData!(
-          cinfo,
-          mainPtr.xbuffer[mainPtr.whichptr],
-          postponedCtr,
-          mainPtr.rowgroupsAvail,
-          outputBuf,
-          outRowCtr,
-          outRowsAvail);
+        cinfo,
+        mainPtr.xbuffer[mainPtr.whichptr],
+        postponedCtr,
+        mainPtr.rowgroupsAvail,
+        outputBuf,
+        outRowCtr,
+        outRowsAvail,
+      );
       mainPtr.rowgroupCtr = postponedCtr[0];
       if (mainPtr.rowgroupCtr < mainPtr.rowgroupsAvail) return;
       mainPtr.contextState = ctxPrepareForImcu;
@@ -334,13 +349,14 @@ void _processDataContextMain(JpegDecompress cinfo, JSampArray outputBuf,
       // Call postprocessor using previously set pointers
       final processCtr = [mainPtr.rowgroupCtr];
       cinfo.post!.postData!(
-          cinfo,
-          mainPtr.xbuffer[mainPtr.whichptr],
-          processCtr,
-          mainPtr.rowgroupsAvail,
-          outputBuf,
-          outRowCtr,
-          outRowsAvail);
+        cinfo,
+        mainPtr.xbuffer[mainPtr.whichptr],
+        processCtr,
+        mainPtr.rowgroupsAvail,
+        outputBuf,
+        outRowCtr,
+        outRowsAvail,
+      );
       mainPtr.rowgroupCtr = processCtr[0];
       if (mainPtr.rowgroupCtr < mainPtr.rowgroupsAvail) return;
       // After the first iMCU, change wraparound pointers to normal state
@@ -363,8 +379,12 @@ void _processDataContextMain(JpegDecompress cinfo, JSampArray outputBuf,
 // ============================================================
 
 /// Final pass of two-pass quantization: just call the postprocessor.
-void _processDataCrankPost(JpegDecompress cinfo, JSampArray outputBuf,
-    List<int> outRowCtr, int outRowsAvail) {
+void _processDataCrankPost(
+  JpegDecompress cinfo,
+  JSampArray outputBuf,
+  List<int> outRowCtr,
+  int outRowsAvail,
+) {
   cinfo.post!.postData!(cinfo, [], [0], 0, outputBuf, outRowCtr, outRowsAvail);
 }
 
@@ -374,8 +394,8 @@ void _processDataCrankPost(JpegDecompress cinfo, JSampArray outputBuf,
 
 /// Initialize main buffer controller.
 void jinitDMainController(JpegDecompress cinfo, bool needFullBuffer) {
-
-  if (cinfo.dataPrecision != 8 && cinfo.dataPrecision != 12 &&
+  if (cinfo.dataPrecision != 8 &&
+      cinfo.dataPrecision != 12 &&
       !cinfo.master!.lossless) {
     errexit1(cinfo, JMessageCode.jerrBadPrecision, cinfo.dataPrecision);
   }
@@ -402,12 +422,14 @@ void jinitDMainController(JpegDecompress cinfo, bool needFullBuffer) {
 
   for (int ci = 0; ci < cinfo.numComponents; ci++) {
     final compptr = cinfo.compInfo[ci];
-    final rgroup = (compptr.vSampFactor * compptr.dctVScaledSize) ~/
+    final rgroup =
+        (compptr.vSampFactor * compptr.dctVScaledSize) ~/
         cinfo.minDctVScaledSize;
     mainPtr.buffer[ci] = cinfo.mem!.allocSarray!(
-        cinfo,
-        jpoolImage,
-        compptr.widthInBlocks * compptr.dctVScaledSize,
-        rgroup * ngroups);
+      cinfo,
+      jpoolImage,
+      compptr.widthInBlocks * compptr.dctVScaledSize,
+      rgroup * ngroups,
+    );
   }
 }

@@ -36,22 +36,22 @@ const int _oditherMask = _oditherSize - 1;
 /// Stephen Hawley's article "Ordered Dithering" in Graphics Gems I.
 /// The values in this array must range from 0 to ODITHER_CELLS-1.
 const List<List<int>> _baseDitherMatrix = [
-  [   0, 192,  48, 240,  12, 204,  60, 252,   3, 195,  51, 243,  15, 207,  63, 255 ],
-  [ 128,  64, 176, 112, 140,  76, 188, 124, 131,  67, 179, 115, 143,  79, 191, 127 ],
-  [  32, 224,  16, 208,  44, 236,  28, 220,  35, 227,  19, 211,  47, 239,  31, 223 ],
-  [ 160,  96, 144,  80, 172, 108, 156,  92, 163,  99, 147,  83, 175, 111, 159,  95 ],
-  [   8, 200,  56, 248,   4, 196,  52, 244,  11, 203,  59, 251,   7, 199,  55, 247 ],
-  [ 136,  72, 184, 120, 132,  68, 180, 116, 139,  75, 187, 123, 135,  71, 183, 119 ],
-  [  40, 232,  24, 216,  36, 228,  20, 212,  43, 235,  27, 219,  39, 231,  23, 215 ],
-  [ 168, 104, 152,  88, 164, 100, 148,  84, 171, 107, 155,  91, 167, 103, 151,  87 ],
-  [   2, 194,  50, 242,  14, 206,  62, 254,   1, 193,  49, 241,  13, 205,  61, 253 ],
-  [ 130,  66, 178, 114, 142,  78, 190, 126, 129,  65, 177, 113, 141,  77, 189, 125 ],
-  [  34, 226,  18, 210,  46, 238,  30, 222,  33, 225,  17, 209,  45, 237,  29, 221 ],
-  [ 162,  98, 146,  82, 174, 110, 158,  94, 161,  97, 145,  81, 173, 109, 157,  93 ],
-  [  10, 202,  58, 250,   6, 198,  54, 246,   9, 201,  57, 249,   5, 197,  53, 245 ],
-  [ 138,  74, 186, 122, 134,  70, 182, 118, 137,  73, 185, 121, 133,  69, 181, 117 ],
-  [  42, 234,  26, 218,  38, 230,  22, 214,  41, 233,  25, 217,  37, 229,  21, 213 ],
-  [ 170, 106, 154,  90, 166, 102, 150,  86, 169, 105, 153,  89, 165, 101, 149,  85 ],
+  [0, 192, 48, 240, 12, 204, 60, 252, 3, 195, 51, 243, 15, 207, 63, 255],
+  [128, 64, 176, 112, 140, 76, 188, 124, 131, 67, 179, 115, 143, 79, 191, 127],
+  [32, 224, 16, 208, 44, 236, 28, 220, 35, 227, 19, 211, 47, 239, 31, 223],
+  [160, 96, 144, 80, 172, 108, 156, 92, 163, 99, 147, 83, 175, 111, 159, 95],
+  [8, 200, 56, 248, 4, 196, 52, 244, 11, 203, 59, 251, 7, 199, 55, 247],
+  [136, 72, 184, 120, 132, 68, 180, 116, 139, 75, 187, 123, 135, 71, 183, 119],
+  [40, 232, 24, 216, 36, 228, 20, 212, 43, 235, 27, 219, 39, 231, 23, 215],
+  [168, 104, 152, 88, 164, 100, 148, 84, 171, 107, 155, 91, 167, 103, 151, 87],
+  [2, 194, 50, 242, 14, 206, 62, 254, 1, 193, 49, 241, 13, 205, 61, 253],
+  [130, 66, 178, 114, 142, 78, 190, 126, 129, 65, 177, 113, 141, 77, 189, 125],
+  [34, 226, 18, 210, 46, 238, 30, 222, 33, 225, 17, 209, 45, 237, 29, 221],
+  [162, 98, 146, 82, 174, 110, 158, 94, 161, 97, 145, 81, 173, 109, 157, 93],
+  [10, 202, 58, 250, 6, 198, 54, 246, 9, 201, 57, 249, 5, 197, 53, 245],
+  [138, 74, 186, 122, 134, 70, 182, 118, 137, 73, 185, 121, 133, 69, 181, 117],
+  [42, 234, 26, 218, 38, 230, 22, 214, 41, 233, 25, 217, 37, 229, 21, 213],
+  [170, 106, 154, 90, 166, 102, 150, 86, 169, 105, 153, 89, 165, 101, 149, 85],
 ];
 
 // ============================================================
@@ -64,8 +64,8 @@ const int _maxQComps = 4;
 /// 1-pass color quantizer state (mirrors my_cquantizer)
 class _MyCQuantizer extends JpegColorQuantizer {
   // Initially allocated colormap is saved here
-  JSampArray? svColormap;  // The color map as a 2-D pixel array
-  int svActual = 0;         // number of entries in use
+  JSampArray? svColormap; // The color map as a 2-D pixel array
+  int svActual = 0; // number of entries in use
 
   // Precomputed mapping for speed
   // colorindex[i][j] = index of color closest to pixel value j in component i,
@@ -83,12 +83,15 @@ class _MyCQuantizer extends JpegColorQuantizer {
   List<int> ncolors = List<int>.filled(_maxQComps, 0);
 
   // Variables for ordered dithering
-  int rowIndex = 0;  // cur row's vertical index in dither matrix
-  List<List<List<int>>?> odither = List<List<List<int>>?>.filled(_maxQComps, null);
+  int rowIndex = 0; // cur row's vertical index in dither matrix
+  List<List<List<int>>?> odither = List<List<List<int>>?>.filled(
+    _maxQComps,
+    null,
+  );
 
   // Variables for Floyd-Steinberg dithering
   List<List<int>?> fserrors = List<List<int>?>.filled(_maxQComps, null);
-  bool onOddRow = false;  // flag to remember which row we are on
+  bool onOddRow = false; // flag to remember which row we are on
 }
 
 // ============================================================
@@ -188,8 +191,15 @@ void _createColormap(JpegDecompress cinfo, _MyCQuantizer cquantize) {
 
   // Report selected color counts
   if (cinfo.outColorComponents == 3) {
-    tracems4(cinfo, 1, JMessageCode.jtrcQuant3Ncolors, totalColors,
-        cquantize.ncolors[0], cquantize.ncolors[1], cquantize.ncolors[2]);
+    tracems4(
+      cinfo,
+      1,
+      JMessageCode.jtrcQuant3Ncolors,
+      totalColors,
+      cquantize.ncolors[0],
+      cquantize.ncolors[1],
+      cquantize.ncolors[2],
+    );
   } else {
     tracems1(cinfo, 1, JMessageCode.jtrcQuantNcolors, totalColors);
   }
@@ -197,7 +207,10 @@ void _createColormap(JpegDecompress cinfo, _MyCQuantizer cquantize) {
   // Allocate and fill in the colormap.
   // The colors are ordered in the map in standard row-major order,
   // i.e. rightmost (highest-indexed) color changes most rapidly.
-  colormap = List<JSampRow>.generate(cinfo.outColorComponents, (_) => List<int>.filled(totalColors, 0));
+  colormap = List<JSampRow>.generate(
+    cinfo.outColorComponents,
+    (_) => List<int>.filled(totalColors, 0),
+  );
 
   // blksize is number of adjacent repeated entries for a component
   // blkdist is distance between groups of identical entries for a component
@@ -250,7 +263,9 @@ void _createColorindex(JpegDecompress cinfo, _MyCQuantizer cquantize) {
 
   // Allocate colorindex arrays
   cquantize.colorindex = List<JSampRow>.generate(
-      cinfo.outColorComponents, (_) => List<int>.filled(maxjs + 1 + pad, 0));
+    cinfo.outColorComponents,
+    (_) => List<int>.filled(maxjs + 1 + pad, 0),
+  );
 
   // blksize is number of adjacent repeated entries for a component
   blksize = cquantize.svActual;
@@ -278,7 +293,8 @@ void _createColorindex(JpegDecompress cinfo, _MyCQuantizer cquantize) {
     // Pad at both ends if necessary
     if (pad != 0) {
       for (j = 1; j <= maxjs; j++) {
-        cquantize.colorindex![i][padOffset - j] = cquantize.colorindex![i][padOffset];
+        cquantize.colorindex![i][padOffset - j] =
+            cquantize.colorindex![i][padOffset];
         cquantize.colorindex![i][padOffset + maxjs + j] =
             cquantize.colorindex![i][padOffset + maxjs];
       }
@@ -292,7 +308,9 @@ void _createColorindex(JpegDecompress cinfo, _MyCQuantizer cquantize) {
 
 List<List<int>> _makeOditherArray(int maxSample, int ncolors) {
   List<List<int>> odither = List<List<int>>.generate(
-      _oditherSize, (_) => List<int>.filled(_oditherSize, 0));
+    _oditherSize,
+    (_) => List<int>.filled(_oditherSize, 0),
+  );
   int j, k;
   int num, den;
 
@@ -341,8 +359,12 @@ void _createOditherTables(JpegDecompress cinfo, _MyCQuantizer cquantize) {
 // ============================================================
 
 /// General case, no dithering
-void _colorQuantize(JpegDecompress cinfo, JSampArray inputBuf,
-    JSampArray outputBuf, int numRows) {
+void _colorQuantize(
+  JpegDecompress cinfo,
+  JSampArray inputBuf,
+  JSampArray outputBuf,
+  int numRows,
+) {
   final cquantize = cinfo.cquantize as _MyCQuantizer;
   final colorindex = cquantize.colorindex!;
   // Base offset: nonzero when the table was built padded for ordered
@@ -369,8 +391,12 @@ void _colorQuantize(JpegDecompress cinfo, JSampArray inputBuf,
 }
 
 /// Fast path for out_color_components==3, no dithering
-void _colorQuantize3(JpegDecompress cinfo, JSampArray inputBuf,
-    JSampArray outputBuf, int numRows) {
+void _colorQuantize3(
+  JpegDecompress cinfo,
+  JSampArray inputBuf,
+  JSampArray outputBuf,
+  int numRows,
+) {
   final cquantize = cinfo.cquantize as _MyCQuantizer;
   final colorindex0 = cquantize.colorindex![0];
   final colorindex1 = cquantize.colorindex![1];
@@ -396,8 +422,12 @@ void _colorQuantize3(JpegDecompress cinfo, JSampArray inputBuf,
 }
 
 /// General case, with ordered dithering
-void _quantizeOrdDither(JpegDecompress cinfo, JSampArray inputBuf,
-    JSampArray outputBuf, int numRows) {
+void _quantizeOrdDither(
+  JpegDecompress cinfo,
+  JSampArray inputBuf,
+  JSampArray outputBuf,
+  int numRows,
+) {
   final cquantize = cinfo.cquantize as _MyCQuantizer;
   int row;
   int col;
@@ -439,8 +469,12 @@ void _quantizeOrdDither(JpegDecompress cinfo, JSampArray inputBuf,
 }
 
 /// Fast path for out_color_components==3, with ordered dithering
-void _quantize3OrdDither(JpegDecompress cinfo, JSampArray inputBuf,
-    JSampArray outputBuf, int numRows) {
+void _quantize3OrdDither(
+  JpegDecompress cinfo,
+  JSampArray inputBuf,
+  JSampArray outputBuf,
+  int numRows,
+) {
   final cquantize = cinfo.cquantize as _MyCQuantizer;
   final colorindex0 = cquantize.colorindex![0];
   final colorindex1 = cquantize.colorindex![1];
@@ -463,9 +497,12 @@ void _quantize3OrdDither(JpegDecompress cinfo, JSampArray inputBuf,
       int pixcode;
       // The colorindex rows are padded; entry x lives at [x + maxSample]
       // (C advances the row pointer by _MAXJSAMPLE instead).
-      pixcode = colorindex0[inputBuf[row][inIdx++] + dither0[colIndex] + maxSample];
-      pixcode += colorindex1[inputBuf[row][inIdx++] + dither1[colIndex] + maxSample];
-      pixcode += colorindex2[inputBuf[row][inIdx++] + dither2[colIndex] + maxSample];
+      pixcode =
+          colorindex0[inputBuf[row][inIdx++] + dither0[colIndex] + maxSample];
+      pixcode +=
+          colorindex1[inputBuf[row][inIdx++] + dither1[colIndex] + maxSample];
+      pixcode +=
+          colorindex2[inputBuf[row][inIdx++] + dither2[colIndex] + maxSample];
       outputBuf[row][outIdx++] = pixcode;
       colIndex = (colIndex + 1) & _oditherMask;
     }
@@ -474,8 +511,12 @@ void _quantize3OrdDither(JpegDecompress cinfo, JSampArray inputBuf,
 }
 
 /// General case, with Floyd-Steinberg dithering
-void _quantizeFsDither(JpegDecompress cinfo, JSampArray inputBuf,
-    JSampArray outputBuf, int numRows) {
+void _quantizeFsDither(
+  JpegDecompress cinfo,
+  JSampArray inputBuf,
+  JSampArray outputBuf,
+  int numRows,
+) {
   final cquantize = cinfo.cquantize as _MyCQuantizer;
   int row;
   int col;
