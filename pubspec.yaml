@@ -2,7 +2,7 @@ name: libjpeg_turbo_dart
 description: >-
   Pure-Dart port of libjpeg-turbo: JPEG decode, encode, and lossless
   transforms with output verified byte-for-byte against the C library.
-version: 0.1.0
+version: 1.0.0
 repository: https://github.com/doriantullus/libjpeg-turbo-dart
 topics:
   - jpeg

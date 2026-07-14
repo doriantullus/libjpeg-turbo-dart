@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0
+## 1.0.0
 
 Initial release: a pure-Dart port of libjpeg-turbo 3.2.0.
 
