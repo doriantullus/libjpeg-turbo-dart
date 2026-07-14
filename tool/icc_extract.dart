@@ -14,7 +14,6 @@ import 'dart:typed_data';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
 import 'package:libjpeg_turbo_dart/src/jdapimin.dart'
     show jpegCreateDecompress, jpegSaveMarkers;
-import 'package:libjpeg_turbo_dart/src/jdicc.dart' show jpegReadIccProfile;
 
 void main(List<String> args) {
   exitCode = runMain(args);

@@ -22,7 +22,6 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
-import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
 
 List<int> genSamples(int w, int h, int ncomp, int maxval, int seed) {
   final out = List<int>.filled(w * h * ncomp, 0);

@@ -5,7 +5,6 @@
 import 'dart:typed_data';
 import 'dart:io';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
-import 'package:libjpeg_turbo_dart/src/jdhuff.dart';
 
 void main() {
   // 16x16 gradient gray image

@@ -4,14 +4,13 @@
 
 import 'dart:io';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
-import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
 
 void run(List<int> jpeg, bool fancy, bool gray) {
   final sw = Stopwatch()..start();
   final cinfo = JpegDecompress();
   cinfo.err = jpegStdError();
   jpegCreateDecompress(cinfo, jpegLibVersion, 0);
-  jpegMemSrc(cinfo, jpeg is dynamic ? jpeg as dynamic : jpeg);
+  jpegMemSrc(cinfo, jpeg as dynamic);
   jpegReadHeader(cinfo, true);
   cinfo.doFancyUpsampling = fancy;
   if (gray) cinfo.outColorSpace = JColorSpace.grayscale;

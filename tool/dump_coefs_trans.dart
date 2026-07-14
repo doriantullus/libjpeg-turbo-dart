@@ -6,8 +6,6 @@
 // in the same text format as dump_coefs.c / dump_coefs.dart.
 import 'dart:io';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
-import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
-import 'package:libjpeg_turbo_dart/src/jdtrans.dart';
 
 void main(List<String> args) {
   final jpeg = File(args[0]).readAsBytesSync();

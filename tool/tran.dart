@@ -21,7 +21,6 @@
 //   -icc FILE
 import 'dart:io';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
-import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
 import 'package:libjpeg_turbo_dart/src/jctrans.dart'
     show jpegWriteCoefficients, jpegCopyCriticalParameters;
 

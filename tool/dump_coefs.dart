@@ -7,9 +7,6 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
-import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
-import 'package:libjpeg_turbo_dart/src/jdcoefct.dart'
-    hide startInputPass, startOutputPass;
 
 void main(List<String> args) {
   if (args.length < 2) {

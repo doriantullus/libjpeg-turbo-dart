@@ -2,7 +2,6 @@
 // For conditions of distribution and use, see the accompanying README.ijg
 // and LICENSE files.
 
-import 'dart:io';
 import 'dart:typed_data';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
 

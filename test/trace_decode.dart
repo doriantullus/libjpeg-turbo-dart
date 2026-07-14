@@ -5,13 +5,6 @@
 import 'dart:typed_data';
 import 'dart:io';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
-import 'package:libjpeg_turbo_dart/src/jdhuff.dart';
-import 'package:libjpeg_turbo_dart/src/jpeglib.dart';
-import 'package:libjpeg_turbo_dart/src/jerror.dart';
-import 'package:libjpeg_turbo_dart/src/jmem_src.dart';
-import 'package:libjpeg_turbo_dart/src/jdapimin.dart'
-    hide jpegDestroyDecompress;
-import 'package:libjpeg_turbo_dart/src/jdapistd.dart';
 
 void main() {
   // 16x16 gradient gray image

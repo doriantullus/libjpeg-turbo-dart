@@ -7,7 +7,6 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
-import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
 
 int decodeOnce(Uint8List jpeg, bool u8Rows) {
   final cinfo = JpegDecompress();

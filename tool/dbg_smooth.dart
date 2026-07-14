@@ -4,7 +4,6 @@
 
 import 'dart:io';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
-import 'package:libjpeg_turbo_dart/src/jdapimin.dart' show jpegCreateDecompress;
 
 void main(List<String> args) {
   final jpeg = File(args[0]).readAsBytesSync();
