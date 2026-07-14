@@ -45,7 +45,6 @@ Uint8List dartDecompress(Uint8List jpegBuf, int expectedW, int expectedH) {
   tjd.decompressHeader(jpegBuf);
   final w = tjd.get(TjParam.jpegWidth);
   final h = tjd.get(TjParam.jpegHeight);
-  final subsamp = tjd.get(TjParam.subsamp);
 
   // Determine pixel format based on colorspace
   final cs = tjd.get(TjParam.colorspace);
@@ -62,12 +61,6 @@ Uint8List dartDecompress(Uint8List jpegBuf, int expectedW, int expectedH) {
 ({Uint8List pixels, int width, int height, int channels}) djpegDecompress(
   String jpegPath,
 ) {
-  final result = Process.runSync('djpeg', [
-    '-dct',
-    'islow',
-    '-ppm',
-  ], stdoutEncoding: null);
-  // Actually we need to feed the file to djpeg
   final jpegBytes = File(jpegPath).readAsBytesSync();
   final tmp = Directory.systemTemp.createTempSync('crossval');
   final jpegFile = File('${tmp.path}/input.jpg');
