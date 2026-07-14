@@ -1,6 +1,6 @@
 // Copyright (C) 2026, Fredrik Smedberg.
 // For conditions of distribution and use, see the accompanying README.ijg
-// and LICENSE.md files.
+// and LICENSE files.
 
 // Extended-pixel-format / RGB565 cross-validation driver, the Dart mirror
 // of tool/cext.c: given the same arguments both must produce byte-identical

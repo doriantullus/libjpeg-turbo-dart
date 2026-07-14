@@ -1,7 +1,15 @@
 name: libjpeg_turbo_dart
-description: A pure Dart reimplementation of libjpeg-turbo JPEG compression/decompression library.
+description: >-
+  Pure-Dart port of libjpeg-turbo: JPEG decode, encode, and lossless
+  transforms with output verified byte-for-byte against the C library.
 version: 0.1.0
-homepage: https://github.com/dorian-tullus/libjpeg-turbo-dart
+repository: https://github.com/doriantullus/libjpeg-turbo-dart
+topics:
+  - jpeg
+  - image
+  - codec
+  - compression
+  - jpegtran
 
 environment:
   sdk: ^3.12.2

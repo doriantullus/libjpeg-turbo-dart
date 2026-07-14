@@ -1,6 +1,6 @@
 // Copyright (C) 2026, Fredrik Smedberg.
 // For conditions of distribution and use, see the accompanying README.ijg
-// and LICENSE.md files.
+// and LICENSE files.
 
 // CMYK / YCCK cross-validation driver, the Dart mirror of tool/ccmyk.c:
 // given the same arguments both must produce byte-identical JPEGs (enc)

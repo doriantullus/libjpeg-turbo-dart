@@ -1,6 +1,6 @@
 // Copyright (C) 2026, Fredrik Smedberg.
 // For conditions of distribution and use, see the accompanying README.ijg
-// and LICENSE.md files.
+// and LICENSE files.
 
 // Buffered-image mode decode driver (jpegStartOutput/jpegFinishOutput).
 // Pair with tool/cdec_buf.c (identical logic against the C library) for

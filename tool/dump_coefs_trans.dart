@@ -1,6 +1,6 @@
 // Copyright (C) 2026, Fredrik Smedberg.
 // For conditions of distribution and use, see the accompanying README.ijg
-// and LICENSE.md files.
+// and LICENSE files.
 
 // Dump DCT coefficients via jpegReadCoefficients (the transcoding path),
 // in the same text format as dump_coefs.c / dump_coefs.dart.

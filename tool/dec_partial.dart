@@ -1,6 +1,6 @@
 // Copyright (C) 2026, Fredrik Smedberg.
 // For conditions of distribution and use, see the accompanying README.ijg
-// and LICENSE.md files.
+// and LICENSE files.
 
 // Partial-decompression driver: mirrors djpeg's -skip and -crop handling
 // (jpegSkipScanlines / jpegCropScanline), so output is byte-comparable to

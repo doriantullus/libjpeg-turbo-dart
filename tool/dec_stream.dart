@@ -1,6 +1,6 @@
 // Copyright (C) 2026, Fredrik Smedberg.
 // For conditions of distribution and use, see the accompanying README.ijg
-// and LICENSE.md files.
+// and LICENSE files.
 
 // Streaming (suspending-source) decode driver.  Feeds the JPEG data to the
 // decompressor in chunks through jpegStreamSrc, exercising the suspension

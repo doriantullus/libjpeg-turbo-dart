@@ -1,6 +1,6 @@
 // Copyright (C) 2026, Fredrik Smedberg.
 // For conditions of distribution and use, see the accompanying README.ijg
-// and LICENSE.md files.
+// and LICENSE files.
 
 // Decode a (possibly >8-bit) JPEG and write a PPM/PGM with the appropriate
 // maxval, matching djpeg's output format for 12/16-bit data.
