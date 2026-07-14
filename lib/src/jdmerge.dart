@@ -944,9 +944,9 @@ void _merged1vUpsample(
     int outRowsAvail) {
   final upsample = cinfo.upsample as MyMergedUpsampler;
 
-  // Just do the upsampling.
+  // Just do the upsampling.  Skip the sublist copy in the common case.
   upsample.upmethod!(cinfo, inputBuf, inRowGroupCtr[0],
-      outputBuf.sublist(outRowCtr[0]));
+      outRowCtr[0] == 0 ? outputBuf : outputBuf.sublist(outRowCtr[0]));
 
   // Adjust counts
   outRowCtr[0]++;

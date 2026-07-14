@@ -357,6 +357,7 @@ bool decodeMcuDcFirst(JpegDecompress cinfo, List<JBlockRow> mcuData) {
 /// MCU decoding for AC initial scan (either spectral selection,
 /// or first pass of successive approximation).
 bool decodeMcuAcFirst(JpegDecompress cinfo, List<JBlockRow> mcuData) {
+  final Int32List naturalOrder = jpegNaturalOrder;
   final entropy = cinfo.entropy as ArithEntropyDecoder;
   JBlockRow block;
   Uint8List st;
@@ -427,7 +428,7 @@ bool decodeMcuAcFirst(JpegDecompress cinfo, List<JBlockRow> mcuData) {
     if (sign != 0) v = -v;
     // Scale and output coefficient in natural (dezigzagged) order
     // C: (*block)[...] = (JCOEF)((unsigned)v << cinfo->Al); JCOEF is 16-bit.
-    block[0][jpegNaturalOrder[k]] = (v << cinfo.al).toSigned(16);
+    block[0][naturalOrder[k]] = (v << cinfo.al).toSigned(16);
   }
 
   return true;
@@ -470,6 +471,7 @@ bool decodeMcuDcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
 
 /// MCU decoding for AC successive approximation refinement scan.
 bool decodeMcuAcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
+  final Int32List naturalOrder = jpegNaturalOrder;
   final entropy = cinfo.entropy as ArithEntropyDecoder;
   JBlockRow block;
   Uint8List st;
@@ -498,7 +500,7 @@ bool decodeMcuAcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
 
   // Establish EOBx (previous stage end-of-block) index
   for (kex = cinfo.se; kex > 0; kex--) {
-    if (block[0][jpegNaturalOrder[kex]] != 0) break;
+    if (block[0][naturalOrder[kex]] != 0) break;
   }
 
   for (k = cinfo.ss; k <= cinfo.se; k++) {
@@ -508,7 +510,7 @@ bool decodeMcuAcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
       if (arithDecode(cinfo, st, stOffset) != 0) break; // EOB flag
     }
     for (;;) {
-      final int coefIdx = jpegNaturalOrder[k];
+      final int coefIdx = naturalOrder[k];
       final int coef = block[0][coefIdx];
       if (coef != 0) {
         // previously nonzero coef
@@ -550,6 +552,7 @@ bool decodeMcuAcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
 /// Decode one MCU's worth of arithmetic-compressed coefficients
 /// (sequential mode).
 bool decodeMcuArith(JpegDecompress cinfo, List<JBlockRow> mcuData) {
+  final Int32List naturalOrder = jpegNaturalOrder;
   final entropy = cinfo.entropy as ArithEntropyDecoder;
   JBlockRow block;
   Uint8List st;
@@ -681,7 +684,7 @@ bool decodeMcuArith(JpegDecompress cinfo, List<JBlockRow> mcuData) {
       v += 1;
       if (sign != 0) v = -v;
       // C: (*block)[jpeg_natural_order[k]] = (JCOEF)v; JCOEF is 16-bit.
-      block[0][jpegNaturalOrder[k]] = v.toSigned(16);
+      block[0][naturalOrder[k]] = v.toSigned(16);
     }
   }
 

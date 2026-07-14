@@ -478,6 +478,7 @@ bool encodeMcuDcFirst(JpegCompress cinfo, List<JBlockRow> mcuData) {
 /// MCU encoding for AC initial scan (either spectral selection,
 /// or first pass of successive approximation).
 bool encodeMcuAcFirst(JpegCompress cinfo, List<JBlockRow> mcuData) {
+  final Int32List naturalOrder = jpegNaturalOrder;
   final entropy = cinfo.entropy as ArithEntropyEncoder;
   JBlockRow block;
   Uint8List st;
@@ -509,7 +510,7 @@ bool encodeMcuAcFirst(JpegCompress cinfo, List<JBlockRow> mcuData) {
     // We must apply the point transform by Al. For AC coefficients this
     // is an integer division with rounding towards 0. To do this portably,
     // we shift after obtaining the absolute value.
-    v = block[0][jpegNaturalOrder[ke]];
+    v = block[0][naturalOrder[ke]];
     if (v >= 0) {
       v >>= cinfo.al;
       if (v != 0) break;
@@ -527,7 +528,7 @@ bool encodeMcuAcFirst(JpegCompress cinfo, List<JBlockRow> mcuData) {
     st = acStats;
     arithEncode(cinfo, st, stOffset, 0); // EOB decision
     for (;;) {
-      v = block[0][jpegNaturalOrder[k]];
+      v = block[0][naturalOrder[k]];
       if (v >= 0) {
         v >>= cinfo.al;
         if (v != 0) {
@@ -627,6 +628,7 @@ bool encodeMcuDcRefine(JpegCompress cinfo, List<JBlockRow> mcuData) {
 
 /// MCU encoding for AC successive approximation refinement scan.
 bool encodeMcuAcRefine(JpegCompress cinfo, List<JBlockRow> mcuData) {
+  final Int32List naturalOrder = jpegNaturalOrder;
   final entropy = cinfo.entropy as ArithEntropyEncoder;
   JBlockRow block;
   Uint8List st;
@@ -655,7 +657,7 @@ bool encodeMcuAcRefine(JpegCompress cinfo, List<JBlockRow> mcuData) {
   int v = 0;
   int ke = cinfo.se;
   for (; ke > 0; ke--) {
-    v = block[0][jpegNaturalOrder[ke]];
+    v = block[0][naturalOrder[ke]];
     if (v >= 0) {
       v >>= cinfo.al;
       if (v != 0) break;
@@ -669,7 +671,7 @@ bool encodeMcuAcRefine(JpegCompress cinfo, List<JBlockRow> mcuData) {
   // Establish EOBx (previous stage end-of-block) index
   int kex = ke;
   for (; kex > 0; kex--) {
-    v = block[0][jpegNaturalOrder[kex]];
+    v = block[0][naturalOrder[kex]];
     if (v >= 0) {
       v >>= cinfo.ah;
       if (v != 0) break;
@@ -689,7 +691,7 @@ bool encodeMcuAcRefine(JpegCompress cinfo, List<JBlockRow> mcuData) {
       arithEncode(cinfo, st, stOffset, 0); // EOB decision
     }
     for (;;) {
-      v = block[0][jpegNaturalOrder[k]];
+      v = block[0][naturalOrder[k]];
       if (v >= 0) {
         v >>= cinfo.al;
         if (v != 0) {
@@ -740,6 +742,7 @@ bool encodeMcuAcRefine(JpegCompress cinfo, List<JBlockRow> mcuData) {
 
 /// Encode and output one MCU's worth of arithmetic-compressed coefficients.
 bool encodeMcuArith(JpegCompress cinfo, List<JBlockRow> mcuData) {
+  final Int32List naturalOrder = jpegNaturalOrder;
   final entropy = cinfo.entropy as ArithEntropyEncoder;
   JBlockRow block;
   Uint8List st;
@@ -832,7 +835,7 @@ bool encodeMcuArith(JpegCompress cinfo, List<JBlockRow> mcuData) {
     // Establish EOB (end-of-block) index
     int ke = dctSize2 - 1;
     for (; ke > 0; ke--) {
-      if (block[0][jpegNaturalOrder[ke]] != 0) break;
+      if (block[0][naturalOrder[ke]] != 0) break;
     }
 
     // Figure F.5: Encode_AC_Coefficients
@@ -842,7 +845,7 @@ bool encodeMcuArith(JpegCompress cinfo, List<JBlockRow> mcuData) {
       st = acStats;
       arithEncode(cinfo, st, stOffset, 0); // EOB decision
       int v2;
-      while ((v2 = block[0][jpegNaturalOrder[k]]) == 0) {
+      while ((v2 = block[0][naturalOrder[k]]) == 0) {
         arithEncode(cinfo, st, stOffset + 1, 0);
         stOffset += 3;
         k++;

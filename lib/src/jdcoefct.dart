@@ -36,6 +36,9 @@ import 'jutils.dart';
 
 const int savedCoefs = 10;
 
+/// All-zero block used to clear MCU buffers via typed setRange (memmove).
+final Int16List _zeroBlock = Int16List(dctSize2);
+
 // Natural-order array positions of the first 9 zigzag-order coefficients
 const int q01Pos = 1;
 const int q10Pos = 8;
@@ -137,6 +140,7 @@ int decompressOnepass(JpegDecompress cinfo, JSampImage outputBuf) {
   final coef = cinfo.coef as MyCoefController;
   final lastMcuCol = cinfo.mcusPerRow - 1;
   final lastImcuRow = cinfo.totalImcuRows - 1;
+  final Int16List zeroBlock = _zeroBlock;
 
   // Loop to process as much as one whole iMCU row
   for (int yoffset = coef.mcuVertOffset;
@@ -144,12 +148,14 @@ int decompressOnepass(JpegDecompress cinfo, JSampImage outputBuf) {
       yoffset++) {
     for (int mcuColNum = coef.mcuCtr; mcuColNum <= lastMcuCol; mcuColNum++) {
       // Try to fetch an MCU. Entropy decoder expects buffer to be zeroed.
+      // Typed-to-typed setRange is a memmove; fillRange is a generic
+      // element loop.
       for (int i = 0; i < cinfo.blocksInMcu; i++) {
-        if (coef.mcuBuffer[i] == null) {
-          coef.mcuBuffer[i] = Int16List(dctSize2);
-        }
-        for (int j = 0; j < dctSize2; j++) {
-          coef.mcuBuffer[i]![j] = 0;
+        final blk = coef.mcuBuffer[i];
+        if (blk == null) {
+          coef.mcuBuffer[i] = Int16List(dctSize2); // fresh list is zeroed
+        } else {
+          (blk as Int16List).setRange(0, dctSize2, zeroBlock);
         }
       }
 
@@ -197,22 +203,16 @@ int decompressOnepass(JpegDecompress cinfo, JSampImage outputBuf) {
             if (cinfo.inputImcuRow < lastImcuRow ||
                 yoffset + yindex < compptr.lastRowHeight) {
               int outputCol = startCol;
-              // Calculate the starting row for this block row.
-              // The IDCT function writes to outputBuf[ctr] for ctr=0..7,
-              // so we pass a row offset via the startRow parameter.
+              // The IDCT writes to outputBuf[ctr] for ctr=0..dctSize-1; we
+              // need outputBuf[ctr] to be outputPtr[rowOffset + ctr], so
+              // pass a list of row references.  It depends only on yindex —
+              // build it once per block row, not per block.
               final rowOffset = (yoffset * compptr.mcuHeight + yindex) *
                   compptr.dctVScaledSize;
+              final rowView = List<JSampRow>.generate(
+                  compptr.dctVScaledSize, (r) => outputPtr[rowOffset + r],
+                  growable: false);
               for (int xindex = 0; xindex < usefulWidth; xindex++) {
-                // Call IDCT with row offset by creating a temporary view.
-                // Since Dart sublist creates a copy, we must write directly.
-                // The IDCT wrapper calls fn(coefBlock, quantTable, outputBuf, outputCol)
-                // and writes to outputBuf[ctr][outputCol + ...].
-                // We need outputBuf[ctr] to be outputPtr[rowOffset + ctr].
-                // Workaround: create a list of row references.
-                final rowView = <JSampRow>[
-                  for (int r = 0; r < compptr.dctVScaledSize; r++)
-                    outputPtr[rowOffset + r],
-                ];
                 inverseDct(cinfo, compptr, coef.mcuBuffer[blkn + xindex]!,
                     rowView, outputCol);
                 outputCol += compptr.dctVScaledSize;

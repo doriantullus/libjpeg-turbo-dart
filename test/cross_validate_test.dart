@@ -22,9 +22,13 @@ import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
 final String picDir =
     '/Users/fredriksmedberg/Code/other/wbw-backup/backup/pictures/bathroom-babes';
 
-/// Get up to 10 JPEG files from the directory.
+/// Get up to 10 JPEG files from the directory.  Returns an empty list when
+/// the directory is missing or holds no JPEGs (the local photo archive was
+/// converted to JXL at some point); the suite then skips itself — the
+/// in-tree battery (battery_test.dart) carries the synthetic coverage.
 List<String> getJpegFiles() {
   final dir = Directory(picDir);
+  if (!dir.existsSync()) return const [];
   final files = dir.listSync()
       .where((f) => f.path.endsWith('.jpg'))
       .map((f) => f.path)
@@ -125,6 +129,11 @@ Uint8List dartDecompress(Uint8List jpegBuf, int expectedW, int expectedH) {
 
 void main() {
   final jpegFiles = getJpegFiles();
+  if (jpegFiles.isEmpty) {
+    test('cross-validation against real photos', () {},
+        skip: 'no .jpg files under $picDir');
+    return;
+  }
 
   group('Cross-validation with native libjpeg-turbo', () {
     test('Found 10 JPEG files', () {

@@ -396,6 +396,9 @@ bool encodeOneBlock(
   final maxCoefBits = state.dataPrecision + 2;
   final Int32List dcCo = dctbl.ehufco, dcSi = dctbl.ehufsi;
   final Int32List acCo = actbl.ehufco, acSi = actbl.ehufsi;
+  // Hoist the lazily-initialized global: a top-level `final` pays an
+  // initialization check on every read inside the coefficient loop.
+  final Int32List naturalOrder = jpegNaturalOrder;
 
   // Bit-accumulator registers live in locals for the whole block, as
   // jchuff.c does via the PUT_BITS/PUT_CODE macros.  Dart ints wrap at 64
@@ -443,7 +446,7 @@ bool encodeOneBlock(
 
   // Iterate through zigzag scan order (k = 1..63).
   for (var k = 1; k < dctSize2; k++) {
-    var temp2 = blk[jpegNaturalOrder[k]];
+    var temp2 = blk[naturalOrder[k]];
 
     if (temp2 == 0) {
       r += 16;
@@ -757,6 +760,7 @@ void htestOneBlock(
   List<int> acCounts,
   int dataPrecision,
 ) {
+  final Int32List naturalOrder = jpegNaturalOrder;
   final maxCoefBits = dataPrecision + 2;
 
   // DC coefficient difference.
@@ -777,7 +781,7 @@ void htestOneBlock(
   // AC coefficients.
   var r = 0;
   for (var k = 1; k < dctSize2; k++) {
-    temp = block[jpegNaturalOrder[k]];
+    temp = block[naturalOrder[k]];
     if (temp == 0) {
       r++;
     } else {

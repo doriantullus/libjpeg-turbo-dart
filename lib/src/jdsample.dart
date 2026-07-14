@@ -175,10 +175,11 @@ void sepUpsample(
 
   // Color-convert the rows starting at nextRowOut.  The converter takes a
   // starting input row, so no sublist views are needed on the input side.
+  // Skip the sublist copy in the common case (offset 0, one row per call).
+  final JSampArray outRows =
+      outRowCtr[0] == 0 ? outputBuf : outputBuf.sublist(outRowCtr[0]);
   cinfo.cconvert!.colorConvert!(
-      cinfo, upsample.colorImage, upsample.nextRowOut,
-      outputBuf.sublist(outRowCtr[0]),
-      numRows);
+      cinfo, upsample.colorImage, upsample.nextRowOut, outRows, numRows);
 
   // Adjust counts
   outRowCtr[0] += numRows;
@@ -203,8 +204,10 @@ void fullsizeUpsample(JpegDecompress cinfo, JpegComponentInfo compptr,
   // In the C version, *output_data_ptr = input_data.
   // Since we can't do pointer-to-pointer in Dart, we copy the row references.
   // The caller (sepUpsample) uses upsample.colorBuf[ci] which we modify here.
+  // Skip the sublist copy when there is no row offset to fold in.
   final _MyUpsampler upsample = _getUpsampler(cinfo);
-  upsample.colorBuf[compptr.componentIndex] = inputData.sublist(inRow0);
+  upsample.colorBuf[compptr.componentIndex] =
+      inRow0 == 0 ? inputData : inputData.sublist(inRow0);
 }
 
 // ============================================================

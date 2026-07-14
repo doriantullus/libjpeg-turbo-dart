@@ -22,6 +22,8 @@
 // currently does not allow multiple-scan files to be written with output
 // suspension.
 
+import 'dart:typed_data';
+
 import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jutils.dart';
 import 'jhuff_common.dart';
@@ -461,10 +463,11 @@ void _encodeMcuAcFirstPrepare(
   List<int> values,
   List<int> bits,
 ) {
+  final Int32List naturalOrder = jpegNaturalOrder;
   var zerobits = 0;
 
   for (var k = 0; k < sl; k++) {
-    var temp = block[jpegNaturalOrder[naturalOrderStart + k]];
+    var temp = block[naturalOrder[naturalOrderStart + k]];
     if (temp == 0) continue;
 
     // Apply the point transform by Al (integer division, rounding towards 0).
@@ -641,12 +644,13 @@ int _encodeMcuAcRefinePrepare(
   List<int> absvalues,
   List<int> bits,
 ) {
+  final Int32List naturalOrder = jpegNaturalOrder;
   var eob = 0;
   var zerobits = 0;
   var signbits = 0;
 
   for (var k = 0; k < sl; k++) {
-    var temp = block[jpegNaturalOrder[naturalOrderStart + k]];
+    var temp = block[naturalOrder[naturalOrderStart + k]];
     // Apply the point transform by Al (integer division, rounding towards 0).
     final temp2 = temp >> 31; // sign mask
     temp ^= temp2;

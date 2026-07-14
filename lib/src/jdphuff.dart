@@ -430,6 +430,9 @@ bool decodeMcuAcFirst(JpegDecompress cinfo, List<JBlockRow> mcuData) {
       int bitsLeft = brState.bitsLeft;
       final block = mcuData[0][0] as Int16List;
       final tbl = entropy.acDerivedTbl!;
+      // Hoist the lazily-initialized global: a top-level `final` pays an
+      // initialization check on every read inside the coefficient loop.
+      final Int32List naturalOrder = jpegNaturalOrder;
       final lookup = tbl.lookup;
       const int lookMask = (1 << huffLookahead) - 1;
 
@@ -485,7 +488,7 @@ bool decodeMcuAcFirst(JpegDecompress cinfo, List<JBlockRow> mcuData) {
           final extended =
               v + (((v - (1 << (sv - 1))) >> 63) & ((-1 << sv) + 1));
           // Scale and output coefficient in natural (dezigzagged) order.
-          block[jpegNaturalOrder[k]] = extended << al;
+          block[naturalOrder[k]] = extended << al;
         } else {
           if (r == 15) {
             k += 15; // ZRL: skip 15 zeroes in band
@@ -600,6 +603,9 @@ bool decodeMcuAcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
     final tbl = entropy.acDerivedTbl!;
     final lookup = tbl.lookup;
     const int lookMask = (1 << huffLookahead) - 1;
+    // Hoist the lazily-initialized global: a top-level `final` pays an
+    // initialization check on every read inside the coefficient loops.
+    final Int32List naturalOrder = jpegNaturalOrder;
 
     // If we are forced to suspend, we must undo the assignments to any newly
     // nonzero coefficients in the block.
@@ -702,7 +708,7 @@ bool decodeMcuAcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
         // Advance over already-nonzero coefs and r still-zero coefs,
         // appending correction bits to the nonzeroes.
         do {
-          final pos = jpegNaturalOrder[k];
+          final pos = naturalOrder[k];
           final coef = block[pos];
           if (coef != 0) {
             if (bitsLeft < 1) {
@@ -732,7 +738,7 @@ bool decodeMcuAcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
         } while (k <= se);
 
         if (s != 0) {
-          final pos = jpegNaturalOrder[k];
+          final pos = naturalOrder[k];
           // Output newly nonzero coefficient.
           block[pos] = s;
           // Remember its position in case we have to suspend.
@@ -745,7 +751,7 @@ bool decodeMcuAcRefine(JpegDecompress cinfo, List<JBlockRow> mcuData) {
       // Scan any remaining coefficient positions after the end-of-band.
       // Append a correction bit to each already-nonzero coefficient.
       for (; k <= se; k++) {
-        final pos = jpegNaturalOrder[k];
+        final pos = naturalOrder[k];
         final coef = block[pos];
         if (coef != 0) {
           if (bitsLeft < 1) {

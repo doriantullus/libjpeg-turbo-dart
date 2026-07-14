@@ -628,6 +628,8 @@ int? decodeOneBlock(
   int lastDcVal,
   List<int> block,
 ) {
+  // Hoist the lazily-initialized global (init check per read otherwise).
+  final Int32List naturalOrder = jpegNaturalOrder;
   // --- Section F.2.2.1: decode the DC coefficient difference ---
   var s = huffDecode(state, buf, dctbl);
   if (s < 0) return null; // suspended
@@ -674,7 +676,7 @@ int? decodeOneBlock(
       s = huffExtend(v, s);
       // Output coefficient in natural (dezigzagged) order.
       // Note: jpeg_natural_order has extra entries for safety if k >= 64.
-      block[jpegNaturalOrder[k]] = s;
+      block[naturalOrder[k]] = s;
     } else {
       if (r != 15) {
         break; // end of block
@@ -772,6 +774,9 @@ void _startPassHuffDecoder(JpegDecompress cinfo) {
 bool _decodeMcu(JpegDecompress cinfo, List<JBlockRow> mcuData) {
   final entropy = cinfo.entropy!.impl as HuffEntropyDecoder;
   final src = cinfo.src!;
+  // Hoist the lazily-initialized global: a top-level `final` pays an
+  // initialization check on every read inside the coefficient loop.
+  final Int32List naturalOrder = jpegNaturalOrder;
 
   // Process restart marker if needed; may have to suspend.
   // (This must happen before the insufficient-data check and before any
@@ -844,10 +849,10 @@ bool _decodeMcu(JpegDecompress cinfo, List<JBlockRow> mcuData) {
   for (int blkn = 0; blkn < blocksInMcu; blkn++) {
     final block = mcuData[blkn][0] as Int16List;
 
-    // Zero the block (AC coefficients must be zeroed before decoding).
-    for (int i = 0; i < dctSize2; i++) {
-      block[i] = 0;
-    }
+    // NOTE: the entropy decoder expects pre-zeroed blocks and stores only
+    // nonzero coefficients, exactly as C's decode_mcu: decompress_onepass
+    // zeroes the reused MCU buffer per MCU (jdcoefct.c jzero_far), and the
+    // whole-image path decodes each virgin (zero-born) block once.
 
     final dctbl = dcCurTbls[blkn]!;
     final actbl = acCurTbls[blkn]!;
@@ -962,7 +967,7 @@ bool _decodeMcu(JpegDecompress cinfo, List<JBlockRow> mcuData) {
           }
           final v = (getBuffer >> (bitsLeft -= s)) & ((1 << s) - 1);
           // Output coefficient in natural (dezigzagged) order.
-          block[jpegNaturalOrder[k]] =
+          block[naturalOrder[k]] =
               v + (((v - (1 << (s - 1))) >> 63) & ((-1 << s) + 1));
         } else {
           if (r != 15) break; // end of block

@@ -283,9 +283,41 @@ Native djpeg decodes the baseline case in ~4 ms of process wall time,
 so roughly a 3x gap remains (from ~6x).  The arithmetic decoder's
 remaining cost is the out-of-line per-bit arith_decode call — the C
 library structures it the same way, so further gains there would mean
-inlining it into the five MCU routines (large, low value).  Anything
-further is diminishing returns; each step must be re-verified against
-the batteries (see `tool/dec_all.dart` and the battery workflow below).
+inlining it into the five MCU routines (large, low value).
+
+4. Profile-guided pass (2026-07-14, VM-service CPU samples on the real
+   pipelines; all steps re-verified bit-exact — full battery plus the
+   236-case ext/565 C-driver matrix).  Fixes, in impact order:
+   `decompress_onepass` rebuilt its IDCT output-row view PER BLOCK
+   (now per block row) and zeroed MCU buffers element-wise through a
+   nullable field (now a typed `setRange` from a zero block = memmove;
+   `fillRange` on typed lists is a generic element loop — avoid it in
+   hot paths); jdhuff's `decode_mcu` zeroed every block redundantly (C
+   parity: the coefficient controller pre-zeroes, the entropy decoder
+   stores only nonzero coefficients — removed); `jpegNaturalOrder` is a
+   lazily-initialized top-level `final`, so every read in the
+   per-coefficient loops paid an init check — hoisted to a local in all
+   twelve hot entropy routines (jdhuff/jdphuff/jchuff/jcphuff/jdarith/
+   jcarith); `sublist(0)`-style shallow copies in the per-row paths
+   (sep_upsample, merged_1v_upsample, fullsize_upsample) skipped when
+   the offset is 0.  A/B on the same AOT binaries (768x1024 baseline
+   q90 420 / 1632x1224 progressive 420, synthetic): baseline decode
+   16.4 -> 12.8 ms u8 (-22%), 21.9 -> 18.6 ms List rows (-15%);
+   progressive decode 51.3 -> 46.2 ms (-10%); encode q85 23.3 -> 22.0
+   ms (-6%).  Calibration: a no-SIMD Release djpeg-static decodes the
+   same baseline file in ~15 ms of wall time (incl. PPM write) vs our
+   12.8 ms decode loop — the scalar port is at scalar-C parity, and
+   the remaining ~3x vs stock djpeg is NEON SIMD, which pure Dart
+   cannot express.  Profiling recipe: run the pipeline under
+   `dart --enable-vm-service --profiler --profile-period=250`, pull
+   `getCpuSamples` over the service websocket, tally exclusive ticks
+   (the VM inlines single-target closure calls, so upsample/color
+   convert samples attribute to sep_upsample — read profiles
+   accordingly).
+
+Anything further is diminishing returns; each step must be re-verified
+against the batteries (see `tool/dec_all.dart` and the battery workflow
+below).
 
 ## Verified working — extended pixel formats / RGB565 (battery now 295 tests)
 
@@ -323,15 +355,18 @@ the batteries (see `tool/dec_all.dart` and the battery workflow below).
   layouts, gray/RGB targets, 12-bit).  Dithered RGB565 has no
   djpeg-derivable reference and stays with the C-driver battery.
 
-## Known gaps / untested areas
+## Verified working — input smoothing
 
-(Input smoothing is verified: byte-identical to `cjpeg -smooth` across
-factors 1..100, 420/444/422/440/411/gray, odd dims, progressive/optimize —
-56 cases.  Fixing it required porting C's context-row "fake buffer"
-wraparound in jcprepct and the ascending-column recurrence in
-fullsize_smooth_downsample; `tool/enc.dart` gained `-smooth N`.)
+- Byte-identical to `cjpeg -smooth` across factors 1..100,
+  420/444/422/440/411/gray, odd dims, progressive/optimize — 56 cases.
+  Fixing it required porting C's context-row "fake buffer" wraparound in
+  jcprepct and the ascending-column recurrence in
+  fullsize_smooth_downsample; `tool/enc.dart` gained `-smooth N`.
 
-### Other
+No known feature gaps remain: every feature area is verified against the
+native tools or a C reference driver (see the sections above).
+
+## Notes / infrastructure
 
 - **The batteries run under `dart test`** (`test/battery_test.dart`):
   a deterministic corpus is synthesized with cjpeg at setup, then the
