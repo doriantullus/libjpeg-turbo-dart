@@ -20,7 +20,11 @@
  * implements the standard error-reporting and trace-message routines.
  */
 
-import 'dart:io';
+// Diagnostic sink: stderr natively, console on the web. Routed through a
+// conditional import so the library stays compilable for dart2js/dart2wasm
+// (importing dart:io directly would make every message throw on the web, and
+// would cost the package its Web platform tag on pub.dev).
+import 'jerror_sink_web.dart' if (dart.library.io) 'jerror_sink_io.dart';
 
 /// Recommended size of the format_message buffer.
 const int jmsgLengthMax = 200;
@@ -427,7 +431,8 @@ class JpegErrorMgr {
   void Function(JpegErrorMgr err, int msgLevel) emitMessage =
       _standardEmitMessage;
 
-  /// Actually output a trace or error message (default: stderr).
+  /// Actually output a trace or error message (default: stderr natively,
+  /// the console on the web). Assign to redirect messages elsewhere.
   void Function(JpegErrorMgr err) outputMessage = _standardOutputMessage;
 
   /// Format a message string for the most recent JPEG error or message.
@@ -535,10 +540,13 @@ class JpegErrorMgr {
     }
   }
 
-  /// `output_message` from jerror.c: format and print to stderr.
+  /// `output_message` from jerror.c: format and print the message.
+  ///
+  /// Goes to stderr on native platforms; on the web there is no stderr, so it
+  /// goes to the console instead.
   static void _standardOutputMessage(JpegErrorMgr err) {
     final String buffer = err.formatMessage(err);
-    stderr.writeln(buffer);
+    writeDiagnostic(buffer);
   }
 
   /// `format_message` from jerror.c.

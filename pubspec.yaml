@@ -2,7 +2,8 @@ name: libjpeg_turbo_dart
 description: >-
   Pure-Dart port of libjpeg-turbo: JPEG decode, encode, and lossless
   transforms with output verified byte-for-byte against the C library.
-version: 1.0.0
+  On web, requires WebAssembly.
+version: 1.1.0
 repository: https://github.com/doriantullus/libjpeg-turbo-dart
 topics:
   - jpeg
@@ -10,6 +11,18 @@ topics:
   - codec
   - compression
   - jpegtran
+
+# Declared explicitly rather than inferred. Note that `web` here means
+# WebAssembly only: the library requires 64-bit integers, so it runs under
+# dart2wasm but throws on a dart2js build. Pub has no finer-grained tag for
+# that distinction — see the Platform support section of README.md.
+platforms:
+  android:
+  ios:
+  linux:
+  macos:
+  web:
+  windows:
 
 environment:
   sdk: ^3.12.2

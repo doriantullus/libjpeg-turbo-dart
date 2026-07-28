@@ -26,6 +26,7 @@ import 'jpeglib.dart' hide JpegErrorMgr;
 import 'jmorecfg.dart';
 import 'jconfig.dart';
 import 'jerror.dart';
+import 'jplatform.dart';
 import 'jmemmgr.dart';
 import 'jcomapi.dart';
 import 'jcparam.dart';
@@ -34,7 +35,14 @@ import 'jutils.dart';
 
 /// Initialization of a JPEG compression object.
 /// The error manager must already be set up (in case memory manager fails).
+///
+/// Throws [JpegUnsupportedRuntimeError] when running on a JavaScript
+/// (dart2js) build, which lacks the 64-bit integer semantics the encoder
+/// requires. On the web, compile to WebAssembly instead.
 void jpegCreateCompress(JpegCompress cinfo, [int? version, int? structsize]) {
+  // Guard against runtimes without 64-bit integers (dart2js). Compile-time
+  // constant off-web, so this folds away on the VM and on dart2wasm.
+  checkRuntimeSupported();
   // Guard against version mismatches between library and caller.
   cinfo.mem = null; // so jpeg_destroy knows mem mgr not called
   final ver = version ?? jpegLibVersion;

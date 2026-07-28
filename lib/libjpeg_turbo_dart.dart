@@ -12,7 +12,37 @@
  * This software is based in part on the work of the Independent JPEG Group.
  */
 
+/// A pure-Dart port of libjpeg-turbo 3.2.0: JPEG decode, encode, and lossless
+/// transforms, with output verified byte-for-byte against the C library.
+///
+/// The API transliterates the libjpeg C API, so the call sequences match:
+/// [jpegCreateDecompress], [jpegReadHeader], [jpegStartDecompress],
+/// [jpegReadScanlines], and so on. See the README for worked examples.
+///
+/// ## Platform support
+///
+/// Android, iOS, Windows, macOS, Linux — and **web via WebAssembly only**.
+///
+/// The port relies on 64-bit integer semantics: signed arithmetic right
+/// shifts in the fixed-point DCT and color tables, shift distances of 32 and
+/// above in the reciprocal quantizer, and `Int64List` for the quantization
+/// divisors. The Dart VM and `dart2wasm` provide all of that. `dart2js` does
+/// not — when Dart is compiled to JavaScript an `int` is a double and the
+/// bitwise operators are defined on unsigned 32-bit values.
+///
+/// So on the web, build with `flutter build web --wasm`, and expect to need
+/// a browser with WebAssembly garbage collection (Chrome 119+, Firefox 120+,
+/// Safari 18.2+). Under WebAssembly the output is byte-identical to native.
+///
+/// Note that `--wasm` also emits a JavaScript fallback bundle, which older
+/// browsers load. On that bundle [jpegCreateCompress] and
+/// [jpegCreateDecompress] throw [JpegUnsupportedRuntimeError] immediately,
+/// rather than producing corrupt output further down the pipeline. Use
+/// [isJavaScriptRuntime] to branch before that point.
+library;
+
 // Core configuration and types — these are the primary public API
+export 'src/jplatform.dart';
 export 'src/jconfig.dart' hide cLosslessSupported, dLosslessSupported;
 export 'src/jmorecfg.dart' hide rightShift;
 export 'src/jpeglib.dart' hide JpegErrorMgr;
@@ -86,7 +116,10 @@ export 'src/jcphuff.dart'
         encodeMcuAcRefine;
 export 'src/jclhuff.dart';
 export 'src/jcdiffct.dart';
-export 'src/jctrans.dart' hide jpegCopyCriticalParameters, jpegSuppressTables;
+// jpegCopyCriticalParameters is exported from here, not from jcapimin.dart:
+// this is the signature the C library publishes in jctrans.c
+// (srcinfo, dstinfo), and the lossless transform workflow needs it.
+export 'src/jctrans.dart' hide jpegSuppressTables;
 export 'src/jcicc.dart';
 
 // Decompression pipeline

@@ -21,8 +21,6 @@
 //   -icc FILE
 import 'dart:io';
 import 'package:libjpeg_turbo_dart/libjpeg_turbo_dart.dart';
-import 'package:libjpeg_turbo_dart/src/jctrans.dart'
-    show jpegWriteCoefficients, jpegCopyCriticalParameters;
 
 void main(List<String> args) {
   final inPath = args[0], outPath = args[1];

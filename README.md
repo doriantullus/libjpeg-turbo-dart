@@ -9,6 +9,24 @@ libjpeg API, so anyone familiar with `jpeg_read_header` /
 `jpeg_start_decompress` will feel at home — the same call sequences, the
 same knobs, the same behavior, down to the bit.
 
+## Platform support
+
+Android, iOS, Windows, macOS, Linux — and **web via WebAssembly only**.
+
+The library needs 64-bit integers, which the Dart VM and `dart2wasm` have
+and `dart2js` does not. On the web that means:
+
+- Build with `flutter build web --wasm`. A plain `flutter build web` will
+  not work.
+- Your users need a browser with WebAssembly garbage collection:
+  **Chrome 119+, Firefox 120+, or Safari 18.2+**. Older browsers load the
+  JavaScript fallback bundle that `--wasm` also emits, where the library
+  throws `JpegUnsupportedRuntimeError` rather than producing wrong pixels.
+
+Under WebAssembly the output is byte-identical to native. Details and the
+graceful-degradation hook are in
+[Flutter web and WebAssembly](#flutter-web-and-webassembly).
+
 ## Why this exists
 
 Every platform binding of libjpeg-turbo drags a native build along.  This
@@ -125,6 +143,48 @@ The `tool/` directory contains cjpeg/djpeg/jpegtran-equivalent drivers
 (`enc.dart`, `dec.dart`, `tran.dart`, and friends) that double as usage
 references and as the cross-validation harness.
 
+## Flutter web and WebAssembly
+
+The package runs on the web, but **only when compiled to WebAssembly**:
+
+```sh
+flutter build web --wasm
+```
+
+Under `dart2wasm` the output is byte-identical to the native VM — same
+encoded JPEGs, same decoded pixels — because dart2wasm has true 64-bit
+integers.
+
+It does **not** work under `dart2js`, and this is not a small gap. When
+Dart is compiled to JavaScript an `int` is a double, and the bitwise
+operators are defined on unsigned 32-bit values: `-1 >> 3` evaluates to
+`4294967295`, `1 << 50` evaluates to `0`, and `Int64List` is not
+implemented at all.  The fixed-point DCT and color-conversion tables, and
+the reciprocal quantizer, all depend on the 64-bit behavior.
+
+Calling `jpegCreateCompress` or `jpegCreateDecompress` from a JavaScript
+build throws `JpegUnsupportedRuntimeError` immediately, rather than
+producing corrupt pixels somewhere deeper in the pipeline.
+
+One sharp edge worth knowing: `flutter build web --wasm` still emits a
+JavaScript fallback bundle alongside the WebAssembly one, and a browser
+without WebAssembly garbage collection will load that fallback.  So a
+correctly built app can still hit the unsupported path on an old browser.
+In practice you need Chrome 119+, Firefox 120+, or Safari 18.2+.  To branch
+on this ahead of time — say, to hide a feature rather than let it throw —
+check the exported constant:
+
+```dart
+if (isJavaScriptRuntime) {
+  // No JPEG support on this runtime; degrade gracefully.
+}
+```
+
+Nothing in the library touches `dart:io`, so there is no separate web
+entrypoint to import.  Diagnostics from `output_message` go to stderr
+natively and to the browser console on the web; assign
+`cinfo.err.outputMessage` to redirect them.
+
 ## Verification
 
 Correctness here means **byte-for-byte identity with libjpeg-turbo**, not
@@ -172,8 +232,8 @@ close to the ceiling for a pure-Dart implementation.
 ## Limitations
 
 - No SIMD (see above) and single-threaded, like the C library.
-- Developed and verified on the native Dart VM (JIT and AOT);
-  dart2js/dart2wasm are untested.
+- On the web, WebAssembly only — not JavaScript. See
+  [Flutter web and WebAssembly](#flutter-web-and-webassembly).
 - The TurboJPEG-style wrapper (`turbojpeg.dart`) is a convenience layer
   that has not been through the same cross-validation as the libjpeg API;
   prefer the core API for now.
